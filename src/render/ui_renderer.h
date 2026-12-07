@@ -22,6 +22,9 @@ class TextRenderer;
 inline constexpr int kLogVisibleLines = 7;
 // Сколько строк прошлых сессий видно в модальном журнале.
 inline constexpr int kLogHistoryVisibleRows = 16;
+// Сколько строк бестиария видно одновременно. Клавиши 1–9 бьют по строкам
+// окна, а не по всему файлу.
+inline constexpr std::size_t kBestiaryVisibleRows = 9;
 
 // Размер области рисования в координатах интерфейса: при включённом
 // логическом масштабе это его логические размеры, иначе — размер вывода.
@@ -134,10 +137,12 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const std::string& proficiencies, bool read_only) -> void;
 
 // Модальный список бестиария. warning — проблема файла контента: строкой в
-// шапке панели, пустая строка — всё прочитано.
+// шапке панели, пустая строка — всё прочитано. first_row — первая строка
+// окна; в окне не больше kBestiaryVisibleRows записей.
 auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                        const std::vector<MonsterTemplate>& bestiary,
-                       const std::string& warning) -> void;
+                       const std::string& warning, std::size_t first_row)
+    -> void;
 
 // Модальный список состояний выбранного токена. read_only — игрок только
 // смотрит, состояния и КС задаёт DM.

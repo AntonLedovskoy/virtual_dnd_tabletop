@@ -492,6 +492,8 @@ inline constexpr std::string_view kBestiaryTitle = "Бестиарий";
 inline constexpr std::string_view kBestiaryContentPrefix = "Контент: ";
 inline constexpr std::string_view kBestiaryHint =
     "1–9 — поставить одного | Shift+1–9 — группа 3–5 | Esc — закрыть";
+inline constexpr std::string_view kBestiaryScrollHint =
+    "↑ ↓ — строка, PgUp/PgDn — экран, колесо — прокрутка";
 inline constexpr std::string_view kBestiaryDmOnly =
     "Бестиарий доступен только DM";
 

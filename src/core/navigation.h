@@ -26,4 +26,10 @@ namespace dnd {
 [[nodiscard]] auto IndexForDigit(int digit, std::size_t count)
     -> std::optional<std::size_t>;
 
+// Начало окна списка после прокрутки на delta строк. Окно не выходит за
+// границы списка: прокрутка вверх упирается в первую строку, вниз — так,
+// чтобы последняя строка списка осталась видимой. Короткий список — 0.
+[[nodiscard]] auto ScrollWindow(std::size_t first, int delta, std::size_t count,
+                                std::size_t visible) -> std::size_t;
+
 }  // namespace dnd

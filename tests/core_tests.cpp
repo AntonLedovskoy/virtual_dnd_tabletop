@@ -9856,6 +9856,19 @@ auto TestNavigation() -> void {
   Expect(!dnd::IndexForDigit(0, 3).has_value(), "digit zero opens nothing");
   Expect(dnd::IndexForDigit(9, 10) == 8,
          "digit 9 reaches the ninth scene in a longer campaign");
+
+  Expect(dnd::ScrollWindow(0, 1, 20, 9) == 1, "scrolling moves the window");
+  Expect(dnd::ScrollWindow(3, -2, 20, 9) == 1, "scrolling back moves it up");
+  Expect(dnd::ScrollWindow(0, -1, 20, 9) == 0,
+         "the window stops at the first row");
+  Expect(dnd::ScrollWindow(20, 1, 20, 9) == 11,
+         "an out-of-range start is clamped to the last window");
+  Expect(dnd::ScrollWindow(9, 5, 20, 9) == 11,
+         "the window stops when the last row is visible");
+  Expect(dnd::ScrollWindow(2, 3, 6, 9) == 0, "a short list never scrolls");
+  Expect(dnd::ScrollWindow(1, 1, 9, 9) == 0,
+         "a list of exactly one window does not scroll");
+  Expect(dnd::ScrollWindow(4, 1, 20, 0) == 0, "an empty window starts at zero");
 }
 
 auto TestEditorPaint() -> void {

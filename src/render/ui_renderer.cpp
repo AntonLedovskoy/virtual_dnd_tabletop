@@ -950,7 +950,8 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
 
 auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                        const std::vector<MonsterTemplate>& bestiary,
-                       const std::string& warning) -> void {
+                       const std::string& warning, std::size_t first_row)
+    -> void {
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -963,6 +964,13 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
   constexpr float content_padding = 30.0F;
   constexpr float base_height = 300.0F;
   const float content_width = width - 2.0F * content_padding;
+  const std::size_t total = bestiary.size();
+  const bool scrollable = total > kBestiaryVisibleRows;
+  // Окно прижимается к концу списка, даже если first_row пришёл из прошлого
+  // списка подлиннее: панель никогда не показывает пустоту.
+  const std::size_t visible = scrollable ? kBestiaryVisibleRows : total;
+  const std::size_t first =
+      scrollable ? std::min(first_row, total - kBestiaryVisibleRows) : 0;
   const std::string warning_line =
       warning.empty() ? std::string{}
                       : std::string(strings::kBestiaryContentPrefix) + warning;
@@ -970,7 +978,9 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
       warning_line.empty()
           ? 0.0F
           : text->Measure(warning_line, content_width).height + 8.0F;
-  const float height = base_height + warning_height;
+  const float hint_step = text->LineHeight() + 2.0F;
+  const float height =
+      base_height + warning_height + (scrollable ? hint_step : 0.0F);
   const float x = (static_cast<float>(window_width) - width) / 2.0F;
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
   const SDL_FRect panel{x, y, width, height};
@@ -981,29 +991,38 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
   SDL_RenderRect(renderer, &panel);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
+  std::string title(strings::kBestiaryTitle);
+  if (scrollable) {
+    title += " (" + std::to_string(first + 1) + "–" +
+             std::to_string(first + visible) + " из " + std::to_string(total) +
+             ")";
+  }
   const auto left = x + content_padding;
   auto cursor_y = y + 18.0F;
-  text->Draw(std::string(strings::kBestiaryTitle), left, cursor_y, kAuthorText,
-             content_width);
+  text->Draw(title, left, cursor_y, kAuthorText, content_width);
   cursor_y += text->LineHeight() + 10.0F;
   if (!warning_line.empty()) {
     cursor_y = text->DrawWrapped(warning_line, left, cursor_y, kErrorText,
                                  content_width) +
                8.0F;
   }
-  const int rows = std::min<int>(9, static_cast<int>(bestiary.size()));
-  for (int i = 0; i < rows; ++i) {
-    const MonsterTemplate& monster = bestiary[static_cast<std::size_t>(i)];
+  for (std::size_t i = first; i < first + visible; ++i) {
+    const MonsterTemplate& monster = bestiary[i];
     const std::string line =
-        std::to_string(i + 1) + ". " + monster.name + "   КД " +
+        std::to_string(i - first + 1) + ". " + monster.name + "   КД " +
         std::to_string(monster.ac) + "   HP " +
         std::to_string(MonsterMaxHp(monster.hit_dice_count, monster.hit_die,
                                     monster.con_modifier));
     text->Draw(line, left, cursor_y, kLogText, content_width);
     cursor_y += text->LineHeight() + 2.0F;
   }
-  text->Draw(std::string(strings::kBestiaryHint), left, y + height - 30.0F,
-             kHintText, content_width);
+  const float hint_y = y + height - 30.0F;
+  if (scrollable) {
+    text->Draw(std::string(strings::kBestiaryScrollHint), left,
+               hint_y - hint_step, kHintText, content_width);
+  }
+  text->Draw(std::string(strings::kBestiaryHint), left, hint_y, kHintText,
+             content_width);
 }
 
 auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,

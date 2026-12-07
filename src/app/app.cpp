@@ -2664,6 +2664,12 @@ auto App::HandleEvent(SDL_Event event) -> void {
         mouse_x_ = event.motion.x;
         mouse_y_ = event.motion.y;
         break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.y != 0.0F) {
+          // Колесо вверх листает к началу списка, как в логе.
+          ScrollBestiary(event.wheel.y > 0.0F ? -1 : 1);
+        }
+        break;
       case SDL_EVENT_KEY_DOWN:
         HandleBestiaryKeyDown(event.key);
         break;
@@ -3935,6 +3941,7 @@ auto App::OpenBestiary() -> void {
     return;
   }
   bestiary_active_ = true;
+  bestiary_first_row_ = 0;
   sheet_active_ = false;
   sheet_read_only_ = false;
   conditions_active_ = false;
@@ -3943,14 +3950,39 @@ auto App::OpenBestiary() -> void {
   combat_active_ = false;
 }
 
+auto App::ScrollBestiary(int delta) -> void {
+  bestiary_first_row_ = ScrollWindow(bestiary_first_row_, delta,
+                                     bestiary_.size(), kBestiaryVisibleRows);
+}
+
 auto App::HandleBestiaryKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.key == SDLK_ESCAPE || key.key == SDLK_B) {
     bestiary_active_ = false;
     return;
   }
+  const auto page = static_cast<int>(kBestiaryVisibleRows);
+  switch (key.key) {
+    case SDLK_UP:
+      ScrollBestiary(-1);
+      return;
+    case SDLK_DOWN:
+      ScrollBestiary(1);
+      return;
+    case SDLK_PAGEUP:
+      ScrollBestiary(-page);
+      return;
+    case SDLK_PAGEDOWN:
+      ScrollBestiary(page);
+      return;
+    default:
+      break;
+  }
   if (key.key >= SDLK_1 && key.key <= SDLK_9) {
     const bool group = (key.mod & SDL_KMOD_SHIFT) != 0;
-    SpawnBestiary(static_cast<int>(key.key - SDLK_1), group);
+    // Цифра — строка окна: после прокрутки единица ставит верхнюю видимую
+    // запись, а не первую в файле.
+    const auto offset = static_cast<int>(key.key - SDLK_1);
+    SpawnBestiary(static_cast<int>(bestiary_first_row_) + offset, group);
   }
 }
 
@@ -5914,7 +5946,8 @@ auto App::Iterate() -> void {
                               .active = editor_inspector_field_});
     }
     if (bestiary_active_) {
-      DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_);
+      DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
+                        bestiary_first_row_);
     }
     DrawActiveSheet();
     SDL_RenderPresent(renderer_);
@@ -6108,7 +6141,8 @@ auto App::Iterate() -> void {
                           log_scroll_.Offset());
   DrawActiveSheet();
   if (bestiary_active_) {
-    DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_);
+    DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
+                      bestiary_first_row_);
   }
   if (scenes_active_) {
     DrawScenesPanel(renderer_, text_.get(), campaign_.scenes, campaign_.active,

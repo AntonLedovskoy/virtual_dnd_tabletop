@@ -1,5 +1,6 @@
 #include "core/navigation.h"
 
+#include <algorithm>
 #include <cstdint>
 
 namespace dnd {
@@ -60,6 +61,18 @@ auto IndexForDigit(int digit, std::size_t count) -> std::optional<std::size_t> {
     return std::nullopt;
   }
   return index;
+}
+
+auto ScrollWindow(std::size_t first, int delta, std::size_t count,
+                  std::size_t visible) -> std::size_t {
+  if (visible == 0 || count <= visible) {
+    return 0;
+  }
+  const auto last_first = static_cast<std::int64_t>(count - visible);
+  std::int64_t target = static_cast<std::int64_t>(first) + delta;
+  target = std::max<std::int64_t>(0, target);
+  target = std::min(target, last_first);
+  return static_cast<std::size_t>(target);
 }
 
 }  // namespace dnd

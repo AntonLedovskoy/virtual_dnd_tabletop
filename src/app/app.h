@@ -287,7 +287,10 @@ class App {
   [[nodiscard]] auto IsDm() const -> bool;
   auto OpenBestiary() -> void;
   auto HandleBestiaryKeyDown(const SDL_KeyboardEvent& key) -> void;
-  // Ставит одного монстра или группу из 3–5 под курсором.
+  // Сдвигает окно списка бестиария на delta строк.
+  auto ScrollBestiary(int delta) -> void;
+  // Ставит одного монстра или группу из 3–5 под курсором. index — строка
+  // файла контента, а не номер в окне.
   auto SpawnBestiary(int index, bool group) -> void;
   auto OpenConditions() -> void;
   auto CloseConditions() -> void;
@@ -501,6 +504,8 @@ class App {
   // протокол по-прежнему хранят статы токена, а не id шаблона.
   std::vector<MonsterTemplate> bestiary_;
   std::string bestiary_warning_;
+  // Первая строка окна списка: файл контента может быть длиннее панели.
+  std::size_t bestiary_first_row_ = 0;
   bool conditions_active_ = false;
   bool conditions_read_only_ = false;
   TokenId conditions_token_id_ = 0;
