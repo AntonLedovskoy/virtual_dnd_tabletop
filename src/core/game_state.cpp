@@ -167,11 +167,12 @@ auto ApplyLevelGains(Token& token, int from_level, int to_level, bool gain_hp)
   const int bonus_gain =
       ProficiencyBonus(to_level) - ProficiencyBonus(from_level);
   if (bonus_gain > 0) {
-    token.attack_bonus = std::clamp(token.attack_bonus + bonus_gain,
-                                    -kMaxSheetBonus, kMaxSheetBonus);
-    // В режиме характеристик спасбросок считается по модификатору и
-    // мастерству, ручное поле не используется и не растёт.
+    // В режиме характеристик бонус атаки считается из модификатора и
+    // мастерства (AttackBonusFor), поэтому ручное поле не растёт: там живёт
+    // только магический бонус оружия. Без режима — прежний ручной путь.
     if (!token.ability_mode) {
+      token.attack_bonus = std::clamp(token.attack_bonus + bonus_gain,
+                                      -kMaxSheetBonus, kMaxSheetBonus);
       token.save_bonus = std::clamp(token.save_bonus + bonus_gain,
                                     -kMaxSheetBonus, kMaxSheetBonus);
     }
@@ -643,6 +644,47 @@ auto GameState::UpdateTokenSheet(
   return *token;
 }
 
+auto GameState::SetTokenEquipment(TokenId id,
+                                  std::vector<AttackProfile> attacks,
+                                  int attack_index, ArmorProfile armor,
+                                  bool shield, bool auto_ac)
+    -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  token->attacks = std::move(attacks);
+  const int last =
+      token->attacks.empty() ? 0 : static_cast<int>(token->attacks.size()) - 1;
+  token->attack_index = std::clamp(attack_index, 0, last);
+  token->armor = std::move(armor);
+  token->shield = shield;
+  token->auto_ac = auto_ac;
+  return *token;
+}
+
+auto GameState::SetEquipmentFlags(TokenId id, bool equip_used,
+                                  bool loading_used) -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  token->equip_used = equip_used;
+  token->loading_used = loading_used;
+  return *token;
+}
+
+auto GameState::SetTokenAmmo(TokenId id, int ammo, int ammo_spent)
+    -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  token->ammo = std::max(0, ammo);
+  token->ammo_spent = std::max(0, ammo_spent);
+  return *token;
+}
+
 auto GameState::SetTokenLight(TokenId id, int bright_cells, int dim_cells)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -734,6 +776,15 @@ auto GameState::SpendAction(TokenId id) -> std::optional<Token> {
   return *token;
 }
 
+auto GameState::SpendBonusAction(TokenId id) -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  token->bonus_action_used = true;
+  return *token;
+}
+
 auto GameState::SpendReaction(TokenId id) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -821,6 +872,9 @@ auto GameState::ResetTurnEconomy(Token& token) -> void {
   // Отложенное действие живёт до начала следующего хода токена.
   token.readied = false;
   token.hazards_done.clear();
+  // Смена оружия и выстрел из Loading-оружия — снова доступны.
+  token.equip_used = false;
+  token.loading_used = false;
 }
 
 auto GameState::ActiveTokenId() const -> TokenId {

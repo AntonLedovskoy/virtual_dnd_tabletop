@@ -16,7 +16,7 @@
 
 namespace dnd {
 
-inline constexpr std::uint32_t kProtocolVersion = 48;
+inline constexpr std::uint32_t kProtocolVersion = 49;
 
 enum class MessageType : std::uint8_t {
   kHello = 1,

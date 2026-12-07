@@ -17,7 +17,7 @@ constexpr std::uint32_t kMaxPayload = 64U * 1024U * 1024U;
 // дистанция атаки — 29, игровые часы и время длинного отдыха — 30,
 // свойства клеток и палитра урона — 31, свет и зрение — 32, HP по костям — 33,
 // проверки способностей и скрытность — 34, источник состояния — 35,
-// характеристики и владения спасбросками — 36.
+// характеристики и владения спасбросками — 36, снаряжение — 37.
 constexpr std::uint32_t kTurnEconomySaveVersion = 28;
 constexpr std::uint32_t kDamageProfileSaveVersion = 29;
 constexpr std::uint32_t kGameClockSaveVersion = 30;
@@ -27,6 +27,7 @@ constexpr std::uint32_t kAutoHpSaveVersion = 33;
 constexpr std::uint32_t kSkillsSaveVersion = 34;
 constexpr std::uint32_t kConditionSourceSaveVersion = 35;
 constexpr std::uint32_t kAbilitiesSaveVersion = 36;
+constexpr std::uint32_t kEquipmentSaveVersion = 37;
 
 auto ReadU32(std::istream& in, std::uint32_t& value) -> bool {
   std::uint32_t result = 0;
@@ -61,6 +62,7 @@ auto SaveSnapshotFormat(std::uint32_t save_version) -> SnapshotFormat {
       .has_skills = save_version >= kSkillsSaveVersion,
       .has_condition_source = save_version >= kConditionSourceSaveVersion,
       .has_abilities = save_version >= kAbilitiesSaveVersion,
+      .has_equipment = save_version >= kEquipmentSaveVersion,
   };
 }
 

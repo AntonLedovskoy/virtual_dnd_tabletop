@@ -187,11 +187,20 @@ auto AreAdjacent(Cell left, Cell right) -> bool {
 GameServer::GameServer(const GameSnapshot& snapshot, int sight_radius,
                        std::uint32_t rng_seed)
     : state_(snapshot),
+      weapons_(DefaultWeapons()),
+      armors_(DefaultArmors()),
       party_fog_(state_.Map().Width(), state_.Map().Height()),
       sight_radius_(sight_radius),
       rng_(rng_seed) {
   RestoreFog(snapshot.fog);
   RecomputeFog();
+}
+
+auto GameServer::SetEquipmentCatalog(std::vector<WeaponTemplate> weapons,
+                                     std::vector<ArmorTemplate> armors)
+    -> void {
+  weapons_ = std::move(weapons);
+  armors_ = std::move(armors);
 }
 
 auto GameServer::Reset(GameSnapshot snapshot) -> void {
@@ -287,6 +296,14 @@ auto GameServer::HandleCommand(const Command& command, const std::string& actor,
           return HandleUseTurnAction(cmd, actor, can_control_all);
         } else if constexpr (std::is_same_v<T, SkillCheck>) {
           return HandleSkillCheck(cmd, can_control_all);
+        } else if constexpr (std::is_same_v<T, EquipWeapon>) {
+          return HandleEquipWeapon(cmd, actor, can_control_all);
+        } else if constexpr (std::is_same_v<T, SetArmor>) {
+          return HandleSetArmor(cmd, actor, can_control_all);
+        } else if constexpr (std::is_same_v<T, SetShield>) {
+          return HandleSetShield(cmd, actor, can_control_all);
+        } else if constexpr (std::is_same_v<T, SelectAttack>) {
+          return HandleSelectAttack(cmd, actor, can_control_all);
         } else {
           return HandleNextTurn(can_control_all);
         }
@@ -1012,6 +1029,223 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
   }
 }
 
+auto GameServer::FindWeapon(std::string_view id) const
+    -> const WeaponTemplate* {
+  for (const WeaponTemplate& weapon : weapons_) {
+    if (weapon.id == id) {
+      return &weapon;
+    }
+  }
+  return nullptr;
+}
+
+auto GameServer::FindArmor(std::string_view id) const -> const ArmorTemplate* {
+  for (const ArmorTemplate& armor : armors_) {
+    if (armor.id == id) {
+      return &armor;
+    }
+  }
+  return nullptr;
+}
+
+auto GameServer::HandleEquipWeapon(const EquipWeapon& command,
+                                   const std::string& actor,
+                                   bool can_control_all) -> CommandOutcome {
+  const Token* token = FindToken(command.id);
+  if (token == nullptr) {
+    return CommandOutcome{.reject_reason = "токен не найден"};
+  }
+  if (!CanControl(*token, actor, can_control_all)) {
+    return CommandOutcome{.reject_reason = ControlRejectReason(*token)};
+  }
+  const bool player_rules = FollowsPlayerRules(*token, can_control_all);
+  if (player_rules && IsIncapacitated(*token)) {
+    return CommandOutcome{.reject_reason = "персонаж недееспособен"};
+  }
+  const bool in_combat = state_.EncounterState().active;
+  if (in_combat && player_rules) {
+    if (state_.ActiveTokenId() != token->id) {
+      return CommandOutcome{.reject_reason = "сейчас не ваш ход"};
+    }
+    if (token->equip_used) {
+      return CommandOutcome{.reject_reason = "оружие уже менялось в этот ход"};
+    }
+  }
+
+  std::vector<AttackProfile> attacks = token->attacks;
+  int attack_index = token->attack_index;
+  std::string action_text;
+  if (command.item_id.empty()) {
+    attacks.clear();
+    attack_index = 0;
+    action_text = token->name + " остаётся без оружия";
+  } else {
+    const WeaponTemplate* weapon = FindWeapon(command.item_id);
+    if (weapon == nullptr) {
+      return CommandOutcome{.reject_reason = "оружие не найдено в контенте"};
+    }
+    if (HasWeaponProperty(weapon->profile, WeaponProperty::kTwoHanded) &&
+        token->shield) {
+      return CommandOutcome{.reject_reason =
+                                "двуручное оружие не сочетается со щитом"};
+    }
+    // Один и тот же предмет не дублируется: повторный /equip только выбирает
+    // его профиль.
+    const auto existing = std::ranges::find_if(
+        attacks, [&weapon](const AttackProfile& profile) -> bool {
+          return profile.name == weapon->profile.name;
+        });
+    if (existing != attacks.end()) {
+      attack_index = static_cast<int>(std::distance(attacks.begin(), existing));
+    } else {
+      if (std::cmp_greater_equal(attacks.size(), kMaxAttackProfiles)) {
+        return CommandOutcome{.reject_reason = "слишком много оружия в руках"};
+      }
+      attacks.push_back(weapon->profile);
+      attack_index = static_cast<int>(attacks.size()) - 1;
+    }
+    action_text = token->name + " берёт оружие «" + weapon->profile.name + "»";
+  }
+
+  if (!state_
+           .SetTokenEquipment(command.id, std::move(attacks), attack_index,
+                              token->armor, token->shield, token->auto_ac)
+           .has_value()) {
+    return CommandOutcome{.reject_reason = "токен не найден"};
+  }
+  if (in_combat && player_rules) {
+    (void)state_.SetEquipmentFlags(command.id, true, token->loading_used);
+  }
+  // Колчан: оружие со свойством Ammunition без запаса получает стандартный.
+  // Указатель перечитывается: после записи настроек прежний снимок устарел.
+  if (const Token* equipped = FindToken(command.id); equipped != nullptr) {
+    const AttackProfile* active = ActiveAttackProfile(*equipped);
+    if (active != nullptr &&
+        HasWeaponProperty(*active, WeaponProperty::kAmmunition) &&
+        equipped->ammo <= 0 && equipped->ammo_spent <= 0) {
+      (void)state_.SetTokenAmmo(command.id, kDefaultAmmoCount,
+                                equipped->ammo_spent);
+    }
+  }
+
+  CommandOutcome outcome;
+  outcome.accepted = true;
+  if (const std::optional<Token> updated = state_.TokenCopy(command.id);
+      updated.has_value()) {
+    outcome.events.emplace_back(TokenUpdated{.token = *updated});
+  }
+  outcome.events.emplace_back(LogLineAdded{
+      .line = LogLine{.author = AuthorName(actor),
+                      .text = std::move(action_text),
+                      .timestamp = CurrentTimeSeconds()},
+  });
+  return outcome;
+}
+
+auto GameServer::HandleSetArmor(const SetArmor& command,
+                                const std::string& actor, bool can_control_all)
+    -> CommandOutcome {
+  const Token* token = FindToken(command.id);
+  if (token == nullptr) {
+    return CommandOutcome{.reject_reason = "токен не найден"};
+  }
+  if (!CanControl(*token, actor, can_control_all)) {
+    return CommandOutcome{.reject_reason = ControlRejectReason(*token)};
+  }
+  if (state_.EncounterState().active) {
+    return CommandOutcome{.reject_reason = "в бою снаряжение не меняется"};
+  }
+
+  ArmorProfile armor = token->armor;
+  bool shield = token->shield;
+  bool auto_ac = token->auto_ac;
+  std::string action_text;
+  if (command.item_id.empty()) {
+    if (command.shield) {
+      shield = false;
+      action_text = token->name + " снимает щит";
+    } else {
+      armor = ArmorProfile{};
+      shield = false;
+      auto_ac = false;
+      action_text = token->name + " снимает доспех";
+    }
+  } else {
+    const ArmorTemplate* item = FindArmor(command.item_id);
+    if (item == nullptr) {
+      return CommandOutcome{.reject_reason = "доспех не найден в контенте"};
+    }
+    if (item->profile.shield != command.shield) {
+      return CommandOutcome{.reject_reason =
+                                command.shield ? "это не щит" : "это щит"};
+    }
+    if (command.shield) {
+      if (const AttackProfile* weapon = ActiveAttackProfile(*token);
+          weapon != nullptr &&
+          HasWeaponProperty(*weapon, WeaponProperty::kTwoHanded)) {
+        return CommandOutcome{.reject_reason =
+                                  "двуручное оружие не сочетается со щитом"};
+      }
+      shield = true;
+      auto_ac = true;
+      action_text = token->name + " берёт щит";
+    } else {
+      armor = item->profile;
+      auto_ac = true;
+      action_text = token->name + " надевает доспех «" + armor.name + "»";
+    }
+  }
+
+  const std::optional<Token> updated = state_.SetTokenEquipment(
+      command.id, token->attacks, token->attack_index, armor, shield, auto_ac);
+  CommandOutcome outcome;
+  outcome.accepted = true;
+  if (updated.has_value()) {
+    outcome.events.emplace_back(TokenUpdated{.token = *updated});
+  }
+  outcome.events.emplace_back(LogLineAdded{
+      .line = LogLine{.author = AuthorName(actor),
+                      .text = std::move(action_text),
+                      .timestamp = CurrentTimeSeconds()},
+  });
+  return outcome;
+}
+
+auto GameServer::HandleSetShield(const SetShield& command,
+                                 const std::string& actor, bool can_control_all)
+    -> CommandOutcome {
+  // Щит — отдельный слот той же команды доспеха: id ищется в каталоге.
+  return HandleSetArmor(SetArmor{.id = command.id,
+                                 .item_id = command.on ? "shield" : "",
+                                 .shield = true},
+                        actor, can_control_all);
+}
+
+auto GameServer::HandleSelectAttack(const SelectAttack& command,
+                                    const std::string& actor,
+                                    bool can_control_all) -> CommandOutcome {
+  const Token* token = FindToken(command.id);
+  if (token == nullptr) {
+    return CommandOutcome{.reject_reason = "токен не найден"};
+  }
+  if (!CanControl(*token, actor, can_control_all)) {
+    return CommandOutcome{.reject_reason = ControlRejectReason(*token)};
+  }
+  if (command.index < 0 ||
+      std::cmp_greater_equal(command.index, token->attacks.size())) {
+    return CommandOutcome{.reject_reason = "нет такого профиля атаки"};
+  }
+  const std::optional<Token> updated =
+      state_.SetTokenEquipment(command.id, token->attacks, command.index,
+                               token->armor, token->shield, token->auto_ac);
+  CommandOutcome outcome;
+  outcome.accepted = true;
+  if (updated.has_value()) {
+    outcome.events.emplace_back(TokenUpdated{.token = *updated});
+  }
+  return outcome;
+}
+
 auto GameServer::HandleAttack(const AttackToken& command,
                               const std::string& actor, bool can_control_all)
     -> CommandOutcome {
@@ -1041,6 +1275,8 @@ auto GameServer::HandleAttack(const AttackToken& command,
   // Взятый DM-ом персонаж бьёт по правилам игрока; остальные мастерские токены
   // DM — без счёта действий и реакций.
   const bool player_rules = FollowsPlayerRules(*attacker, can_control_all);
+  // Лёгкое оружие (2024): после атаки действием вторая атака идёт бонусным.
+  bool uses_bonus_action = false;
   if (player_rules) {
     if (IsIncapacitated(*attacker)) {
       return CommandOutcome{.reject_reason = "персонаж недееспособен"};
@@ -1057,7 +1293,13 @@ auto GameServer::HandleAttack(const AttackToken& command,
                                   "реакция — только по соседней цели"};
       }
     } else if (attacker->action_used) {
-      return CommandOutcome{.reject_reason = "действие уже потрачено"};
+      const AttackProfile* active = ActiveAttackProfile(*attacker);
+      if (active == nullptr ||
+          !HasWeaponProperty(*active, WeaponProperty::kLight) ||
+          attacker->bonus_action_used) {
+        return CommandOutcome{.reject_reason = "действие уже потрачено"};
+      }
+      uses_bonus_action = true;
     }
   }
   // Игрок не бьёт то, чего не видит: иначе командой вручную можно нащупать
@@ -1078,17 +1320,39 @@ auto GameServer::HandleAttack(const AttackToken& command,
   const int distance_cells =
       std::max(std::abs(attacker->cell.x - target->cell.x),
                std::abs(attacker->cell.y - target->cell.y));
-  const int attack_range = attacker->attack_range;
-  if (!IsAttackInReach(attack_range, distance_cells)) {
-    return CommandOutcome{.reject_reason = attack_range > 0
-                                               ? "цель за пределами дистанции"
-                                               : "цель дальше 1 клетки"};
+  // Оружие токена: Reach даёт вторую клетку, дальняя атака ограничена длинной
+  // дистанцией, помеха — за обычной (SRD 5.2.1). Старый ручной лист живёт на
+  // attack_range, пока профилей нет.
+  const AttackProfile* weapon = ActiveAttackProfile(*attacker);
+  const int normal_range = AttackNormalRangeCells(*attacker);
+  if (!IsAttackInReach(*attacker, distance_cells)) {
+    std::string reason = normal_range > 0 ? "цель за пределами дистанции"
+                                          : "цель дальше 1 клетки";
+    if (weapon != nullptr && normal_range == 0) {
+      reason = "цель вне досягаемости";
+    }
+    return CommandOutcome{.reject_reason = std::move(reason)};
+  }
+  if (weapon != nullptr) {
+    if (HasWeaponProperty(*weapon, WeaponProperty::kTwoHanded) &&
+        attacker->shield) {
+      return CommandOutcome{.reject_reason =
+                                "двуручное оружие не сочетается со щитом"};
+    }
+    if (HasWeaponProperty(*weapon, WeaponProperty::kLoading) &&
+        encounter_active && attacker->loading_used) {
+      return CommandOutcome{.reject_reason = "перезарядка: уже стреляли"};
+    }
+    if (HasWeaponProperty(*weapon, WeaponProperty::kAmmunition) &&
+        attacker->ammo <= 0) {
+      return CommandOutcome{.reject_reason = "нет боеприпасов"};
+    }
   }
   // Дальнобойная атака в 5 футах от другого противника идёт с помехой.
   // Враждебность в токенах не хранится, поэтому учитывается любой сосед,
   // кроме самой цели: упрощение проекта.
   bool threatened = false;
-  if (attack_range > 0) {
+  if (normal_range > 0) {
     for (const Token& other : state_.Tokens()) {
       if (other.id != attacker->id && other.id != target->id &&
           AreAdjacent(other.cell, attacker->cell)) {
@@ -1117,7 +1381,7 @@ auto GameServer::HandleAttack(const AttackToken& command,
         CanSeeCell(state_.Map(), light_, *attacker, source->cell);
   }
   const AttackRollModes modes = AttackRollModesFor(
-      *attacker, *target, distance_cells, attack_range, threatened, sees_target,
+      *attacker, *target, distance_cells, normal_range, threatened, sees_target,
       target_sees_attacker, frightened_applies);
   bool advantage = command.advantage || modes.advantage || attacker->helped;
   bool disadvantage = command.disadvantage || modes.disadvantage;
@@ -1129,22 +1393,25 @@ auto GameServer::HandleAttack(const AttackToken& command,
       attacker_props.water == WaterDepth::kDeep ||
       state_.Map().TerrainAt(attacker->cell) == Terrain::kWater;
   bool underwater_miss = false;
-  if (submerged && attack_range > 0 && distance_cells > attack_range) {
+  if (submerged && normal_range > 0 && distance_cells > normal_range) {
     underwater_miss = true;
-  } else if (submerged && attack_range > 0) {
+  } else if (submerged && normal_range > 0) {
     disadvantage = true;
   }
   if (advantage && disadvantage) {
     advantage = false;
     disadvantage = false;
   }
-  DiceExpression damage;
-  DamageType damage_type = DamageType::kNone;
-  if (attacker->damage.size() > kMaxDamageExpression ||
-      (!attacker->damage.empty() &&
-       !ParseDamageProfile(attacker->damage, damage, damage_type))) {
+  // Урон выбранного оружия с модификатором характеристики; у старого ручного
+  // листа — прежняя строка damage. Безоружный удар в режиме характеристик —
+  // 1 + мод Силы, дробящий.
+  if (attacker->damage.size() > kMaxDamageExpression) {
     return CommandOutcome{.reject_reason = "некорректное выражение урона"};
   }
+  const AttackDamageProfile attack_damage =
+      AttackDamageFor(*attacker, uses_bonus_action);
+  const DiceExpression damage = attack_damage.expression;
+  const DamageType damage_type = attack_damage.type;
   // Укрытие по стороне клетки: половина +2 к КД, три четверти +5, полное
   // укрытие не даёт выбрать цель напрямую (область при этом действует).
   // Существо на линии даёт только половину укрытия; лежащие без сознания не
@@ -1163,11 +1430,12 @@ auto GameServer::HandleAttack(const AttackToken& command,
     return CommandOutcome{.reject_reason = "цель за полным укрытием"};
   }
   const int cover_bonus = CoverBonus(cover);
-  const int effective_ac = target->ac + cover_bonus;
+  // КД цели: доспех и щит в авто-режиме, иначе ручное поле листа.
+  const int effective_ac = EffectiveArmorClass(*target) + cover_bonus;
 
-  // Истощение: −2 ко всем d20 за уровень.
+  // Истощение уже учтено в AttackBonusFor: −2 ко всем d20 за уровень.
   const int exhaustion = ExhaustionPenalty(*attacker);
-  const int effective_bonus = attacker->attack_bonus - exhaustion;
+  const int effective_bonus = AttackBonusFor(*attacker);
 
   const DiceExpression attack{
       .count = 1,
@@ -1214,7 +1482,7 @@ auto GameServer::HandleAttack(const AttackToken& command,
     text << " — промах (под водой за обычной дистанцией)";
   } else if (!check.hit) {
     text << " — промах";
-  } else if (attacker->damage.empty()) {
+  } else if (!attack_damage.valid) {
     text << " — попадание, урон не задан";
   } else {
     const DiceRollResult damage_roll = RollAttackDamage(damage, critical, rng_);
@@ -1241,15 +1509,37 @@ auto GameServer::HandleAttack(const AttackToken& command,
   if (was_hidden) {
     (void)state_.SetTokenHidden(attacker->id, 0);
   }
+  // Выстрел расходует боеприпас и закрывает Loading до конца хода; промах —
+  // тоже выстрел.
+  bool equipment_changed = false;
+  if (weapon != nullptr) {
+    if (HasWeaponProperty(*weapon, WeaponProperty::kLoading) &&
+        encounter_active && !attacker->loading_used) {
+      (void)state_.SetEquipmentFlags(attacker->id, attacker->equip_used, true);
+      equipment_changed = true;
+    }
+    if (HasWeaponProperty(*weapon, WeaponProperty::kAmmunition) &&
+        attacker->ammo > 0) {
+      (void)state_.SetTokenAmmo(attacker->id, attacker->ammo - 1,
+                                attacker->ammo_spent + 1);
+      equipment_changed = true;
+    }
+  }
   if (player_rules && encounter_active) {
-    // Атака исполняет отложенное действие и расходует действие или реакцию.
-    const std::optional<Token> spent = is_reaction
-                                           ? state_.SpendReaction(attacker->id)
-                                           : state_.SpendAction(attacker->id);
+    // Атака исполняет отложенное действие и расходует действие, бонусное
+    // действие (лёгкое оружие) или реакцию.
+    std::optional<Token> spent;
+    if (is_reaction) {
+      spent = state_.SpendReaction(attacker->id);
+    } else if (uses_bonus_action) {
+      spent = state_.SpendBonusAction(attacker->id);
+    } else {
+      spent = state_.SpendAction(attacker->id);
+    }
     if (spent.has_value()) {
       outcome.events.emplace_back(TokenUpdated{.token = *spent});
     }
-  } else if (was_helped || was_hidden) {
+  } else if (was_helped || was_hidden || equipment_changed) {
     if (const std::optional<Token> current = state_.TokenCopy(attacker->id);
         current.has_value()) {
       outcome.events.emplace_back(TokenUpdated{.token = *current});
@@ -1329,10 +1619,12 @@ auto GameServer::HandleUseTurnAction(const UseTurnAction& command,
     case TurnActionKind::kHide: {
       // Скрытность против КС 15; преимущество от «Помощи» тратится.
       const int bonus = SkillCheckBonus(*acted, Skill::kStealth);
-      const DiceExpression check{.count = 1,
-                                 .sides = 20,
-                                 .modifier = bonus,
-                                 .advantage = helped_before};
+      const DiceExpression check{
+          .count = 1,
+          .sides = 20,
+          .modifier = bonus,
+          .advantage = helped_before,
+          .disadvantage = SkillCheckDisadvantage(*acted, Skill::kStealth)};
       const DiceRollResult roll = RollDiceExpression(check, rng_);
       (void)state_.ClearTokenHelped(command.id);
       const bool success = roll.total >= dc;
@@ -1432,7 +1724,11 @@ auto GameServer::HandleSkillCheck(const SkillCheck& command,
   const bool helped = token->helped;
   const int bonus = SkillCheckBonus(*token, command.skill);
   const DiceExpression expression{
-      .count = 1, .sides = 20, .modifier = bonus, .advantage = helped};
+      .count = 1,
+      .sides = 20,
+      .modifier = bonus,
+      .advantage = helped,
+      .disadvantage = SkillCheckDisadvantage(*token, command.skill)};
   const DiceRollResult roll = RollDiceExpression(expression, rng_);
 
   CommandOutcome outcome;
@@ -2723,8 +3019,20 @@ auto GameServer::HandleEndEncounter(bool can_control_all) -> CommandOutcome {
   if (!state_.EncounterState().active) {
     return CommandOutcome{.reject_reason = "нет активного боя"};
   }
-  const std::vector<TokenId> spent = TokensWithTurnState(state_);
+  std::vector<TokenId> spent = TokensWithTurnState(state_);
   state_.EndEncounter();
+  // После боя возвращается половина потраченных боеприпасов (упрощение 2024):
+  // стрелы и болты подбираются на поле.
+  for (const Token& token : state_.Tokens()) {
+    if (token.ammo_spent <= 0) {
+      continue;
+    }
+    const TokenId id = token.id;
+    (void)state_.SetTokenAmmo(id, token.ammo + token.ammo_spent / 2, 0);
+    if (std::ranges::find(spent, id) == spent.end()) {
+      spent.push_back(id);
+    }
+  }
   CommandOutcome outcome;
   outcome.accepted = true;
   outcome.events.emplace_back(

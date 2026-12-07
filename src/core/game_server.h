@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/command.h"
+#include "core/equipment.h"
 #include "core/event.h"
 #include "core/game_state.h"
 #include "core/snapshot.h"
@@ -34,6 +35,11 @@ class GameServer {
 
   // Заменяет мир (загрузка/сохранение) и пересчитывает видимость.
   auto Reset(GameSnapshot snapshot) -> void;
+  // Каталог снаряжения: по id из /equip сервер находит профиль и копирует
+  // его в токен. App передаёт библиотеку контента, тесты живут на встроенном
+  // наборе из конструктора.
+  auto SetEquipmentCatalog(std::vector<WeaponTemplate> weapons,
+                           std::vector<ArmorTemplate> armors) -> void;
   // Новая кампания: игроки снова выбирают персонажа один раз. Смену сцены и
   // отмену это не трогает, иначе выбор можно было бы повторить.
   auto ClearClaimHistory() -> void { claimed_players_.clear(); }
@@ -223,6 +229,24 @@ class GameServer {
   // даёт преимущество и тратится.
   [[nodiscard]] auto HandleSkillCheck(const SkillCheck& command,
                                       bool can_control_all) -> CommandOutcome;
+  // Снаряжение: копии профилей из каталога, владелец или DM. В бою доспех и
+  // щит не меняются, оружие — один раз за ход.
+  [[nodiscard]] auto HandleEquipWeapon(const EquipWeapon& command,
+                                       const std::string& actor,
+                                       bool can_control_all) -> CommandOutcome;
+  [[nodiscard]] auto HandleSetArmor(const SetArmor& command,
+                                    const std::string& actor,
+                                    bool can_control_all) -> CommandOutcome;
+  [[nodiscard]] auto HandleSetShield(const SetShield& command,
+                                     const std::string& actor,
+                                     bool can_control_all) -> CommandOutcome;
+  [[nodiscard]] auto HandleSelectAttack(const SelectAttack& command,
+                                        const std::string& actor,
+                                        bool can_control_all) -> CommandOutcome;
+  [[nodiscard]] auto FindWeapon(std::string_view id) const
+      -> const WeaponTemplate*;
+  [[nodiscard]] auto FindArmor(std::string_view id) const
+      -> const ArmorTemplate*;
 
   [[nodiscard]] auto FindToken(TokenId id) const -> const Token*;
   // Виден ли стол клетке: общий обзор партии и ручные открытия DM.
@@ -254,6 +278,10 @@ class GameServer {
   auto RecomputeFog() -> void;
 
   GameState state_;
+  // Копия каталога контента: id команд живут только здесь, в снимок и
+  // протокол попадают профили.
+  std::vector<WeaponTemplate> weapons_;
+  std::vector<ArmorTemplate> armors_;
   // Туман на каждого владельца персонажа; ключ — PlayerNameKey игрока,
   // поэтому регистр в /owner и в имени подключившегося не важен.
   std::map<std::string, FogOfWar, std::less<>> fogs_;

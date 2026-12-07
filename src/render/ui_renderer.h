@@ -8,6 +8,7 @@
 #include "core/bestiary.h"
 #include "core/campaign.h"
 #include "core/encounter.h"
+#include "core/equipment.h"
 #include "core/log_history.h"
 #include "core/log_line.h"
 #include "core/sheet.h"
@@ -94,12 +95,24 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
 auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
                  std::size_t players, float panel_y, float px, float py) -> int;
 
+// Снаряжение для страницы листа: два списка каталога и их окна. Указатели
+// nullptr — страница не открыта, списки пусты.
+struct SheetEquipView {
+  const std::vector<WeaponTemplate>* weapons = nullptr;
+  const std::vector<ArmorTemplate>* armors = nullptr;
+  std::size_t weapon_row = 0;
+  std::size_t armor_row = 0;
+  std::size_t weapon_scroll = 0;
+  std::size_t armor_scroll = 0;
+};
+
 // Модальный лист персонажа или монстра. read_only — игрок только смотрит,
 // поля не подсвечиваются и не редактируются. Страница выводится из active:
-// «Основное» или «Характеристики».
+// «Основное», «Характеристики» или «Снаряжение».
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
-                    const SheetText& fields, bool read_only) -> void;
+                    const SheetText& fields, bool read_only,
+                    const SheetEquipView& equipment = {}) -> void;
 
 // Модальный список бестиария. warning — проблема файла контента: строкой в
 // шапке панели, пустая строка — всё прочитано. first_row — первая строка

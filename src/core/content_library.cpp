@@ -6,6 +6,7 @@
 #include <iterator>
 #include <utility>
 
+#include "core/equipment_catalog.h"
 #include "core/monster_catalog.h"
 
 namespace dnd {
@@ -26,19 +27,66 @@ auto ReadFile(const std::filesystem::path& path, std::string& text) -> bool {
   return !file.bad();
 }
 
-auto MergeById(std::vector<MonsterTemplate>& target,
-               std::vector<MonsterTemplate> source) -> void {
-  for (MonsterTemplate& monster : source) {
+template <typename T>
+auto MergeById(std::vector<T>& target, std::vector<T> source) -> void {
+  for (T& entry : source) {
     const auto existing = std::ranges::find_if(
-        target, [&monster](const MonsterTemplate& other) -> bool {
-          return other.id == monster.id;
-        });
+        target,
+        [&entry](const T& other) -> bool { return other.id == entry.id; });
     if (existing != target.end()) {
-      *existing = std::move(monster);
+      *existing = std::move(entry);
     } else {
-      target.push_back(std::move(monster));
+      target.push_back(std::move(entry));
     }
   }
+}
+
+auto AppendMergeError(ContentLibrary& library, const ContentFileSpec& spec,
+                      const std::string& error) -> void {
+  if (library.warning.empty()) {
+    library.warning = std::string(spec.path) + ": " + error;
+  }
+}
+
+auto LoadMonsters(ContentLibrary& library, const std::filesystem::path& base,
+                  const ContentFileSpec& spec) -> void {
+  const std::filesystem::path path = base / std::string(spec.path);
+  std::string text;
+  if (!ReadFile(path, text)) {
+    if (spec.required && library.warning.empty()) {
+      library.warning =
+          std::string(spec.path) + " не найден — встроенный бестиарий";
+    }
+    return;
+  }
+  std::string error;
+  auto monsters = ParseMonsterContent(text, error);
+  if (!monsters.has_value()) {
+    AppendMergeError(library, spec, error);
+    return;
+  }
+  MergeById(library.monsters, std::move(*monsters));
+}
+
+auto LoadEquipment(ContentLibrary& library, const std::filesystem::path& base,
+                   const ContentFileSpec& spec) -> void {
+  const std::filesystem::path path = base / std::string(spec.path);
+  std::string text;
+  if (!ReadFile(path, text)) {
+    if (spec.required && library.warning.empty()) {
+      library.warning =
+          std::string(spec.path) + " не найден — встроенное снаряжение";
+    }
+    return;
+  }
+  std::string error;
+  auto catalog = ParseEquipmentContent(text, error);
+  if (!catalog.has_value()) {
+    AppendMergeError(library, spec, error);
+    return;
+  }
+  MergeById(library.weapons, std::move(catalog->weapons));
+  MergeById(library.armors, std::move(catalog->armors));
 }
 
 }  // namespace
@@ -46,29 +94,21 @@ auto MergeById(std::vector<MonsterTemplate>& target,
 auto LoadContentLibrary(const std::filesystem::path& base) -> ContentLibrary {
   ContentLibrary library;
   library.monsters = DefaultBestiary();
-  constexpr std::array<ContentFileSpec, 2> files{{
+  library.weapons = DefaultWeapons();
+  library.armors = DefaultArmors();
+  constexpr std::array<ContentFileSpec, 4> files{{
       ContentFileSpec{.path = kShippedMonsterContent, .required = true},
       ContentFileSpec{.path = kLocalMonsterContent, .required = false},
+      ContentFileSpec{.path = kShippedEquipmentContent, .required = true},
+      ContentFileSpec{.path = kLocalEquipmentContent, .required = false},
   }};
   for (const ContentFileSpec& spec : files) {
-    const std::filesystem::path path = base / std::string(spec.path);
-    std::string text;
-    if (!ReadFile(path, text)) {
-      if (spec.required && library.warning.empty()) {
-        library.warning =
-            std::string(spec.path) + " не найден — встроенный бестиарий";
-      }
-      continue;
+    if (spec.path == kShippedEquipmentContent ||
+        spec.path == kLocalEquipmentContent) {
+      LoadEquipment(library, base, spec);
+    } else {
+      LoadMonsters(library, base, spec);
     }
-    std::string error;
-    auto monsters = ParseMonsterContent(text, error);
-    if (!monsters.has_value()) {
-      if (library.warning.empty()) {
-        library.warning = std::string(spec.path) + ": " + error;
-      }
-      continue;
-    }
-    MergeById(library.monsters, std::move(*monsters));
   }
   return library;
 }

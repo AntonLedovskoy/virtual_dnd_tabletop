@@ -75,4 +75,18 @@ auto ScrollWindow(std::size_t first, int delta, std::size_t count,
   return static_cast<std::size_t>(target);
 }
 
+auto FollowRow(std::size_t row, std::size_t first, std::size_t count,
+               std::size_t visible) -> std::size_t {
+  if (visible == 0 || count <= visible) {
+    return 0;
+  }
+  if (row < first) {
+    return std::min(row, count - visible);
+  }
+  if (row >= first + visible) {
+    return std::min(row + 1 - visible, count - visible);
+  }
+  return std::min(first, count - visible);
+}
+
 }  // namespace dnd

@@ -233,6 +233,12 @@ auto ChatUsageText(ChatCommandError error) -> std::string_view {
       return strings::kLightUsage;
     case ChatCommandError::kBadCheck:
       return strings::kCheckUsage;
+    case ChatCommandError::kBadEquip:
+      return strings::kEquipUsage;
+    case ChatCommandError::kBadArmor:
+      return strings::kArmorUsage;
+    case ChatCommandError::kBadShield:
+      return strings::kShieldUsage;
     case ChatCommandError::kNone:
       break;
   }
@@ -414,7 +420,10 @@ auto App::Initialize() -> bool {
   // Ошибка файла не мешает столу: остаётся встроенный набор и предупреждение.
   ContentLibrary content = LoadContentLibrary(BaseDirectory());
   bestiary_ = std::move(content.monsters);
+  weapons_ = std::move(content.weapons);
+  armors_ = std::move(content.armors);
   bestiary_warning_ = std::move(content.warning);
+  server_.SetEquipmentCatalog(weapons_, armors_);
   if (!bestiary_warning_.empty()) {
     SDL_Log("content library: %s", bestiary_warning_.c_str());
   }
@@ -2619,6 +2628,12 @@ auto App::HandleEvent(SDL_Event event) -> void {
       case SDL_EVENT_KEY_DOWN:
         HandleSheetKeyDown(event.key);
         break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.y != 0.0F &&
+            SheetPageOf(sheet_field_) == SheetPage::kEquipment) {
+          ScrollSheetEquipment(event.wheel.y > 0.0F ? -1 : 1);
+        }
+        break;
       default:
         break;
     }
@@ -2951,6 +2966,9 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     case SDLK_A:
       AttackTarget((key.mod & SDL_KMOD_SHIFT) != 0,
                    (key.mod & SDL_KMOD_CTRL) != 0);
+      break;
+    case SDLK_Z:
+      CycleAttackProfile((key.mod & SDL_KMOD_SHIFT) != 0 ? -1 : 1);
       break;
     case SDLK_S:
       RollSave();
@@ -3427,6 +3445,10 @@ auto App::OpenSheet() -> void {
   editor_token_edit_ignore_text_ = false;
   sheet_token_id_ = token->id;
   sheet_field_ = SheetField::kAc;
+  sheet_weapon_row_ = 0;
+  sheet_armor_row_ = 0;
+  sheet_weapon_scroll_ = 0;
+  sheet_armor_scroll_ = 0;
   LoadSheetFields(*token);
 }
 
@@ -3442,27 +3464,38 @@ auto App::ShowStatus(std::string_view message) -> void {
   view_.AddLocalLine(std::string(message));
 }
 
+auto App::SheetToken() const -> const Token* {
+  if (in_editor_) {
+    return FindEditorToken(sheet_token_id_);
+  }
+  for (const Token& candidate : view_.Tokens()) {
+    if (candidate.id == sheet_token_id_) {
+      return &candidate;
+    }
+  }
+  return nullptr;
+}
+
 auto App::DrawActiveSheet() -> void {
   if (!sheet_active_) {
     return;
   }
-  const Token* token = nullptr;
-  if (in_editor_) {
-    token = FindEditorToken(sheet_token_id_);
-  } else {
-    for (const Token& candidate : view_.Tokens()) {
-      if (candidate.id == sheet_token_id_) {
-        token = &candidate;
-        break;
-      }
-    }
-  }
+  const Token* token = SheetToken();
   if (token == nullptr) {
     CloseSheet();
     return;
   }
+  SheetEquipView equipment;
+  if (SheetPageOf(sheet_field_) == SheetPage::kEquipment) {
+    equipment.weapons = &weapons_;
+    equipment.armors = &armors_;
+    equipment.weapon_row = sheet_weapon_row_;
+    equipment.armor_row = sheet_armor_row_;
+    equipment.weapon_scroll = sheet_weapon_scroll_;
+    equipment.armor_scroll = sheet_armor_scroll_;
+  }
   DrawSheetPanel(renderer_, text_.get(), *token, sheet_field_, sheet_text_,
-                 sheet_read_only_);
+                 sheet_read_only_, equipment);
 }
 
 auto App::CloseSheet() -> void {
@@ -3491,13 +3524,7 @@ auto App::SaveSheet() -> void {
     CloseSheet();
     return;
   }
-  const Token* token = nullptr;
-  for (const Token& candidate : view_.Tokens()) {
-    if (candidate.id == sheet_token_id_) {
-      token = &candidate;
-      break;
-    }
-  }
+  const Token* token = SheetToken();
   if (token == nullptr) {
     CloseSheet();
     return;
@@ -3607,10 +3634,11 @@ auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
     return;
   }
   // Клиент проверяет досягаемость сам, чтобы не гонять команду впустую;
-  // сервер проверяет ещё раз.
+  // сервер проверяет ещё раз. Правило одно: профиль оружия (Reach, дистанции)
+  // или ручная дальность старого листа.
   const int distance_cells = std::max(std::abs(attacker->cell.x - cell.x),
                                       std::abs(attacker->cell.y - cell.y));
-  if (!IsAttackInReach(attacker->attack_range, distance_cells)) {
+  if (!IsAttackInReach(*attacker, distance_cells)) {
     view_.AddLocalLine(std::string(strings::kAttackOutOfReach));
     return;
   }
@@ -3627,6 +3655,33 @@ auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
                           .advantage = advantage,
                           .disadvantage = disadvantage,
                           .reaction = reaction});
+}
+
+auto App::CycleAttackProfile(int delta) -> void {
+  const Token* token = FindSelectedToken();
+  if (token == nullptr) {
+    view_.AddLocalLine(std::string(strings::kSelectToken));
+    return;
+  }
+  if (token->attacks.size() < 2) {
+    view_.AddLocalLine(std::string(strings::kOneWeaponInHands));
+    return;
+  }
+  const int count = static_cast<int>(token->attacks.size());
+  int index = (token->attack_index + delta) % count;
+  if (index < 0) {
+    index += count;
+  }
+  // В редакторе лист правится на месте, в игре профиль выбирает сервер.
+  if (in_editor_) {
+    Token* edited = FindEditorToken(token->id);
+    if (edited == nullptr) {
+      return;
+    }
+    edited->attack_index = index;
+    return;
+  }
+  SendCommand(SelectAttack{.id = token->id, .index = index});
 }
 
 auto App::RollSave() -> void {
@@ -3724,6 +3779,9 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
         FirstSheetField(NextSheetPage(SheetPageOf(sheet_field_), delta));
     return;
   }
+  if (HandleSheetEquipmentKey(key)) {
+    return;
+  }
   if (sheet_read_only_) {
     return;
   }
@@ -3751,6 +3809,101 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
       buffer != nullptr) {
     EraseLastCodePoint(*buffer);
   }
+}
+
+auto App::ScrollSheetEquipment(int delta) -> void {
+  if (sheet_field_ == SheetField::kEquipWeapon) {
+    sheet_weapon_scroll_ = ScrollWindow(sheet_weapon_scroll_, delta,
+                                        weapons_.size(), kEquipmentVisibleRows);
+    return;
+  }
+  sheet_armor_scroll_ = ScrollWindow(sheet_armor_scroll_, delta, armors_.size(),
+                                     kEquipmentVisibleRows);
+}
+
+auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
+  if (SheetPageOf(sheet_field_) != SheetPage::kEquipment) {
+    return false;
+  }
+  const Token* token = SheetToken();
+  if (token == nullptr) {
+    return false;
+  }
+  // Список листается и в режиме просмотра: чужое снаряжение видно всем.
+  // PgUp/PgDn заняты сменой страницы, поэтому строки ходят только ↑/↓.
+  if (key.key == SDLK_UP || key.key == SDLK_DOWN) {
+    const int delta = key.key == SDLK_UP ? -1 : 1;
+    if (sheet_field_ == SheetField::kEquipWeapon) {
+      sheet_weapon_row_ = StepIndex(sheet_weapon_row_, delta, weapons_.size());
+      sheet_weapon_scroll_ = FollowRow(sheet_weapon_row_, sheet_weapon_scroll_,
+                                       weapons_.size(), kEquipmentVisibleRows);
+    } else {
+      sheet_armor_row_ = StepIndex(sheet_armor_row_, delta, armors_.size());
+      sheet_armor_scroll_ = FollowRow(sheet_armor_row_, sheet_armor_scroll_,
+                                      armors_.size(), kEquipmentVisibleRows);
+    }
+    return true;
+  }
+  if (sheet_read_only_) {
+    return true;
+  }
+  // U снимает оружие: в режиме характеристик остаётся безоружный удар.
+  if (key.key == SDLK_U && sheet_field_ == SheetField::kEquipWeapon) {
+    SendCommand(EquipWeapon{.id = token->id, .item_id = std::string{}});
+    return true;
+  }
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+    ApplySheetEquipmentRow();
+    return true;
+  }
+  return false;
+}
+
+auto App::ApplySheetEquipmentRow() -> void {
+  const Token* token = SheetToken();
+  if (token == nullptr || sheet_read_only_) {
+    return;
+  }
+  if (in_editor_) {
+    // В редакторе токен правится на месте: команды отправлять некуда.
+    Token* edited = FindEditorToken(sheet_token_id_);
+    if (edited == nullptr) {
+      return;
+    }
+    if (sheet_field_ == SheetField::kEquipWeapon) {
+      if (sheet_weapon_row_ >= weapons_.size()) {
+        return;
+      }
+      ApplyWeaponTemplate(*edited, weapons_[sheet_weapon_row_]);
+      return;
+    }
+    if (sheet_armor_row_ >= armors_.size()) {
+      return;
+    }
+    ApplyArmorTemplate(*edited, armors_[sheet_armor_row_]);
+    return;
+  }
+  if (sheet_field_ == SheetField::kEquipWeapon) {
+    if (sheet_weapon_row_ >= weapons_.size()) {
+      return;
+    }
+    SendCommand(EquipWeapon{.id = token->id,
+                            .item_id = weapons_[sheet_weapon_row_].id});
+    return;
+  }
+  if (sheet_armor_row_ >= armors_.size()) {
+    return;
+  }
+  const ArmorTemplate& armor = armors_[sheet_armor_row_];
+  // Повторный Enter на надетом доспехе снимает его: возвращается ручной КД.
+  if (HasArmorEquipped(*token, armor)) {
+    SendCommand(SetArmor{.id = token->id,
+                         .item_id = std::string{},
+                         .shield = armor.profile.shield});
+    return;
+  }
+  SendCommand(SetArmor{
+      .id = token->id, .item_id = armor.id, .shield = armor.profile.shield});
 }
 
 auto App::OpenBestiary() -> void {
@@ -4635,6 +4788,32 @@ auto App::SubmitChat() -> void {
       }
       SendCommand(SkillCheck{
           .id = token->id, .skill = command.skill, .dc = command.save_dc});
+      return;
+    case ChatCommandKind::kEquip:
+    case ChatCommandKind::kUnequip:
+      if (token == nullptr) {
+        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
+        return;
+      }
+      SendCommand(EquipWeapon{.id = token->id,
+                              .item_id = command.kind == ChatCommandKind::kEquip
+                                             ? command.text
+                                             : std::string{}});
+      return;
+    case ChatCommandKind::kArmor:
+      if (token == nullptr) {
+        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
+        return;
+      }
+      SendCommand(
+          SetArmor{.id = token->id, .item_id = command.text, .shield = false});
+      return;
+    case ChatCommandKind::kShield:
+      if (token == nullptr) {
+        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
+        return;
+      }
+      SendCommand(SetShield{.id = token->id, .on = command.shield});
       return;
   }
 }

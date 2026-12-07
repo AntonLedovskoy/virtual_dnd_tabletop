@@ -8,6 +8,7 @@
 
 #include "core/abilities.h"
 #include "core/conditions.h"
+#include "core/equipment.h"
 #include "core/levels.h"
 #include "core/player_name.h"
 
@@ -106,9 +107,16 @@ auto SkillCheckBonus(const Token& token, Skill skill) -> int {
   return bonus - ExhaustionPenalty(token);
 }
 
+auto SkillCheckDisadvantage(const Token& token, Skill skill) -> bool {
+  return skill == Skill::kStealth && ArmorStealthDisadvantage(token);
+}
+
 auto PassiveSkillScore(const Token& token, Skill skill, bool disadvantage)
     -> int {
   const int bonus = IsValidSkill(skill) ? SkillCheckBonus(token, skill) : 0;
+  if (SkillCheckDisadvantage(token, skill)) {
+    disadvantage = true;
+  }
   return 10 + bonus + (disadvantage ? -5 : 0);
 }
 

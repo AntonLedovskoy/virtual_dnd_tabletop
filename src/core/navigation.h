@@ -32,4 +32,10 @@ namespace dnd {
 [[nodiscard]] auto ScrollWindow(std::size_t first, int delta, std::size_t count,
                                 std::size_t visible) -> std::size_t;
 
+// Начало окна так, чтобы строка row была видна: шаг за край прокручивает окно
+// ровно на одну строку. Короткий список — 0.
+[[nodiscard]] auto FollowRow(std::size_t row, std::size_t first,
+                             std::size_t count, std::size_t visible)
+    -> std::size_t;
+
 }  // namespace dnd

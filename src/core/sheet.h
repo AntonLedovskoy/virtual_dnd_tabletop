@@ -45,14 +45,18 @@ enum class SheetField : std::uint8_t {
   kCharisma = 27,
   kAbilityMode = 28,
   kSaveProficiencies = 29,
+  // Страница «Снаряжение»: списки каталога, выбор строки — стрелками.
+  kEquipWeapon = 30,
+  kEquipArmor = 31,
 };
-inline constexpr int kSheetFieldCount = 30;
+inline constexpr int kSheetFieldCount = 32;
 
 enum class SheetPage : std::uint8_t {
   kMain = 0,
   kAbilities = 1,
+  kEquipment = 2,
 };
-inline constexpr int kSheetPageCount = 2;
+inline constexpr int kSheetPageCount = 3;
 
 // Текстовые поля листа в том виде, как они введены в панели. Разбор не знает
 // про SDL, поэтому лист тестируется без окна.

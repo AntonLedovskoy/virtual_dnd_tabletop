@@ -37,6 +37,7 @@
 #include "core/dice.h"
 #include "core/editor_paint.h"
 #include "core/editor_token.h"
+#include "core/equipment_catalog.h"
 #include "core/game_server.h"
 #include "core/game_state.h"
 #include "core/grid_map.h"
@@ -3501,11 +3502,14 @@ auto TestBestiary() -> void {
 // Контент лежит рядом с exe: post-build CMake копирует его в каталог сборки,
 // поэтому ctest находит файл по относительному пути; запасные пути нужны,
 // если тест запускают из корня репозитория.
-auto ReadContentAsset() -> std::string {
+auto ReadContentAsset(std::string_view file = "monsters.dndcontent")
+    -> std::string {
+  const std::filesystem::path relative =
+      std::filesystem::path("assets/content") / file;
   const std::array<std::filesystem::path, 3> paths{
-      std::filesystem::path("assets/content/monsters.dndcontent"),
-      std::filesystem::path("../assets/content/monsters.dndcontent"),
-      std::filesystem::path("../../assets/content/monsters.dndcontent"),
+      relative,
+      std::filesystem::path("..") / relative,
+      std::filesystem::path("../..") / relative,
   };
   for (const std::filesystem::path& path : paths) {
     std::ifstream file(path, std::ios::binary);
@@ -3715,6 +3719,8 @@ auto TestContentLibrary() -> void {
 
   // Поставка читается: предупреждения нет.
   write("assets/content/monsters.dndcontent", ReadContentAsset());
+  write("assets/content/equipment.dndcontent",
+        ReadContentAsset("equipment.dndcontent"));
   const dnd::ContentLibrary shipped = dnd::LoadContentLibrary(directory);
   Expect(shipped.warning.empty(), "a valid shipped file has no warning");
   Expect(shipped.monsters.size() == dnd::DefaultBestiary().size() + 1,
@@ -5905,10 +5911,16 @@ auto TestSheetFields() -> void {
   Expect(dnd::NextSheetPage(dnd::SheetPage::kMain, 1) ==
                  dnd::SheetPage::kAbilities &&
              dnd::NextSheetPage(dnd::SheetPage::kAbilities, 1) ==
+                 dnd::SheetPage::kEquipment &&
+             dnd::NextSheetPage(dnd::SheetPage::kEquipment, 1) ==
                  dnd::SheetPage::kMain,
          "pages wrap around");
   Expect(dnd::FirstSheetField(dnd::SheetPage::kAbilities) ==
-             dnd::SheetField::kStrength,
+                 dnd::SheetField::kStrength &&
+             dnd::FirstSheetField(dnd::SheetPage::kEquipment) ==
+                 dnd::SheetField::kEquipWeapon &&
+             dnd::SheetPageOf(dnd::SheetField::kEquipArmor) ==
+                 dnd::SheetPage::kEquipment,
          "the ability page starts at Strength");
 
   dnd::SheetValues values;
@@ -7040,6 +7052,30 @@ auto TestReadsPreviousVersions() -> void {
                   .save_proficiency =
                       dnd::AbilitySaveBit(dnd::Ability::kConstitution),
                   .ability_mode = true,
+                  .attacks = {dnd::AttackProfile{
+                      .name = "Глефа",
+                      .ability = dnd::WeaponAbility::kStrength,
+                      .damage = "1d10",
+                      .damage_type = dnd::DamageType::kSlashing,
+                      .reach_cells = 2,
+                      .properties = static_cast<dnd::WeaponProperties>(
+                          dnd::WeaponProperty::kReach),
+                      .weight_lb = 6,
+                  }},
+                  .attack_index = 0,
+                  .armor = dnd::ArmorProfile{.name = "Кольчуга",
+                                             .ac_base = 16,
+                                             .strength_req = 13,
+                                             .stealth_disadvantage = true,
+                                             .weight_lb = 55},
+                  .shield = true,
+                  .auto_ac = true,
+                  .items = {dnd::ItemEntry{
+                      .name = "Верёвка", .quantity = 2, .weight_lb = 5}},
+                  .ammo = 17,
+                  .ammo_spent = 3,
+                  .equip_used = true,
+                  .loading_used = true,
               },
           },
       .next_token_id = 2,
@@ -7118,6 +7154,26 @@ auto TestReadsPreviousVersions() -> void {
                token.hidden == (version >= 34) &&
                token.stealth_total == (version >= 34 ? 17 : 0),
            "help, ready and stealth appear with their version");
+    if (version >= 37) {
+      Expect(
+          token.attacks.size() == 1 && token.attacks.front().name == "Глефа" &&
+              token.attacks.front().damage_type == dnd::DamageType::kSlashing &&
+              token.attacks.front().reach_cells == 2,
+          "weapon profiles survive the save");
+    } else {
+      Expect(token.attacks.empty(), "weapons appear with their version");
+    }
+    Expect(token.armor.name == (version >= 37 ? "Кольчуга" : "") &&
+               token.armor.ac_base == (version >= 37 ? 16 : 10) &&
+               token.shield == (version >= 37) &&
+               token.auto_ac == (version >= 37),
+           "armor and shield appear with their version");
+    Expect(token.items.size() == (version >= 37 ? 1U : 0U) &&
+               token.ammo == (version >= 37 ? 17 : 0) &&
+               token.ammo_spent == (version >= 37 ? 3 : 0) &&
+               token.equip_used == (version >= 37) &&
+               token.loading_used == (version >= 37),
+           "inventory and ammo appear with their version");
   }
 
   WriteVersionedFile(save_path, save_magic, dnd::kMinSaveVersion - 1,
@@ -7245,6 +7301,417 @@ auto TestAbilityCompatibility() -> void {
              fresh->tokens.front().save_proficiency == dnd::kAllAbilitySaves,
          "the current save keeps abilities");
   std::filesystem::remove(path);
+}
+
+auto TestEquipmentRules() -> void {
+  // Каталог из поставки разбирается тем же парсером, что и монстры.
+  std::string error;
+  const std::optional<dnd::EquipmentCatalog> catalog =
+      dnd::ParseEquipmentContent(
+          "format = 1\n"
+          "[weapon test-blade]\n"
+          "name = Тестовый клинок\n"
+          "damage = 1d8\n"
+          "type = slashing\n"
+          "ability = finesse\n"
+          "properties = reach, light\n"
+          "reach_cells = 2\n"
+          "weight_lb = 3\n"
+          "[armor test-mail]\n"
+          "name = Тестовая кольчуга\n"
+          "ac_base = 16\n"
+          "dex_cap = 0\n"
+          "strength_req = 13\n"
+          "stealth_disadvantage = да\n"
+          "weight_lb = 55\n",
+          error);
+  Expect(catalog.has_value() && error.empty() && catalog->weapons.size() == 1 &&
+             catalog->armors.size() == 1,
+         "a valid equipment file parses without a warning");
+  Expect(catalog.has_value() &&
+             catalog->weapons.front().profile.reach_cells == 2 &&
+             catalog->weapons.front().profile.ability ==
+                 dnd::WeaponAbility::kFinesse &&
+             dnd::HasWeaponProperty(catalog->weapons.front().profile,
+                                    dnd::WeaponProperty::kReach),
+         "weapon reach, ability and properties survive parsing");
+
+  std::string broken_error;
+  const std::optional<dnd::EquipmentCatalog> broken =
+      dnd::ParseEquipmentContent(
+          "format = 1\n[weapon x]\nname = X\n"
+          "damage = 1d8\ntype = slashing\nability = str\n"
+          "dex_cap = -2\n",
+          broken_error);
+  Expect(!broken.has_value() && !broken_error.empty(),
+         "a broken equipment file reports a line");
+
+  // КД из доспеха и щита; старый лист остаётся ручным.
+  dnd::Token hero;
+  hero.abilities = dnd::AbilityScores{.strength = 10,
+                                      .dexterity = 16,
+                                      .constitution = 12,
+                                      .intelligence = 10,
+                                      .wisdom = 10,
+                                      .charisma = 10};
+  hero.ability_mode = true;
+  hero.ac = 13;
+  Expect(dnd::EffectiveArmorClass(hero) == 13,
+         "the manual armour class stays without equipment");
+  hero.auto_ac = true;
+  Expect(dnd::EffectiveArmorClass(hero) == 13,
+         "an unarmoured character uses 10 + Dexterity");
+  hero.armor = dnd::ArmorProfile{
+      .name = "Кожаный доспех", .ac_base = 11, .dex_cap = -1, .weight_lb = 10};
+  Expect(dnd::EffectiveArmorClass(hero) == 14,
+         "light armour keeps the full Dexterity modifier");
+  hero.armor = dnd::ArmorProfile{.name = "Кольчужная рубаха",
+                                 .ac_base = 13,
+                                 .dex_cap = 2,
+                                 .weight_lb = 20};
+  Expect(dnd::EffectiveArmorClass(hero) == 15,
+         "medium armour caps the Dexterity modifier");
+  hero.armor = dnd::ArmorProfile{.name = "Кольчуга",
+                                 .ac_base = 16,
+                                 .dex_cap = 0,
+                                 .strength_req = 13,
+                                 .stealth_disadvantage = true,
+                                 .weight_lb = 55};
+  Expect(dnd::EffectiveArmorClass(hero) == 16 &&
+             dnd::ArmorSpeedPenaltyCells(hero) == 1,
+         "heavy armour ignores Dexterity and slows a weak wearer");
+  hero.abilities.strength = 13;
+  Expect(dnd::ArmorSpeedPenaltyCells(hero) == 0,
+         "enough Strength removes the heavy armour penalty");
+  hero.shield = true;
+  Expect(dnd::EffectiveArmorClass(hero) == 18 &&
+             dnd::ArmorStealthDisadvantage(hero) &&
+             dnd::SkillCheckDisadvantage(hero, dnd::Skill::kStealth) &&
+             !dnd::SkillCheckDisadvantage(hero, dnd::Skill::kAthletics),
+         "the shield adds two and scale mail costs Stealth");
+
+  // Профиль атаки: фехтовальное оружие берёт лучшую характеристику.
+  dnd::Token fighter = hero;
+  fighter.shield = false;
+  fighter.armor = dnd::ArmorProfile{};
+  fighter.attacks = {
+      dnd::AttackProfile{.name = "Рапира",
+                         .ability = dnd::WeaponAbility::kFinesse,
+                         .damage = "1d8",
+                         .damage_type = dnd::DamageType::kPiercing,
+                         .reach_cells = 1,
+                         .weight_lb = 2}};
+  fighter.attack_index = 0;
+  fighter.xp = 0;
+  const dnd::AttackDamageProfile rapier = dnd::AttackDamageFor(fighter);
+  Expect(rapier.valid && rapier.expression.modifier == 3 &&
+             rapier.type == dnd::DamageType::kPiercing,
+         "finesse adds the better ability modifier to damage");
+  Expect(dnd::AttackBonusFor(fighter) == 5,
+         "finesse adds the modifier and proficiency to the attack");
+  Expect(dnd::IsAttackInReach(fighter, 1) && !dnd::IsAttackInReach(fighter, 2),
+         "a dagger reaches one cell only");
+
+  fighter.attacks.front() = dnd::AttackProfile{
+      .name = "Глефа",
+      .ability = dnd::WeaponAbility::kStrength,
+      .damage = "1d10",
+      .damage_type = dnd::DamageType::kSlashing,
+      .reach_cells = 2,
+      .properties = static_cast<dnd::WeaponProperties>(
+          dnd::WeaponProperty::kReach | dnd::WeaponProperty::kTwoHanded),
+      .weight_lb = 6};
+  Expect(dnd::IsAttackInReach(fighter, 2) && !dnd::IsAttackInReach(fighter, 3),
+         "the Reach property adds a second cell");
+  Expect(dnd::AttackNormalRangeCells(fighter) == 0,
+         "melee weapons have no normal range");
+
+  fighter.attacks.front() = dnd::AttackProfile{
+      .name = "Короткий лук",
+      .ability = dnd::WeaponAbility::kDexterity,
+      .damage = "1d6",
+      .damage_type = dnd::DamageType::kPiercing,
+      .reach_cells = 1,
+      .normal_range_cells = 16,
+      .long_range_cells = 64,
+      .properties = static_cast<dnd::WeaponProperties>(
+          dnd::WeaponProperty::kAmmunition | dnd::WeaponProperty::kTwoHanded),
+      .weight_lb = 2};
+  Expect(dnd::AttackNormalRangeCells(fighter) == 16 &&
+             dnd::IsAttackInReach(fighter, 64) &&
+             !dnd::IsAttackInReach(fighter, 65),
+         "a bow reaches its long range but no farther");
+
+  // Безоружный удар в режиме характеристик и старый ручной лист.
+  dnd::Token unarmed = fighter;
+  unarmed.attacks.clear();
+  const dnd::AttackDamageProfile fists = dnd::AttackDamageFor(unarmed);
+  Expect(fists.valid && fists.expression.modifier == 1 &&
+             fists.type == dnd::DamageType::kBludgeoning &&
+             dnd::AttackBonusFor(unarmed) == 3 &&
+             dnd::IsAttackInReach(unarmed, 1),
+         "an unarmed strike deals 1 + Strength and uses proficiency");
+  unarmed.ability_mode = false;
+  unarmed.attack_bonus = 7;
+  unarmed.damage = "2d6+1";
+  unarmed.attack_range = 3;
+  Expect(dnd::AttackBonusFor(unarmed) == 7 &&
+             dnd::AttackNormalRangeCells(unarmed) == 3,
+         "the manual sheet keeps its attack numbers");
+
+  // Лёгкое оружие: бонусная атака не прибавляет положительный модификатор
+  // характеристики (2024), обычная — прибавляет.
+  dnd::Token light = fighter;
+  light.abilities.strength = 14;
+  light.abilities.dexterity = 10;
+  light.attacks = {dnd::AttackProfile{
+      .name = "Кинжал",
+      .ability = dnd::WeaponAbility::kFinesse,
+      .damage = "1d4",
+      .damage_type = dnd::DamageType::kPiercing,
+      .reach_cells = 1,
+      .properties =
+          static_cast<dnd::WeaponProperties>(dnd::WeaponProperty::kLight),
+      .weight_lb = 1}};
+  light.attack_index = 0;
+  const dnd::AttackDamageProfile swing = dnd::AttackDamageFor(light);
+  const dnd::AttackDamageProfile off_hand = dnd::AttackDamageFor(light, true);
+  Expect(swing.expression.modifier == 2 && off_hand.expression.modifier == 0,
+         "the light bonus attack drops the positive ability modifier");
+
+  // Перегруз: сверх 15 × Сила фунтов.
+  dnd::Token loaded = hero;
+  loaded.abilities.strength = 10;
+  loaded.armor = dnd::ArmorProfile{.name = "Латы",
+                                   .ac_base = 18,
+                                   .dex_cap = 0,
+                                   .strength_req = 15,
+                                   .weight_lb = 65};
+  loaded.shield = true;
+  loaded.items = {
+      dnd::ItemEntry{.name = "Мешок", .quantity = 2, .weight_lb = 40}};
+  Expect(dnd::CarriedWeightPounds(loaded) == 151 && dnd::IsEncumbered(loaded),
+         "armour, shield and items count toward the carried weight");
+
+  // Доспех отменяет помеху Скрытности и снижает скорость через условия.
+  loaded.speed = 9;
+  Expect(dnd::EffectiveSpeedCells(loaded) == dnd::SpeedToCells(9) - 1,
+         "heavy armour slows a weak wearer's speed");
+
+  // Редактор берёт предметы теми же функциями, что и сервер: оружие
+  // добавляется в руки, доспех включает авто-КД.
+  dnd::Token edited;
+  const dnd::WeaponTemplate club{
+      .id = "club",
+      .profile =
+          dnd::AttackProfile{.name = "Дубина",
+                             .damage = "1d4",
+                             .damage_type = dnd::DamageType::kBludgeoning,
+                             .reach_cells = 1,
+                             .weight_lb = 2}};
+  dnd::ApplyWeaponTemplate(edited, club);
+  dnd::ApplyWeaponTemplate(edited, club);
+  Expect(edited.attacks.size() == 1 && edited.attack_index == 0,
+         "the editor selects an already held weapon instead of duplicating it");
+  const dnd::ArmorTemplate leather{
+      .id = "leather",
+      .profile = dnd::ArmorProfile{.name = "Кожаный доспех",
+                                   .ac_base = 11,
+                                   .dex_cap = -1,
+                                   .weight_lb = 10}};
+  dnd::ApplyArmorTemplate(edited, leather);
+  Expect(edited.armor.name == "Кожаный доспех" && edited.auto_ac,
+         "the editor turns on the automatic armour class");
+  const dnd::ArmorTemplate shield_item{
+      .id = "shield",
+      .profile = dnd::ArmorProfile{
+          .name = "Щит", .ac_base = 2, .shield = true, .weight_lb = 6}};
+  dnd::ApplyArmorTemplate(edited, shield_item);
+  Expect(edited.shield && edited.armor.name == "Кожаный доспех",
+         "the shield is a separate slot from the armour");
+}
+
+auto TestEquipmentCommands() -> void {
+  // Игрок с характеристиками, без оружия и доспеха.
+  const dnd::GameSnapshot base{
+      .map = dnd::GridMap(6, 3),
+      .tokens =
+          {
+              dnd::Token{.id = 1,
+                         .name = "hero",
+                         .owner = "hero",
+                         .hp = 30,
+                         .max_hp = 30,
+                         .attack_bonus = 0,
+                         .kind = dnd::TokenKind::kPlayer,
+                         .cell = CellAt(0, 0),
+                         .abilities = dnd::AbilityScores{.strength = 16,
+                                                         .dexterity = 14,
+                                                         .constitution = 12,
+                                                         .intelligence = 10,
+                                                         .wisdom = 10,
+                                                         .charisma = 10},
+                         .ability_mode = true},
+              dnd::Token{.id = 2,
+                         .name = "dummy",
+                         .owner = "dm",
+                         .hp = 1000,
+                         .max_hp = 1000,
+                         .ac = 5,
+                         .kind = dnd::TokenKind::kMonster,
+                         .cell = CellAt(2, 0)},
+          },
+      .next_token_id = 3,
+  };
+  dnd::GameServer server(base, 6, 11);
+
+  const dnd::CommandOutcome glaive = server.HandleCommand(
+      dnd::EquipWeapon{.id = 1, .item_id = "glaive"}, "hero", false);
+  Expect(glaive.accepted, "the owner equips a weapon from the catalog");
+  Expect(TokenOf(server.State(), 1).attacks.size() == 1 &&
+             TokenOf(server.State(), 1).attacks.front().name == "Глефа",
+         "the weapon profile is copied into the token");
+  const dnd::CommandOutcome shield =
+      server.HandleCommand(dnd::SetShield{.id = 1, .on = true}, "hero", false);
+  Expect(!shield.accepted,
+         "a shield is refused while wielding a two-handed weapon");
+  const dnd::CommandOutcome sword = server.HandleCommand(
+      dnd::EquipWeapon{.id = 1, .item_id = "longsword"}, "hero", false);
+  Expect(sword.accepted && TokenOf(server.State(), 1).attacks.size() == 2,
+         "a second weapon joins the attack profiles");
+  const dnd::CommandOutcome equip_again = server.HandleCommand(
+      dnd::EquipWeapon{.id = 1, .item_id = "longsword"}, "hero", false);
+  Expect(equip_again.accepted && TokenOf(server.State(), 1).attacks.size() == 2,
+         "re-equipping the same weapon only selects its profile");
+  const dnd::CommandOutcome shield_ok =
+      server.HandleCommand(dnd::SetShield{.id = 1, .on = true}, "hero", false);
+  Expect(shield_ok.accepted && TokenOf(server.State(), 1).shield,
+         "a one-handed weapon allows the shield");
+  const dnd::CommandOutcome armor = server.HandleCommand(
+      dnd::SetArmor{.id = 1, .item_id = "chain-mail", .shield = false}, "hero",
+      false);
+  Expect(armor.accepted &&
+             TokenOf(server.State(), 1).armor.name == "Кольчуга" &&
+             TokenOf(server.State(), 1).auto_ac,
+         "armour turns on the automatic armour class");
+  Expect(dnd::EffectiveArmorClass(TokenOf(server.State(), 1)) == 18,
+         "chain mail and a shield give КД 18");
+
+  // Чужой токен: владелец не он, и DM-права не выданы.
+  const dnd::CommandOutcome stranger = server.HandleCommand(
+      dnd::EquipWeapon{.id = 1, .item_id = "dagger"}, "villain", false);
+  Expect(!stranger.accepted, "a stranger cannot re-equip another character");
+
+  // Доспех в бою не меняется.
+  dnd::GameSnapshot combat = base;
+  combat.encounter = dnd::Encounter{
+      .active = true, .round = 1, .order = {1, 2}, .turn_index = 0};
+  dnd::GameServer combat_server(combat, 6, 12);
+  const dnd::CommandOutcome combat_armor = combat_server.HandleCommand(
+      dnd::SetArmor{.id = 1, .item_id = "leather", .shield = false}, "hero",
+      false);
+  Expect(!combat_armor.accepted, "armour does not change in combat");
+  const dnd::CommandOutcome combat_weapon = combat_server.HandleCommand(
+      dnd::EquipWeapon{.id = 1, .item_id = "dagger"}, "hero", false);
+  Expect(combat_weapon.accepted, "the weapon changes once per turn");
+  const dnd::CommandOutcome combat_again = combat_server.HandleCommand(
+      dnd::EquipWeapon{.id = 1, .item_id = "rapier"}, "hero", false);
+  Expect(!combat_again.accepted,
+         "a second weapon change in the same turn is refused");
+
+  // Лук: выстрел тратит боеприпас, второй без стрел запрещён.
+  dnd::GameSnapshot archer = base;
+  archer.tokens[0].attacks = {dnd::AttackProfile{
+      .name = "Короткий лук",
+      .ability = dnd::WeaponAbility::kDexterity,
+      .damage = "1d6",
+      .damage_type = dnd::DamageType::kPiercing,
+      .reach_cells = 1,
+      .normal_range_cells = 16,
+      .long_range_cells = 64,
+      .properties = static_cast<dnd::WeaponProperties>(
+          dnd::WeaponProperty::kAmmunition | dnd::WeaponProperty::kTwoHanded),
+      .weight_lb = 2}};
+  archer.tokens[0].ammo = 1;
+  dnd::GameServer archer_server(archer, 6, 13);
+  const dnd::CommandOutcome shot = archer_server.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "hero", false);
+  Expect(shot.accepted, "a bow shoots at the target two cells away");
+  Expect(TokenOf(archer_server.State(), 1).ammo == 0 &&
+             TokenOf(archer_server.State(), 1).ammo_spent == 1,
+         "the shot spends one piece of ammunition");
+  const dnd::CommandOutcome dry = archer_server.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "hero", false);
+  Expect(!dry.accepted && dry.reject_reason == "нет боеприпасов",
+         "an empty quiver blocks the next shot");
+
+  // Лёгкое оружие: вторая атака бонусным действием после атаки действием.
+  dnd::GameSnapshot light = combat;
+  light.tokens[0].attacks = {dnd::AttackProfile{
+      .name = "Кинжал",
+      .ability = dnd::WeaponAbility::kFinesse,
+      .damage = "1d4",
+      .damage_type = dnd::DamageType::kPiercing,
+      .reach_cells = 1,
+      .properties =
+          static_cast<dnd::WeaponProperties>(dnd::WeaponProperty::kLight),
+      .weight_lb = 1}};
+  light.tokens[0].action_used = true;
+  light.tokens[1].cell = CellAt(1, 0);
+  dnd::GameServer light_server(light, 6, 14);
+  const dnd::CommandOutcome off_hand = light_server.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "hero", false);
+  Expect(off_hand.accepted, "a light weapon allows the bonus-action attack");
+  Expect(TokenOf(light_server.State(), 1).bonus_action_used,
+         "the bonus attack spends the bonus action");
+  const dnd::CommandOutcome third = light_server.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "hero", false);
+  Expect(!third.accepted, "the third attack waits for the next turn");
+
+  // Выбор профиля и сериализация новых команд.
+  const dnd::CommandOutcome pick = server.HandleCommand(
+      dnd::SelectAttack{.id = 1, .index = 1}, "hero", false);
+  Expect(pick.accepted && TokenOf(server.State(), 1).attack_index == 1,
+         "SelectAttack switches the profile");
+  const dnd::CommandOutcome bad_pick = server.HandleCommand(
+      dnd::SelectAttack{.id = 1, .index = 9}, "hero", false);
+  Expect(!bad_pick.accepted, "an out-of-range profile index is rejected");
+
+  const std::array<dnd::Command, 4> commands{
+      dnd::Command{dnd::EquipWeapon{.id = 3, .item_id = "glaive"}},
+      dnd::Command{
+          dnd::SetArmor{.id = 3, .item_id = "chain-mail", .shield = false}},
+      dnd::Command{dnd::SetShield{.id = 3, .on = true}},
+      dnd::Command{dnd::SelectAttack{.id = 3, .index = 2}},
+  };
+  const bool all_survive =
+      std::ranges::all_of(commands, [](const dnd::Command& command) -> bool {
+        const std::vector<std::uint8_t> bytes = dnd::EncodeCommand(command);
+        const std::optional<dnd::Command> decoded =
+            dnd::DecodeCommand(bytes.data(), bytes.size());
+        if (!decoded.has_value()) {
+          return false;
+        }
+        if (const auto* equip = std::get_if<dnd::EquipWeapon>(&*decoded);
+            equip != nullptr) {
+          return equip->id == 3 && equip->item_id == "glaive";
+        }
+        if (const auto* armor = std::get_if<dnd::SetArmor>(&*decoded);
+            armor != nullptr) {
+          return armor->id == 3 && armor->item_id == "chain-mail" &&
+                 !armor->shield;
+        }
+        if (const auto* shield = std::get_if<dnd::SetShield>(&*decoded);
+            shield != nullptr) {
+          return shield->id == 3 && shield->on;
+        }
+        if (const auto* select = std::get_if<dnd::SelectAttack>(&*decoded);
+            select != nullptr) {
+          return select->id == 3 && select->index == 2;
+        }
+        return false;
+      });
+  Expect(all_survive, "equipment commands survive serialization");
 }
 
 auto TestCampaign() -> void {
@@ -8278,6 +8745,25 @@ auto TestChatCommandParsing() -> void {
          "/time rejects unknown suffixes");
   Expect(parse("/time 0").error == ChatCommandError::kBadTime,
          "/time rejects zero");
+
+  // Снаряжение: id предмета и переключатели доспеха и щита.
+  const dnd::ChatCommand equip = parse("/equip longsword");
+  Expect(equip.kind == ChatCommandKind::kEquip && equip.text == "longsword",
+         "/equip keeps the item id");
+  Expect(parse("/unequip").kind == ChatCommandKind::kUnequip,
+         "/unequip takes no arguments");
+  Expect(parse("/equip").error == ChatCommandError::kBadEquip,
+         "/equip without an id is an error");
+  const dnd::ChatCommand unarmored = parse("/armor off");
+  Expect(unarmored.kind == ChatCommandKind::kArmor && unarmored.text.empty(),
+         "/armor off clears the armour");
+  Expect(parse("/armor").error == ChatCommandError::kBadArmor,
+         "/armor without an id or off is an error");
+  const dnd::ChatCommand shield_on = parse("/shield on");
+  Expect(shield_on.kind == ChatCommandKind::kShield && shield_on.shield,
+         "/shield on raises the shield");
+  Expect(parse("/shield").error == ChatCommandError::kBadShield,
+         "/shield without on or off is an error");
 }
 
 auto TestSessionLog() -> void {
@@ -10346,6 +10832,8 @@ auto main() -> int {
     TestSaveLoadRoundtrip();
     TestReadsPreviousVersions();
     TestAbilityCompatibility();
+    TestEquipmentRules();
+    TestEquipmentCommands();
     TestCampaign();
     TestCampaignSaver();
     TestSceneIds();

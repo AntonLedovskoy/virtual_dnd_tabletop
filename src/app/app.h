@@ -247,11 +247,21 @@ class App {
   // Сообщение об ошибке: в редакторе в панель, в игре в лог.
   auto ShowStatus(std::string_view message) -> void;
   auto HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void;
+  // Страница «Снаряжение»: списки каталога вместо полей, поэтому клавиши и
+  // применение строки живут отдельно. true — клавиша обработана.
+  [[nodiscard]] auto HandleSheetEquipmentKey(const SDL_KeyboardEvent& key)
+      -> bool;
+  auto ApplySheetEquipmentRow() -> void;
+  auto ScrollSheetEquipment(int delta) -> void;
+  // Токен открытого листа: в игре — из ClientView, в редакторе — из сцены.
+  [[nodiscard]] auto SheetToken() const -> const Token*;
   auto HandleSheetTextInput(const char* text) -> void;
   auto RollSave() -> void;
   auto RollInitiative() -> void;
   // Атака выбранным токеном по цели под курсором; сервер применяет урон.
   auto AttackTarget(bool advantage, bool disadvantage) -> void;
+  // Смена профиля атаки выбранного токена по кругу (клавиша Z).
+  auto CycleAttackProfile(int delta) -> void;
   [[nodiscard]] auto CanEditToken(const Token& token) const -> bool;
   // Лист своего и любого чужого персонажа открыт на просмотр; прочие токены
   // (монстры, NPC) показывает только DM или их владелец.
@@ -450,12 +460,21 @@ class App {
   TokenId sheet_token_id_ = 0;
   SheetField sheet_field_ = SheetField::kAc;
   SheetText sheet_text_;
+  // Страница «Снаряжение»: строка каждого списка и окно прокрутки.
+  std::size_t sheet_weapon_row_ = 0;
+  std::size_t sheet_armor_row_ = 0;
+  std::size_t sheet_weapon_scroll_ = 0;
+  std::size_t sheet_armor_scroll_ = 0;
 
   bool bestiary_active_ = false;
   // Библиотека читается один раз на старте и дальше неизменна: сохранения и
   // протокол по-прежнему хранят статы токена, а не id шаблона.
   std::vector<MonsterTemplate> bestiary_;
   std::string bestiary_warning_;
+  // Снаряжение из того же файла контента: сервер копирует профиль в токен по
+  // id, лист показывает список.
+  std::vector<WeaponTemplate> weapons_;
+  std::vector<ArmorTemplate> armors_;
   // Первая строка окна списка: файл контента может быть длиннее панели.
   std::size_t bestiary_first_row_ = 0;
   bool conditions_active_ = false;

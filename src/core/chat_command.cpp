@@ -6,6 +6,7 @@
 
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/equipment_types.h"
 #include "core/image_name.h"
 #include "core/levels.h"
 #include "core/light.h"
@@ -420,6 +421,49 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     }
     command.value = amount;
     return command;
+  }
+
+  if (MatchesCommand(text, "/equip")) {
+    command.kind = ChatCommandKind::kEquip;
+    command.text = std::string(CommandArgs(text, "/equip"));
+    if (command.text.empty() || command.text.size() > kMaxItemNameBytes) {
+      return reject(ChatCommandError::kBadEquip);
+    }
+    return command;
+  }
+
+  if (text == "/unequip") {
+    command.kind = ChatCommandKind::kUnequip;
+    command.text.clear();
+    return command;
+  }
+
+  if (MatchesCommand(text, "/armor")) {
+    command.kind = ChatCommandKind::kArmor;
+    const std::string_view args = CommandArgs(text, "/armor");
+    // «/armor off» снимает доспех и возвращает ручной КД.
+    command.text = args == "off" ? std::string{} : std::string(args);
+    if (command.text.empty() && args != "off") {
+      return reject(ChatCommandError::kBadArmor);
+    }
+    if (command.text.size() > kMaxItemNameBytes) {
+      return reject(ChatCommandError::kBadArmor);
+    }
+    return command;
+  }
+
+  if (MatchesCommand(text, "/shield")) {
+    command.kind = ChatCommandKind::kShield;
+    const std::string_view args = CommandArgs(text, "/shield");
+    if (args == "on" || args == "да") {
+      command.shield = true;
+      return command;
+    }
+    if (args == "off" || args == "нет") {
+      command.shield = false;
+      return command;
+    }
+    return reject(ChatCommandError::kBadShield);
   }
 
   // Неизвестная команда — обычное сообщение: стол может обсуждать «/что-то».

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "core/equipment.h"
 #include "core/light.h"
 #include "core/movement.h"
 #include "core/units.h"
@@ -159,8 +160,9 @@ auto EffectiveSpeedCells(const Token& token) -> int {
   if (IsSpeedZeroed(token)) {
     return 0;
   }
-  const int base =
-      SpeedToCells(token.speed) - ExhaustionSpeedPenaltyCells(token);
+  const int base = SpeedToCells(token.speed) -
+                   ExhaustionSpeedPenaltyCells(token) -
+                   ArmorSpeedPenaltyCells(token);
   return std::max(0, base);
 }
 

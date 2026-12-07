@@ -133,6 +133,8 @@ add_library(dnd_core STATIC
   src/core/dice.cpp
   src/core/editor_paint.cpp
   src/core/editor_token.cpp
+  src/core/equipment.cpp
+  src/core/equipment_catalog.cpp
   src/core/game_server.cpp
   src/core/game_state.cpp
   src/core/grid_map.cpp

@@ -71,6 +71,10 @@ constexpr std::uint8_t kCommandFallToken = 37;
 constexpr std::uint8_t kCommandSetTokenLight = 38;
 constexpr std::uint8_t kCommandStabilize = 39;
 constexpr std::uint8_t kCommandSkillCheck = 40;
+constexpr std::uint8_t kCommandEquipWeapon = 41;
+constexpr std::uint8_t kCommandSetArmor = 42;
+constexpr std::uint8_t kCommandSetShield = 43;
+constexpr std::uint8_t kCommandSelectAttack = 44;
 
 constexpr std::uint8_t kEventTokenMoved = 1;
 constexpr std::uint8_t kEventViewUpdated = 2;
@@ -179,6 +183,41 @@ auto WriteToken(ByteWriter& writer, const Token& token,
     writer.U8(token.ability_mode ? 1 : 0);
     writer.U32(token.save_proficiency);
   }
+  // Снаряжение появилось в сохранении 37: копии профилей, инвентарь и груз.
+  if (format.has_equipment) {
+    writer.U8(static_cast<std::uint8_t>(token.attacks.size()));
+    for (const AttackProfile& attack : token.attacks) {
+      writer.String(attack.name);
+      writer.U8(static_cast<std::uint8_t>(attack.ability));
+      writer.String(attack.damage);
+      writer.U8(static_cast<std::uint8_t>(attack.damage_type));
+      writer.I32(attack.reach_cells);
+      writer.I32(attack.normal_range_cells);
+      writer.I32(attack.long_range_cells);
+      writer.U32(attack.properties);
+      writer.I32(attack.weight_lb);
+    }
+    writer.I32(token.attack_index);
+    writer.String(token.armor.name);
+    writer.I32(token.armor.ac_base);
+    writer.I32(token.armor.dex_cap);
+    writer.I32(token.armor.strength_req);
+    writer.U8(token.armor.stealth_disadvantage ? 1 : 0);
+    writer.U8(token.armor.shield ? 1 : 0);
+    writer.I32(token.armor.weight_lb);
+    writer.U8(token.shield ? 1 : 0);
+    writer.U8(token.auto_ac ? 1 : 0);
+    writer.U8(static_cast<std::uint8_t>(token.items.size()));
+    for (const ItemEntry& item : token.items) {
+      writer.String(item.name);
+      writer.I32(item.quantity);
+      writer.I32(item.weight_lb);
+    }
+    writer.I32(token.ammo);
+    writer.I32(token.ammo_spent);
+    writer.U8(token.equip_used ? 1 : 0);
+    writer.U8(token.loading_used ? 1 : 0);
+  }
 }
 
 auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
@@ -245,6 +284,24 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
   std::int32_t charisma = kDefaultAbilityScore;
   std::uint8_t ability_mode = 0;
   std::uint32_t save_proficiency = 0;
+  std::uint8_t attack_count = 0;
+  std::vector<AttackProfile> attacks;
+  std::int32_t attack_index = 0;
+  std::string armor_name;
+  std::int32_t armor_ac_base = 10;
+  std::int32_t armor_dex_cap = -1;
+  std::int32_t armor_strength_req = 0;
+  std::uint8_t armor_stealth = 0;
+  std::uint8_t armor_shield = 0;
+  std::int32_t armor_weight = 0;
+  std::uint8_t has_shield = 0;
+  std::uint8_t auto_ac = 0;
+  std::uint8_t item_count = 0;
+  std::vector<ItemEntry> items;
+  std::int32_t ammo = 0;
+  std::int32_t ammo_spent = 0;
+  std::uint8_t equip_used = 0;
+  std::uint8_t loading_used = 0;
   if (!reader.U32(id) || !reader.String(name, kMaxNameLength) ||
       !reader.String(owner, kMaxNameLength) || !reader.I32(hp) ||
       !reader.I32(max_hp) || !reader.I32(temp_hp) || !reader.I32(initiative) ||
@@ -333,6 +390,77 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
        !reader.I32(wisdom) || !reader.I32(charisma) ||
        !reader.U8(ability_mode) || !reader.U32(save_proficiency))) {
     return false;
+  }
+  if (format.has_equipment) {
+    if (!reader.U8(attack_count) || attack_count > kMaxAttackProfiles) {
+      return false;
+    }
+    attacks.reserve(attack_count);
+    for (std::uint8_t i = 0; i < attack_count; ++i) {
+      AttackProfile profile;
+      std::uint8_t ability = 0;
+      std::uint8_t damage_type = 0;
+      std::uint32_t properties = 0;
+      if (!reader.String(profile.name, kMaxItemNameBytes) ||
+          !reader.U8(ability) ||
+          !reader.String(profile.damage, kMaxWeaponDamageLength) ||
+          !reader.U8(damage_type) || !reader.I32(profile.reach_cells) ||
+          !reader.I32(profile.normal_range_cells) ||
+          !reader.I32(profile.long_range_cells) || !reader.U32(properties) ||
+          !reader.I32(profile.weight_lb)) {
+        return false;
+      }
+      profile.ability = static_cast<WeaponAbility>(ability);
+      profile.damage_type = static_cast<DamageType>(damage_type);
+      profile.properties = static_cast<WeaponProperties>(properties);
+      if (!IsValidAttackProfile(profile)) {
+        return false;
+      }
+      attacks.push_back(std::move(profile));
+    }
+    if (!reader.I32(attack_index) ||
+        !reader.String(armor_name, kMaxItemNameBytes) ||
+        !reader.I32(armor_ac_base) || !reader.I32(armor_dex_cap) ||
+        !reader.I32(armor_strength_req) || !reader.U8(armor_stealth) ||
+        !reader.U8(armor_shield) || !reader.I32(armor_weight) ||
+        !reader.U8(has_shield) || !reader.U8(auto_ac) ||
+        !reader.U8(item_count) || item_count > kMaxInventoryItems) {
+      return false;
+    }
+    items.reserve(item_count);
+    for (std::uint8_t i = 0; i < item_count; ++i) {
+      ItemEntry item;
+      if (!reader.String(item.name, kMaxItemNameBytes) ||
+          !reader.I32(item.quantity) || !reader.I32(item.weight_lb)) {
+        return false;
+      }
+      if (item.quantity < 0 || item.quantity > 10000 || item.weight_lb < 0 ||
+          item.weight_lb > kMaxItemWeightLb) {
+        return false;
+      }
+      items.push_back(std::move(item));
+    }
+    if (!reader.I32(ammo) || !reader.I32(ammo_spent) ||
+        !reader.U8(equip_used) || !reader.U8(loading_used)) {
+      return false;
+    }
+    const int attack_total = static_cast<int>(attack_count);
+    if (attack_index < 0 ||
+        (attack_total == 0 ? attack_index != 0
+                           : attack_index >= attack_total) ||
+        !IsValidArmorProfile(
+            ArmorProfile{.name = armor_name,
+                         .ac_base = armor_ac_base,
+                         .dex_cap = armor_dex_cap,
+                         .strength_req = armor_strength_req,
+                         .stealth_disadvantage = armor_stealth != 0,
+                         .shield = armor_shield != 0,
+                         .weight_lb = armor_weight}) ||
+        armor_stealth > 1 || armor_shield > 1 || has_shield > 1 ||
+        auto_ac > 1 || ammo < 0 || ammo > 10000 || ammo_spent < 0 ||
+        ammo_spent > 10000 || equip_used > 1 || loading_used > 1) {
+      return false;
+    }
   }
   if (max_hp < 0 || max_hp > 1000000 || temp_hp < 0 || temp_hp > 1000 ||
       initiative < -1000000 || initiative > 1000000 || ac <= 0 || ac > 1000 ||
@@ -429,6 +557,22 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
                                  .charisma = charisma},
       .save_proficiency = save_proficiency,
       .ability_mode = ability_mode != 0,
+      .attacks = std::move(attacks),
+      .attack_index = attack_index,
+      .armor = ArmorProfile{.name = std::move(armor_name),
+                            .ac_base = armor_ac_base,
+                            .dex_cap = armor_dex_cap,
+                            .strength_req = armor_strength_req,
+                            .stealth_disadvantage = armor_stealth != 0,
+                            .shield = armor_shield != 0,
+                            .weight_lb = armor_weight},
+      .shield = has_shield != 0,
+      .auto_ac = auto_ac != 0,
+      .items = std::move(items),
+      .ammo = ammo,
+      .ammo_spent = ammo_spent,
+      .equip_used = equip_used != 0,
+      .loading_used = loading_used != 0,
   };
   return true;
 }
@@ -699,6 +843,47 @@ auto DecodeSkillCheckCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{
       SkillCheck{.id = id, .skill = static_cast<Skill>(skill), .dc = dc}};
+}
+
+auto DecodeEquipWeaponCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t id = 0;
+  std::string item_id;
+  if (!reader.U32(id) || !reader.String(item_id, kMaxItemNameBytes) ||
+      !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{EquipWeapon{.id = id, .item_id = std::move(item_id)}};
+}
+
+auto DecodeSetArmorCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t id = 0;
+  std::string item_id;
+  std::uint8_t shield = 0;
+  if (!reader.U32(id) || !reader.String(item_id, kMaxItemNameBytes) ||
+      !reader.U8(shield) || shield > 1 || !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{
+      SetArmor{.id = id, .item_id = std::move(item_id), .shield = shield != 0}};
+}
+
+auto DecodeSetShieldCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t id = 0;
+  std::uint8_t on = 0;
+  if (!reader.U32(id) || !reader.U8(on) || on > 1 || !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{SetShield{.id = id, .on = on != 0}};
+}
+
+auto DecodeSelectAttackCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t id = 0;
+  std::int32_t index = 0;
+  if (!reader.U32(id) || !reader.I32(index) || index < 0 ||
+      index >= kMaxAttackProfiles || !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{SelectAttack{.id = id, .index = index}};
 }
 
 auto DecodePingCommand(ByteReader& reader) -> std::optional<Command> {
@@ -1872,6 +2057,23 @@ auto EncodeCommand(const Command& command) -> std::vector<std::uint8_t> {
           writer.U32(cmd.id);
           writer.I32(cmd.amount);
           writer.U8(cmd.party ? 1 : 0);
+        } else if constexpr (std::is_same_v<T, EquipWeapon>) {
+          writer.U8(kCommandEquipWeapon);
+          writer.U32(cmd.id);
+          writer.String(cmd.item_id);
+        } else if constexpr (std::is_same_v<T, SetArmor>) {
+          writer.U8(kCommandSetArmor);
+          writer.U32(cmd.id);
+          writer.String(cmd.item_id);
+          writer.U8(cmd.shield ? 1 : 0);
+        } else if constexpr (std::is_same_v<T, SetShield>) {
+          writer.U8(kCommandSetShield);
+          writer.U32(cmd.id);
+          writer.U8(cmd.on ? 1 : 0);
+        } else if constexpr (std::is_same_v<T, SelectAttack>) {
+          writer.U8(kCommandSelectAttack);
+          writer.U32(cmd.id);
+          writer.I32(cmd.index);
         }
       },
       command);
@@ -1966,6 +2168,14 @@ auto DecodeCommand(const std::uint8_t* data, std::size_t size)
       return DecodeUseTurnActionCommand(reader);
     case kCommandSkillCheck:
       return DecodeSkillCheckCommand(reader);
+    case kCommandEquipWeapon:
+      return DecodeEquipWeaponCommand(reader);
+    case kCommandSetArmor:
+      return DecodeSetArmorCommand(reader);
+    case kCommandSetShield:
+      return DecodeSetShieldCommand(reader);
+    case kCommandSelectAttack:
+      return DecodeSelectAttackCommand(reader);
     default:
       return std::nullopt;
   }

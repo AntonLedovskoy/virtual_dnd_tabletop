@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/bestiary.h"
+#include "core/equipment.h"
 
 namespace dnd {
 
@@ -14,10 +15,16 @@ inline constexpr std::string_view kShippedMonsterContent =
     "assets/content/monsters.dndcontent";
 inline constexpr std::string_view kLocalMonsterContent =
     "assets/content/local/monsters.dndcontent";
+inline constexpr std::string_view kShippedEquipmentContent =
+    "assets/content/equipment.dndcontent";
+inline constexpr std::string_view kLocalEquipmentContent =
+    "assets/content/local/equipment.dndcontent";
 
 struct ContentLibrary {
   // Встроенный набор, перекрытый записями файлов по `id`.
   std::vector<MonsterTemplate> monsters;
+  std::vector<WeaponTemplate> weapons;
+  std::vector<ArmorTemplate> armors;
   // Пусто — всё прочитано. Иначе предупреждение для шапки панели `B` и
   // технического журнала: стол работает на встроенном наборе.
   std::string warning;

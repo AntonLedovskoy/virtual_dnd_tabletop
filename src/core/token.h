@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/ability.h"
+#include "core/equipment_types.h"
 #include "core/grid_map.h"
 #include "core/image_name.h"
 
@@ -151,6 +152,22 @@ struct Token {
   AbilityScores abilities{};
   std::uint32_t save_proficiency = 0;
   bool ability_mode = false;
+  // Снаряжение (10.2): копии профилей атаки и доспеха, а не id. Пустой
+  // список атак — ручной режим листа (attack_bonus/damage/attack_range).
+  std::vector<AttackProfile> attacks;
+  int attack_index = 0;
+  ArmorProfile armor;
+  bool shield = false;
+  // КД считается из доспеха и щита; старый лист остаётся ручным.
+  bool auto_ac = false;
+  std::vector<ItemEntry> items;
+  // Боеприпасы: выстрел тратит один, после боя DM возвращает половину
+  // потраченного (EndEncounter).
+  int ammo = 0;
+  int ammo_spent = 0;
+  // Смена оружия — раз за ход; Loading — один выстрел за ход.
+  bool equip_used = false;
+  bool loading_used = false;
 };
 
 }  // namespace dnd

@@ -59,6 +59,7 @@ inline constexpr std::string_view kHintLogNewest = "End — к новым";
 inline constexpr std::string_view kHintJournal = "F3 — журнал";
 inline constexpr std::string_view kHintSelect = "ЛКМ — выбрать токен";
 inline constexpr std::string_view kHintAttack = "A — атака цели под курсором";
+inline constexpr std::string_view kHintWeapon = "Z — сменить оружие";
 inline constexpr std::string_view kHintSave = "S — спасбросок";
 inline constexpr std::string_view kHintInitiative = "I — бросок инициативы";
 inline constexpr std::string_view kHintSheet = "L — лист";
@@ -474,6 +475,32 @@ inline constexpr std::string_view kStateHelped = "Помощь";
 inline constexpr std::string_view kStateBloodied = "Окровавлен";
 inline constexpr std::string_view kSheetRangeHint =
     "Дальность 0 — ближний бой, досягаемость 1 клетка";
+inline constexpr std::string_view kSheetEquipmentTitle = "Снаряжение";
+inline constexpr std::string_view kSheetWeapons = "Оружие";
+inline constexpr std::string_view kSheetArmors = "Доспех и щит";
+inline constexpr std::string_view kSheetWeight = "Вес";
+inline constexpr std::string_view kSheetEncumbered = "Перегружен";
+inline constexpr std::string_view kSheetAcAuto = "КД (авто)";
+inline constexpr std::string_view kSheetEquipped = "•";
+inline constexpr std::string_view kSheetDexCap = "Ловк. до";
+inline constexpr std::string_view kSheetStrengthShort = "Сил";
+inline constexpr std::string_view kSheetNoDex = "без Ловкости";
+inline constexpr std::string_view kSheetStealthShort = "помеха Скрытности";
+inline constexpr std::string_view kSheetPoundOne = "фунт";
+inline constexpr std::string_view kSheetPoundFew = "фунта";
+inline constexpr std::string_view kSheetPoundMany = "фунтов";
+inline constexpr std::string_view kSheetAttackShort = "атака";
+inline constexpr std::string_view kSheetAmmoShort = "боеприпасы";
+inline constexpr std::string_view kSheetAmmo = "Боеприпасы";
+inline constexpr std::string_view kSheetNone = "нет";
+inline constexpr std::string_view kSheetFinesseNote = "(Сила/Ловкость)";
+inline constexpr std::string_view kSheetUnarmedDamage = "1 + мод Силы";
+inline constexpr std::string_view kSheetEquipHint =
+    "↑↓ — строка | Enter — взять | U — снять оружие | Esc — закрыть";
+inline constexpr std::string_view kSheetEquipViewHint =
+    "Только просмотр | ↑↓ — строки | Esc — закрыть";
+inline constexpr std::string_view kOneWeaponInHands =
+    "В руках одно оружие: сменить профиль нечем";
 inline constexpr std::string_view kSheetHint =
     "Tab — поле | PgUp/PgDn — страницы | Enter — сохранить | Esc — закрыть";
 inline constexpr std::string_view kSheetViewHint =
@@ -589,6 +616,12 @@ inline constexpr std::string_view kCheckUsage =
     "Использование: /check восприятие [КС] (бросок за выбранный токен)";
 inline constexpr std::string_view kCheckDmOnly =
     "Проверки способностей бросает только DM";
+inline constexpr std::string_view kEquipUsage =
+    "Использование: /equip длинный меч (id из файла снаряжения)";
+inline constexpr std::string_view kArmorUsage =
+    "Использование: /armor кольчуга (id из файла снаряжения)";
+inline constexpr std::string_view kShieldUsage =
+    "Использование: /shield on или /shield off";
 
 // Текст одного действия нижней подсказки. Какие действия показывать и в каком
 // порядке, решает core/ui_hint, поэтому строки остаются здесь.
@@ -614,6 +647,8 @@ inline constexpr std::string_view kCheckDmOnly =
       return kDmClaimHint;
     case Hint::kAttack:
       return kHintAttack;
+    case Hint::kWeapon:
+      return kHintWeapon;
     case Hint::kSave:
       return kHintSave;
     case Hint::kInitiative:

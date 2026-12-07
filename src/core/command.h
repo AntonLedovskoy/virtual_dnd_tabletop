@@ -342,6 +342,35 @@ struct HideArea {
 };
 struct ClearRevealed {};
 
+// Владелец или DM: взять оружие из контента по id. Пустой item_id снимает
+// оружие: в режиме характеристик остаётся безоружный удар. В бою оружие
+// меняется один раз за ход (Token::equip_used).
+struct EquipWeapon {
+  TokenId id = 0;
+  std::string item_id;
+};
+
+// Владелец или DM: надеть или снять (пустой item_id) доспех. Щит меняется
+// той же командой с shield=true; профиль обязан совпадать со слотом. В бою
+// снаряжение не меняется: надевание по правилам 2024 занимает минуты.
+struct SetArmor {
+  TokenId id = 0;
+  std::string item_id;
+  bool shield = false;
+};
+
+// Владелец или DM: щит отдельным слотом, on=false снимает.
+struct SetShield {
+  TokenId id = 0;
+  bool on = false;
+};
+
+// Владелец или DM: выбрать профиль атаки — индекс в списке оружия токена.
+struct SelectAttack {
+  TokenId id = 0;
+  int index = 0;
+};
+
 using Command = std::variant<
     MoveToken, Say, RollDice, RollExpression, AddToken, RemoveToken, SetTokenHp,
     SetInitiative, ClaimToken, ReleaseToken, SetTokenOwner, RenameToken,
@@ -350,6 +379,6 @@ using Command = std::variant<
     AttackToken, DamageToken, HealToken, RestParty, FallToken, AdvanceTime,
     AoeDamage, DeathSave, Stabilize, PingAt, SetMapBackground, SetTokenPortrait,
     RevealArea, HideArea, ClearRevealed, AwardXp, UseTurnAction, SetTokenLight,
-    SkillCheck>;
+    SkillCheck, EquipWeapon, SetArmor, SetShield, SelectAttack>;
 
 }  // namespace dnd

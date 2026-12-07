@@ -275,6 +275,8 @@ auto SheetFieldText(SheetText& text, SheetField field) -> std::string* {
       return &text.save_proficiencies;
     case SheetField::kAutoHp:
     case SheetField::kAbilityMode:
+    case SheetField::kEquipWeapon:
+    case SheetField::kEquipArmor:
       return nullptr;
   }
   return nullptr;
@@ -295,6 +297,8 @@ auto SheetFieldTextLimit(SheetField field) -> std::size_t {
       return kMaxSkillListBytes;
     case SheetField::kAutoHp:
     case SheetField::kAbilityMode:
+    case SheetField::kEquipWeapon:
+    case SheetField::kEquipArmor:
       return 0;
     default:
       return 12;
@@ -345,6 +349,8 @@ auto SheetFieldBounds(SheetField field) -> std::optional<SheetNumberBounds> {
     case SheetField::kAutoHp:
     case SheetField::kAbilityMode:
     case SheetField::kSaveProficiencies:
+    case SheetField::kEquipWeapon:
+    case SheetField::kEquipArmor:
       return std::nullopt;
   }
   return std::nullopt;
@@ -358,13 +364,23 @@ auto SheetFieldLocked(const SheetText& text, SheetField field) -> bool {
 }
 
 auto SheetPageOf(SheetField field) -> SheetPage {
+  if (field >= SheetField::kEquipWeapon) {
+    return SheetPage::kEquipment;
+  }
   return field >= SheetField::kStrength ? SheetPage::kAbilities
                                         : SheetPage::kMain;
 }
 
 auto FirstSheetField(SheetPage page) -> SheetField {
-  return page == SheetPage::kAbilities ? SheetField::kStrength
-                                       : SheetField::kAc;
+  switch (page) {
+    case SheetPage::kAbilities:
+      return SheetField::kStrength;
+    case SheetPage::kEquipment:
+      return SheetField::kEquipWeapon;
+    case SheetPage::kMain:
+      break;
+  }
+  return SheetField::kAc;
 }
 
 auto StepSheetField(SheetField field, int delta) -> SheetField {

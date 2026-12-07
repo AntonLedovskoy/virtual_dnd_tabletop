@@ -43,8 +43,11 @@ auto WriteU32(std::ostream& out, std::uint32_t value) -> void {
 // полей берём из версии сохранения, чтобы история формата жила в одном месте
 // (scene_io).
 auto CampaignSnapshotFormat(std::uint32_t campaign_version) -> SnapshotFormat {
-  if (campaign_version >= 23) {
+  if (campaign_version >= 24) {
     return SaveSnapshotFormat(kSaveVersion);
+  }
+  if (campaign_version >= 23) {
+    return SaveSnapshotFormat(36);
   }
   if (campaign_version >= 22) {
     return SaveSnapshotFormat(35);

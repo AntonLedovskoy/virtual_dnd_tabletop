@@ -43,6 +43,10 @@ enum class ChatCommandKind : std::uint8_t {
   kXp,
   kLight,
   kCheck,
+  kEquip,
+  kUnequip,
+  kArmor,
+  kShield,
 };
 
 // Причина отказа в разборе. Русские подсказки живут в src/app/strings.h:
@@ -64,6 +68,9 @@ enum class ChatCommandError : std::uint8_t {
   kBadFall,
   kBadLight,
   kBadCheck,
+  kBadEquip,
+  kBadArmor,
+  kBadShield,
 };
 
 // Разобранная строка чата. При error != kNone команду отправлять нельзя,
@@ -89,6 +96,8 @@ struct ChatCommand {
   int light_dim_meters = 0;
   // /check НАВЫК [КС]: навык проверки; КС лежит в save_dc.
   Skill skill = Skill::kPerception;
+  // /shield on|off: 1 — надеть, 0 — снять.
+  bool shield = false;
 };
 
 // Разбирает строку чата, не обращаясь к миру: роль (DM или игрок), выбранный

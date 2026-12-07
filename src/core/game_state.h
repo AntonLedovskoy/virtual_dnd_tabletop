@@ -124,6 +124,23 @@ class GameState {
       std::uint32_t skill_proficiency = 0, AbilityScores abilities = {},
       bool ability_mode = false, std::uint32_t save_proficiency = 0)
       -> std::optional<Token>;
+  // Снаряжение: копии профилей из библиотеки. Пустой список атак — ручной
+  // лист или безоружный удар в режиме характеристик. auto_ac включает расчёт
+  // КД из доспеха; старый лист остаётся ручным.
+  [[nodiscard]] auto SetTokenEquipment(TokenId id,
+                                       std::vector<AttackProfile> attacks,
+                                       int attack_index, ArmorProfile armor,
+                                       bool shield, bool auto_ac)
+      -> std::optional<Token>;
+  // Отметки расхода снаряжения: смена оружия и выстрел из Loading-оружия.
+  // Сбрасываются в начале хода токена.
+  [[nodiscard]] auto SetEquipmentFlags(TokenId id, bool equip_used,
+                                       bool loading_used)
+      -> std::optional<Token>;
+  // Остаток боеприпасов и потраченное за бой; после боя DM возвращает
+  // половину потраченного.
+  [[nodiscard]] auto SetTokenAmmo(TokenId id, int ammo, int ammo_spent)
+      -> std::optional<Token>;
   // Свет, который носит токен: радиусы в клетках, 0 — выключить.
   [[nodiscard]] auto SetTokenLight(TokenId id, int bright_cells, int dim_cells)
       -> std::optional<Token>;
@@ -146,6 +163,8 @@ class GameState {
   // Тратит действие или реакцию токена; возвращает обновлённый токен.
   // Проверкой хода и недееспособности занимается сервер.
   [[nodiscard]] auto SpendAction(TokenId id) -> std::optional<Token>;
+  // Бонусное действие: вторая атака лёгким оружием (2024).
+  [[nodiscard]] auto SpendBonusAction(TokenId id) -> std::optional<Token>;
   [[nodiscard]] auto SpendReaction(TokenId id) -> std::optional<Token>;
   // Действие хода: отмечает действие потраченным и включает эффект приёма.
   // target — союзник для «Помощи» (преимущество на его следующую атаку или

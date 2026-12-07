@@ -16,6 +16,7 @@
 
 #include "app/strings.h"
 #include "core/abilities.h"
+#include "core/attack.h"
 #include "core/conditions.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
@@ -151,6 +152,32 @@ auto BuildHistoryLayout(TextRenderer* text, int window_width, int window_height)
       .hint_height = hint_height,
       .rows = rows,
   };
+}
+
+// Вес предмета словом: 1 фунт, 2 фунта, 5 фунтов.
+auto FormatPounds(int pounds) -> std::string {
+  const int mod100 = pounds % 100;
+  const int mod10 = pounds % 10;
+  std::string_view unit = strings::kSheetPoundMany;
+  if (mod100 < 11 || mod100 > 14) {
+    if (mod10 == 1) {
+      unit = strings::kSheetPoundOne;
+    } else if (mod10 >= 2 && mod10 <= 4) {
+      unit = strings::kSheetPoundFew;
+    }
+  }
+  return std::to_string(pounds) + " " + std::string(unit);
+}
+
+// Урон активного оружия для листа и карточки: у безоружного удара в режиме
+// характеристик к базовой единице прибавляется модификатор Силы, поэтому
+// голая «1» вводила бы в заблуждение.
+auto ActiveDamageText(const Token& token, const AttackProfile& weapon)
+    -> std::string {
+  if (token.attacks.empty()) {
+    return std::string(strings::kSheetUnarmedDamage);
+  }
+  return weapon.damage;
 }
 
 }  // namespace
@@ -494,10 +521,13 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
         std::to_string(HitDiceAvailable(level, token->hit_dice_spent)) + "/" +
         std::to_string(HitDiceMaximum(level)));
   }
+  // Скорость в карточке — действующая: доспех без нужной Силы, истощение и
+  // обездвиживающие состояния уже учтены (те же числа, что в бюджете хода).
   lines.emplace_back(std::string(strings::kSheetAc) + ": " +
-                     std::to_string(token->ac) + "   " +
-                     std::string(strings::kSheetSpeed) + ": " +
-                     std::to_string(token->speed));
+                     std::to_string(EffectiveArmorClass(*token)) + " (" +
+                     std::string(ArmorClassSource(*token)) + ")");
+  lines.emplace_back(std::string(strings::kSheetSpeed) + ": " +
+                     FormatMeters(EffectiveSpeedCells(*token)));
   if (movement == MovementInfo::kBudget) {
     // Запас с учётом истощения и обездвиживающих состояний.
     const int budget = EffectiveSpeedCells(*token) + token->movement_bonus;
@@ -532,6 +562,40 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
       }
     }
     lines.push_back(std::move(condition_line));
+  }
+  // Снаряжение: активное оружие и груз. Пустой список атак — старый ручной
+  // лист, тогда строка не нужна.
+  if (const AttackProfile* weapon = ActiveAttackProfile(*token);
+      weapon != nullptr) {
+    // Безоружный удар — без костей: урон уходит на отдельную строку, иначе
+    // «1 + мод Силы» не влезает в узкую карточку.
+    const bool unarmed = token->attacks.empty();
+    std::string weapon_line =
+        std::string(strings::kSheetWeapons) + ": " + weapon->name;
+    if (!unarmed) {
+      weapon_line += " " + weapon->damage;
+    }
+    if (token->attacks.size() > 1) {
+      weapon_line += " (" + std::to_string(token->attack_index + 1) + "/" +
+                     std::to_string(token->attacks.size()) + ")";
+    }
+    lines.push_back(std::move(weapon_line));
+    if (unarmed) {
+      lines.push_back(std::string(strings::kSheetDamage) + ": " +
+                      std::string(strings::kSheetUnarmedDamage));
+    }
+    if (token->ammo > 0) {
+      // Боеприпасы отдельной строкой: в карточке ширина узкая и длинная
+      // строка оружия обрезалась многоточием.
+      lines.push_back(std::string(strings::kSheetAmmo) + ": " +
+                      std::to_string(token->ammo));
+    }
+  }
+  if (IsEncumbered(*token)) {
+    lines.emplace_back(std::string(strings::kSheetEncumbered) + " " +
+                       std::to_string(CarriedWeightPounds(*token)) + "/" +
+                       std::to_string(CarryCapacityPounds(*token)) + " " +
+                       std::string(strings::kSheetPounds));
   }
   // Метки состояний проверок: их видно до броска, который их снимает.
   std::string state_line;
@@ -755,6 +819,41 @@ auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
 
 namespace {
 
+auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
+                   float start_y, float width, std::string_view title,
+                   const std::vector<std::string>& rows,
+                   const std::vector<bool>& equipped, std::size_t scroll,
+                   std::size_t selected, bool active) -> float {
+  auto cursor_y = start_y;
+  text->Draw(std::string(title), x, cursor_y, active ? kAuthorText : kHintText,
+             width);
+  cursor_y += text->LineHeight() + 4.0F;
+  const std::size_t first = std::min(scroll, rows.size());
+  const std::size_t last = std::min(first + kEquipmentVisibleRows, rows.size());
+  const float line = text->LineHeight() + 2.0F;
+  for (std::size_t i = first; i < last; ++i) {
+    const bool is_selected = active && i == selected;
+    if (is_selected) {
+      // Подсветка строки под курсором: полупрозрачная плашка на всю ширину.
+      constexpr SDL_Color selected_row{
+          .r = 0x2a, .g = 0x36, .b = 0x4c, .a = 0xc0};
+      SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+      SetDrawColor(renderer, selected_row);
+      const SDL_FRect bar{x - 4.0F, cursor_y - 1.0F, width + 8.0F,
+                          text->LineHeight() + 2.0F};
+      SDL_RenderFillRect(renderer, &bar);
+      SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+    std::string label = i < equipped.size() && equipped[i]
+                            ? std::string(strings::kSheetEquipped) + " "
+                            : "  ";
+    label += rows[i];
+    text->Draw(label, x, cursor_y, is_selected ? kInputText : kLogText, width);
+    cursor_y += line;
+  }
+  return cursor_y;
+}
+
 auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
                     const SDL_FRect& rect, const std::string& label,
                     const std::string& value, bool active) -> void {
@@ -775,7 +874,8 @@ auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
 
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
-                    const SheetText& fields, bool read_only) -> void {
+                    const SheetText& fields, bool read_only,
+                    const SheetEquipView& equipment) -> void {
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -799,10 +899,17 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto left = x + 40.0F;
   const auto content_width = width - 80.0F;
   auto cursor_y = y + 18.0F;
-  const bool ability_page = SheetPageOf(active) == SheetPage::kAbilities;
+  const SheetPage page = SheetPageOf(active);
+  const bool ability_page = page == SheetPage::kAbilities;
+  const bool equipment_page = page == SheetPage::kEquipment;
+  std::string_view page_title = strings::kSheetMainTitle;
+  if (ability_page) {
+    page_title = strings::kSheetAbilityTitle;
+  } else if (equipment_page) {
+    page_title = strings::kSheetEquipmentTitle;
+  }
   text->Draw(std::string(strings::kSheetTitle) + ": " + token.name + " — " +
-                 std::string(ability_page ? strings::kSheetAbilityTitle
-                                          : strings::kSheetMainTitle),
+                 std::string(page_title),
              left, cursor_y, kAuthorText, content_width);
   cursor_y += text->LineHeight() + 6.0F;
   text->Draw(std::string(KindLabel(token.kind)) + "  HP " +
@@ -839,8 +946,9 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
 
   // Справка «мастерство / HP за уровень»: отдельная строка заголовка
   // перекрывала бы метки полей, поэтому она живёт в свободных ячейках
-  // пятой строки сетки. Монстры опыт не получают, им блок не нужен.
-  if (token.kind == TokenKind::kPlayer) {
+  // пятой строки сетки. Монстры опыт не получают, им блок не нужен, а на
+  // странице снаряжения эти ячейки занимает строка КД и веса.
+  if (page == SheetPage::kMain && token.kind == TokenKind::kPlayer) {
     text->Draw(std::string(strings::kSheetProficiency) + " +" +
                    std::to_string(ProficiencyBonus(LevelForXp(token.xp))),
                column(1), grid_row(5) + 2.0F, kHintText, column_width);
@@ -850,7 +958,9 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                column(2), grid_row(5) + 2.0F, kHintText, column_width);
   }
 
-  if (!ability_page) {
+  // Основная страница: сетка полей. Страницы характеристик и снаряжения
+  // рисуют свой блок и завершают функцию, поэтому проверка точная.
+  if (page == SheetPage::kMain) {
     const SDL_FRect ac_field{left, grid_row(0), column_width, field_height};
     const SDL_FRect speed_field{left + column_step, grid_row(0), column_width,
                                 field_height};
@@ -973,7 +1083,141 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     return;
   }
 
-  // Страница характеристик: шесть значений, режим расчёта и владения
+  // Страница «Снаряжение»: каталог оружия слева, доспехи и щит справа, ниже —
+  // текущий КД с источником и груз. Строки выбираются стрелками.
+  if (equipment_page) {
+    static const std::vector<WeaponTemplate> no_weapons;
+    static const std::vector<ArmorTemplate> no_armors;
+    const std::vector<WeaponTemplate>& weapons =
+        equipment.weapons != nullptr ? *equipment.weapons : no_weapons;
+    const std::vector<ArmorTemplate>& armors =
+        equipment.armors != nullptr ? *equipment.armors : no_armors;
+    std::vector<std::string> weapon_rows;
+    std::vector<bool> weapon_equipped;
+    weapon_rows.reserve(weapons.size());
+    weapon_equipped.reserve(weapons.size());
+    for (const WeaponTemplate& weapon : weapons) {
+      // В строке только имя и кости: свойства длиннее колонки, их показывает
+      // строка выбранного предмета под списками.
+      std::string row = weapon.profile.name + " " + weapon.profile.damage;
+      weapon_rows.push_back(std::move(row));
+      weapon_equipped.push_back(HasWeaponEquipped(token, weapon));
+    }
+    std::vector<std::string> armor_rows;
+    std::vector<bool> armor_equipped;
+    armor_rows.reserve(armors.size());
+    armor_equipped.reserve(armors.size());
+    for (const ArmorTemplate& armor : armors) {
+      std::string row = armor.profile.name;
+      if (armor.profile.shield) {
+        row += " +2 " + std::string(strings::kSheetAc);
+      } else {
+        row += " " + std::string(strings::kSheetAc) + " " +
+               std::to_string(armor.profile.ac_base);
+      }
+      armor_rows.push_back(std::move(row));
+      armor_equipped.push_back(HasArmorEquipped(token, armor));
+    }
+
+    const float lists_top = grid_row(0) - 18.0F;
+    const float list_width = width / 2.0F - 50.0F;
+    const float left_end = DrawEquipList(
+        renderer, text, left, lists_top, list_width, strings::kSheetWeapons,
+        weapon_rows, weapon_equipped, equipment.weapon_scroll,
+        equipment.weapon_row, active == SheetField::kEquipWeapon);
+    const float right_end =
+        DrawEquipList(renderer, text, left + list_width + 20.0F, lists_top,
+                      list_width, strings::kSheetArmors, armor_rows,
+                      armor_equipped, equipment.armor_scroll,
+                      equipment.armor_row, active == SheetField::kEquipArmor);
+    auto info_y = std::max(left_end, right_end) + 8.0F;
+    const auto format_modifier = [](int value) -> std::string {
+      return value > 0 ? "+" + std::to_string(value) : std::to_string(value);
+    };
+    std::string armor_line = std::string(strings::kSheetAc) + " " +
+                             std::to_string(EffectiveArmorClass(token)) + " (" +
+                             std::string(ArmorClassSource(token)) + ")   " +
+                             std::string(strings::kSheetWeight) + " " +
+                             std::to_string(CarriedWeightPounds(token)) + "/" +
+                             std::to_string(CarryCapacityPounds(token)) + " " +
+                             std::string(strings::kSheetPounds);
+    if (IsEncumbered(token)) {
+      armor_line += "   " + std::string(strings::kSheetEncumbered);
+    }
+    text->Draw(armor_line, left, info_y, kHintText, content_width);
+    info_y += text->LineHeight() + 2.0F;
+    std::string attack_line;
+    if (const AttackProfile* weapon = ActiveAttackProfile(token);
+        weapon != nullptr) {
+      attack_line = std::string(strings::kSheetWeapons) + ": " + weapon->name +
+                    " " + ActiveDamageText(token, *weapon);
+      if (weapon->ability == WeaponAbility::kFinesse) {
+        attack_line += " (Сила/Ловкость)";
+      }
+      attack_line += "   атака " + format_modifier(AttackBonusFor(token));
+      if (token.attacks.size() > 1) {
+        attack_line += "   " + std::to_string(token.attack_index + 1) + "/" +
+                       std::to_string(token.attacks.size());
+      }
+    } else {
+      attack_line = std::string(strings::kSheetWeapons) + ": нет";
+    }
+    if (token.ammo > 0) {
+      attack_line += "   " + std::string(strings::kSheetAmmoShort) + " " +
+                     std::to_string(token.ammo);
+    }
+    text->Draw(attack_line, left, info_y, kHintText, content_width);
+    info_y += text->LineHeight() + 2.0F;
+    // Свойства выбранного предмета: в колонку списка они не помещаются.
+    std::string detail;
+    if (active == SheetField::kEquipWeapon &&
+        equipment.weapon_row < weapons.size()) {
+      const AttackProfile& weapon = weapons[equipment.weapon_row].profile;
+      detail = weapon.name + ": " + weapon.damage + " " +
+               std::string(DamageTypeName(weapon.damage_type));
+      const std::string properties = FormatWeaponProperties(weapon.properties);
+      if (!properties.empty()) {
+        detail += ", " + properties;
+      }
+      if (weapon.normal_range_cells > 0) {
+        detail += ", " + std::to_string(weapon.normal_range_cells * 5) + "/" +
+                  std::to_string(weapon.long_range_cells * 5) + " " +
+                  std::string(strings::kSheetFeet);
+      }
+      detail += ", " + FormatPounds(weapon.weight_lb);
+    } else if (active == SheetField::kEquipArmor &&
+               equipment.armor_row < armors.size()) {
+      const ArmorProfile& armor = armors[equipment.armor_row].profile;
+      detail = armor.name + ": ";
+      if (armor.shield) {
+        detail += "+2 " + std::string(strings::kSheetAc);
+      } else {
+        detail += std::string(strings::kSheetAc) + " " +
+                  std::to_string(armor.ac_base);
+        if (armor.dex_cap == 0) {
+          detail += ", " + std::string(strings::kSheetNoDex);
+        } else if (armor.dex_cap > 0) {
+          detail += ", " + std::string(strings::kSheetDexCap) + " " +
+                    std::to_string(armor.dex_cap);
+        }
+      }
+      if (armor.strength_req > 0) {
+        detail += ", " + std::string(strings::kSheetStrengthShort) + " " +
+                  std::to_string(armor.strength_req);
+      }
+      if (armor.stealth_disadvantage) {
+        detail += ", " + std::string(strings::kSheetStealthShort);
+      }
+      detail += ", " + FormatPounds(armor.weight_lb);
+    }
+    if (!detail.empty()) {
+      text->Draw(detail, left, info_y, kHintText, content_width);
+    }
+    text->Draw(std::string(read_only ? strings::kSheetEquipViewHint
+                                     : strings::kSheetEquipHint),
+               left, y + height - 28.0F, kHintText, content_width);
+    return;
+  }
   // спасбросками. Под ними — производные значения по текущим полям, чтобы
   // DM видел результат ещё до сохранения.
   Token preview = token;

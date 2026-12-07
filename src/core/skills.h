@@ -72,6 +72,11 @@ inline constexpr int kDefaultSkillDc = 15;
 // а бонус мастерства добавляется по уровню.
 [[nodiscard]] auto SkillCheckBonus(const Token& token, Skill skill) -> int;
 
+// Помеха на проверку навыка от снаряжения: доспех с пометкой даёт помеху
+// Скрытности (2024). Остальные навыки не ограничены.
+[[nodiscard]] auto SkillCheckDisadvantage(const Token& token, Skill skill)
+    -> bool;
+
 // Пассивное значение навыка (пассивное Восприятие): 10 + модификатор.
 // disadvantage — помеха на проверку (тусклый свет для зрения), тогда −5.
 [[nodiscard]] auto PassiveSkillScore(const Token& token, Skill skill,

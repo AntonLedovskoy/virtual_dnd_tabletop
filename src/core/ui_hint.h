@@ -31,6 +31,7 @@ enum class Hint : std::uint8_t {
   kClaim,
   kDmClaim,
   kAttack,
+  kWeapon,
   kSave,
   kInitiative,
   kSheet,

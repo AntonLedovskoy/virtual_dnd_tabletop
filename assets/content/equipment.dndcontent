@@ -1,0 +1,142 @@
+# Снаряжение игры (этап 10.2). Формат: format = 1, секции [weapon id] и
+# [armor id], поля ключ = значение. Файл читается хостом, клиентом и
+# редактором при запуске; правьте копию в assets/content/local/equipment.dndcontent,
+# чтобы обновление её не заменило.
+#
+# Оружие: damage — только кости (модификатор характеристики прибавляется при
+# атаке), type — тип урона, ability — str/dex/finesse, properties — список
+# через запятую: reach, two_handed, light, heavy, thrown, ammunition,
+# loading, versatile. Дистанции в клетках (5 футов).
+format = 1
+
+[weapon club]
+name = Дубина
+damage = 1d4
+type = bludgeoning
+ability = str
+properties = light
+weight_lb = 2
+notes = Простое оружие ближнего боя
+
+[weapon dagger]
+name = Кинжал
+damage = 1d4
+type = piercing
+ability = finesse
+properties = light, thrown
+range_normal_cells = 4
+range_long_cells = 12
+weight_lb = 1
+notes = Метательное оружие: 20/60 футов
+
+[weapon longsword]
+name = Длинный меч
+damage = 1d8
+type = slashing
+ability = str
+properties = versatile
+weight_lb = 3
+notes = Двумя руками: 1d10
+
+[weapon rapier]
+name = Рапира
+damage = 1d8
+type = piercing
+ability = finesse
+weight_lb = 2
+notes = Фехтовальное оружие
+
+[weapon glaive]
+name = Глефа
+damage = 1d10
+type = slashing
+ability = str
+properties = reach, two_handed, heavy
+reach_cells = 2
+weight_lb = 6
+notes = Досягаемость 10 футов
+
+[weapon shortbow]
+name = Короткий лук
+damage = 1d6
+type = piercing
+ability = dex
+properties = two_handed, ammunition
+range_normal_cells = 16
+range_long_cells = 64
+weight_lb = 2
+notes = 80/320 футов, боеприпасы
+
+[weapon light-crossbow]
+name = Лёгкий арбалет
+damage = 1d8
+type = piercing
+ability = dex
+properties = two_handed, ammunition, loading
+range_normal_cells = 16
+range_long_cells = 64
+weight_lb = 5
+notes = 80/320 футов, перезарядка
+
+[weapon javelin]
+name = Метательное копьё
+damage = 1d6
+type = piercing
+ability = str
+properties = thrown
+range_normal_cells = 6
+range_long_cells = 24
+weight_lb = 2
+notes = 30/120 футов
+
+[armor leather]
+name = Кожаный доспех
+ac_base = 11
+weight_lb = 10
+notes = Лёгкий доспех
+
+[armor studded-leather]
+name = Проклёпанный кожаный
+ac_base = 12
+weight_lb = 13
+notes = Лёгкий доспех
+
+[armor chain-shirt]
+name = Кольчужная рубаха
+ac_base = 13
+dex_cap = 2
+weight_lb = 20
+notes = Средний доспех
+
+[armor scale-mail]
+name = Чешуйчатый доспех
+ac_base = 14
+dex_cap = 2
+stealth_disadvantage = да
+weight_lb = 45
+notes = Средний доспех, помеха Скрытности
+
+[armor chain-mail]
+name = Кольчуга
+ac_base = 16
+dex_cap = 0
+strength_req = 13
+stealth_disadvantage = да
+weight_lb = 55
+notes = Тяжёлый доспех; без Силы 13 скорость ниже
+
+[armor plate]
+name = Латы
+ac_base = 18
+dex_cap = 0
+strength_req = 15
+stealth_disadvantage = да
+weight_lb = 65
+notes = Тяжёлый доспех; без Силы 15 скорость ниже
+
+[armor shield]
+name = Щит
+ac_base = 2
+shield = да
+weight_lb = 6
+notes = +2 к КД
