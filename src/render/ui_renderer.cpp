@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,12 +12,15 @@
 #include <ranges>
 #include <span>
 #include <string>
+#include <system_error>
 
 #include "app/strings.h"
+#include "core/abilities.h"
 #include "core/conditions.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/player_name.h"
+#include "core/skills.h"
 #include "core/units.h"
 #include "render/text_renderer.h"
 
@@ -771,18 +775,7 @@ auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
 
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
-                    const std::string& ac, const std::string& speed,
-                    const std::string& swim, const std::string& climb,
-                    const std::string& attack, const std::string& save,
-                    const std::string& initiative, const std::string& temp_hp,
-                    const std::string& hit_die, const std::string& con,
-                    const std::string& range, const std::string& damage,
-                    const std::string& resist, const std::string& vulnerable,
-                    const std::string& immune, const std::string& notes,
-                    const std::string& darkvision, const std::string& max_hp,
-                    const std::string& auto_hp,
-                    const std::string& hit_dice_count, const std::string& skill,
-                    const std::string& proficiencies, bool read_only) -> void {
+                    const SheetText& fields, bool read_only) -> void {
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -806,8 +799,11 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto left = x + 40.0F;
   const auto content_width = width - 80.0F;
   auto cursor_y = y + 18.0F;
-  text->Draw(std::string(strings::kSheetTitle) + ": " + token.name, left,
-             cursor_y, kAuthorText, content_width);
+  const bool ability_page = SheetPageOf(active) == SheetPage::kAbilities;
+  text->Draw(std::string(strings::kSheetTitle) + ": " + token.name + " — " +
+                 std::string(ability_page ? strings::kSheetAbilityTitle
+                                          : strings::kSheetMainTitle),
+             left, cursor_y, kAuthorText, content_width);
   cursor_y += text->LineHeight() + 6.0F;
   text->Draw(std::string(KindLabel(token.kind)) + "  HP " +
                  std::to_string(token.hp) + "/" + std::to_string(token.max_hp) +
@@ -817,17 +813,6 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                  std::string(strings::kSheetXp) + " " +
                  std::to_string(token.xp),
              left, cursor_y, kHintText, content_width);
-  cursor_y += text->LineHeight() + 2.0F;
-  if (token.kind == TokenKind::kPlayer) {
-    // Бонус мастерства уже включён в итоговые бонусы листа, здесь он только
-    // справочный. Монстры опыт не получают, им блок не нужен.
-    text->Draw(std::string(strings::kSheetProficiency) + " +" +
-                   std::to_string(ProficiencyBonus(LevelForXp(token.xp))) +
-                   "   " + std::string(strings::kSheetPerLevel) + " +" +
-                   std::to_string(
-                       HitPointsPerLevel(token.hit_die, token.con_modifier)),
-               left, cursor_y, kHintText, content_width);
-  }
 
   // Сетка из трёх колонок шагом 44 при высоте поля 24: метка поля рисуется
   // на 20 px выше рамки и как раз укладывается в промежуток.
@@ -838,111 +823,248 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto grid_row = [&](int row) -> float {
     return y + 96.0F + row_step * static_cast<float>(row);
   };
-  const SDL_FRect ac_field{left, grid_row(0), column_width, field_height};
-  const SDL_FRect speed_field{left + column_step, grid_row(0), column_width,
-                              field_height};
-  const SDL_FRect initiative_field{left + 2.0F * column_step, grid_row(0),
-                                   column_width, field_height};
-  const SDL_FRect swim_field{left, grid_row(1), column_width, field_height};
-  const SDL_FRect climb_field{left + column_step, grid_row(1), column_width,
-                              field_height};
-  const SDL_FRect attack_field{left + 2.0F * column_step, grid_row(1),
-                               column_width, field_height};
-  const SDL_FRect save_field{left, grid_row(2), column_width, field_height};
-  const SDL_FRect temp_hp_field{left + column_step, grid_row(2), column_width,
-                                field_height};
-  const SDL_FRect hit_die_field{left + 2.0F * column_step, grid_row(2),
-                                column_width, field_height};
-  const SDL_FRect con_field{left, grid_row(3), column_width, field_height};
-  const SDL_FRect range_field{left + column_step, grid_row(3), column_width,
-                              field_height};
-  const SDL_FRect darkvision_field{left + 2.0F * column_step, grid_row(3),
-                                   column_width, field_height};
-  const SDL_FRect max_hp_field{left, grid_row(4), column_width, field_height};
-  const SDL_FRect auto_hp_field{left + column_step, grid_row(4), column_width,
-                                field_height};
-  const SDL_FRect hit_dice_count_field{left + 2.0F * column_step, grid_row(4),
-                                       column_width, field_height};
-  const SDL_FRect skill_field{left, grid_row(5), column_width, field_height};
-  // Широкие строки идут шагом 40 и заканчиваются выше подсказок.
   const auto wide_row = [&](int row) -> float {
     return y + 364.0F + 40.0F * static_cast<float>(row);
   };
-  const SDL_FRect damage_field{left, wide_row(0), content_width, field_height};
-  const SDL_FRect resist_field{left, wide_row(1), content_width, field_height};
-  const SDL_FRect vulnerable_field{left, wide_row(2), content_width,
-                                   field_height};
-  const SDL_FRect immune_field{left, wide_row(3), content_width, field_height};
-  const SDL_FRect notes_field{left, wide_row(4), content_width, field_height};
-  const SDL_FRect proficiencies_field{left, wide_row(5), content_width,
-                                      field_height};
+  const auto column = [&](int index) -> float {
+    return left + column_step * static_cast<float>(index);
+  };
 
   const bool editing = !read_only;
-  DrawModalField(renderer, text, ac_field, std::string(strings::kSheetAc), ac,
-                 editing && active == SheetField::kAc);
-  DrawModalField(renderer, text, speed_field, std::string(strings::kSheetSpeed),
-                 speed, editing && active == SheetField::kSpeed);
-  DrawModalField(renderer, text, initiative_field,
-                 std::string(strings::kSheetInitiative), initiative,
-                 editing && active == SheetField::kInitiative);
-  DrawModalField(renderer, text, swim_field, std::string(strings::kSheetSwim),
-                 swim, editing && active == SheetField::kSwim);
-  DrawModalField(renderer, text, climb_field, std::string(strings::kSheetClimb),
-                 climb, editing && active == SheetField::kClimb);
-  DrawModalField(renderer, text, attack_field,
-                 std::string(strings::kSheetAttack), attack,
-                 editing && active == SheetField::kAttack);
-  DrawModalField(renderer, text, save_field, std::string(strings::kSheetSave),
-                 save, editing && active == SheetField::kSave);
-  DrawModalField(renderer, text, temp_hp_field,
-                 std::string(strings::kSheetTempHp), temp_hp,
-                 editing && active == SheetField::kTempHp);
-  DrawModalField(renderer, text, hit_die_field,
-                 std::string(strings::kSheetHitDie), hit_die,
-                 editing && active == SheetField::kHitDie);
-  DrawModalField(renderer, text, con_field, std::string(strings::kSheetCon),
-                 con, editing && active == SheetField::kCon);
-  DrawModalField(renderer, text, range_field, std::string(strings::kSheetRange),
-                 range, editing && active == SheetField::kRange);
-  DrawModalField(renderer, text, darkvision_field,
-                 std::string(strings::kSheetDarkvision), darkvision,
-                 editing && active == SheetField::kDarkvision);
-  DrawModalField(renderer, text, max_hp_field,
-                 std::string(strings::kSheetMaxHp), max_hp,
-                 editing && active == SheetField::kMaxHp);
-  DrawModalField(renderer, text, auto_hp_field,
-                 std::string(strings::kSheetAutoHp), auto_hp,
-                 editing && active == SheetField::kAutoHp);
-  DrawModalField(renderer, text, hit_dice_count_field,
-                 std::string(strings::kSheetHitDiceCount), hit_dice_count,
-                 editing && active == SheetField::kHitDiceCount);
-  DrawModalField(renderer, text, damage_field,
-                 std::string(strings::kSheetDamage), damage,
-                 editing && active == SheetField::kDamage);
-  DrawModalField(renderer, text, resist_field,
-                 std::string(strings::kSheetResist), resist,
-                 editing && active == SheetField::kResist);
-  DrawModalField(renderer, text, vulnerable_field,
-                 std::string(strings::kSheetVulnerable), vulnerable,
-                 editing && active == SheetField::kVulnerable);
-  DrawModalField(renderer, text, immune_field,
-                 std::string(strings::kSheetImmune), immune,
-                 editing && active == SheetField::kImmune);
-  DrawModalField(renderer, text, notes_field, std::string(strings::kSheetNotes),
-                 notes, editing && active == SheetField::kNotes);
-  DrawModalField(renderer, text, skill_field, std::string(strings::kSheetSkill),
-                 skill, editing && active == SheetField::kSkill);
-  DrawModalField(renderer, text, proficiencies_field,
-                 std::string(strings::kSheetProficiencies), proficiencies,
-                 editing && active == SheetField::kProficiencies);
+  // Поле горит только если его действительно можно править: в режиме
+  // характеристик «Телосложение» и «Проверки» выводятся из значений.
+  const auto highlighted = [&](SheetField field) -> bool {
+    return editing && active == field && !SheetFieldLocked(fields, field);
+  };
+
+  // Справка «мастерство / HP за уровень»: отдельная строка заголовка
+  // перекрывала бы метки полей, поэтому она живёт в свободных ячейках
+  // пятой строки сетки. Монстры опыт не получают, им блок не нужен.
+  if (token.kind == TokenKind::kPlayer) {
+    text->Draw(std::string(strings::kSheetProficiency) + " +" +
+                   std::to_string(ProficiencyBonus(LevelForXp(token.xp))),
+               column(1), grid_row(5) + 2.0F, kHintText, column_width);
+    text->Draw(std::string(strings::kSheetPerLevel) + " +" +
+                   std::to_string(HitPointsPerLevel(
+                       token.hit_die, EffectiveConModifier(token))),
+               column(2), grid_row(5) + 2.0F, kHintText, column_width);
+  }
+
+  if (!ability_page) {
+    const SDL_FRect ac_field{left, grid_row(0), column_width, field_height};
+    const SDL_FRect speed_field{left + column_step, grid_row(0), column_width,
+                                field_height};
+    const SDL_FRect initiative_field{left + 2.0F * column_step, grid_row(0),
+                                     column_width, field_height};
+    const SDL_FRect swim_field{left, grid_row(1), column_width, field_height};
+    const SDL_FRect climb_field{left + column_step, grid_row(1), column_width,
+                                field_height};
+    const SDL_FRect attack_field{left + 2.0F * column_step, grid_row(1),
+                                 column_width, field_height};
+    const SDL_FRect save_field{left, grid_row(2), column_width, field_height};
+    const SDL_FRect temp_hp_field{left + column_step, grid_row(2), column_width,
+                                  field_height};
+    const SDL_FRect hit_die_field{left + 2.0F * column_step, grid_row(2),
+                                  column_width, field_height};
+    const SDL_FRect con_field{left, grid_row(3), column_width, field_height};
+    const SDL_FRect range_field{left + column_step, grid_row(3), column_width,
+                                field_height};
+    const SDL_FRect darkvision_field{left + 2.0F * column_step, grid_row(3),
+                                     column_width, field_height};
+    const SDL_FRect max_hp_field{left, grid_row(4), column_width, field_height};
+    const SDL_FRect auto_hp_field{left + column_step, grid_row(4), column_width,
+                                  field_height};
+    const SDL_FRect hit_dice_count_field{left + 2.0F * column_step, grid_row(4),
+                                         column_width, field_height};
+    const SDL_FRect skill_field{left, grid_row(5), column_width, field_height};
+    // Широкие строки идут шагом 40 и заканчиваются выше подсказок.
+    const SDL_FRect damage_field{left, wide_row(0), content_width,
+                                 field_height};
+    const SDL_FRect resist_field{left, wide_row(1), content_width,
+                                 field_height};
+    const SDL_FRect vulnerable_field{left, wide_row(2), content_width,
+                                     field_height};
+    const SDL_FRect immune_field{left, wide_row(3), content_width,
+                                 field_height};
+    const SDL_FRect notes_field{left, wide_row(4), content_width, field_height};
+    const SDL_FRect proficiencies_field{left, wide_row(5), content_width,
+                                        field_height};
+
+    DrawModalField(renderer, text, ac_field, std::string(strings::kSheetAc),
+                   fields.ac, highlighted(SheetField::kAc));
+    DrawModalField(renderer, text, speed_field,
+                   std::string(strings::kSheetSpeed), fields.speed,
+                   highlighted(SheetField::kSpeed));
+    DrawModalField(renderer, text, initiative_field,
+                   std::string(strings::kSheetInitiative), fields.initiative,
+                   highlighted(SheetField::kInitiative));
+    DrawModalField(renderer, text, swim_field, std::string(strings::kSheetSwim),
+                   fields.swim, highlighted(SheetField::kSwim));
+    DrawModalField(renderer, text, climb_field,
+                   std::string(strings::kSheetClimb), fields.climb,
+                   highlighted(SheetField::kClimb));
+    DrawModalField(renderer, text, attack_field,
+                   std::string(strings::kSheetAttack), fields.attack,
+                   highlighted(SheetField::kAttack));
+    DrawModalField(renderer, text, save_field, std::string(strings::kSheetSave),
+                   fields.save, highlighted(SheetField::kSave));
+    DrawModalField(renderer, text, temp_hp_field,
+                   std::string(strings::kSheetTempHp), fields.temp_hp,
+                   highlighted(SheetField::kTempHp));
+    DrawModalField(renderer, text, hit_die_field,
+                   std::string(strings::kSheetHitDie), fields.hit_die,
+                   highlighted(SheetField::kHitDie));
+    DrawModalField(renderer, text, con_field,
+                   std::string(SheetFieldLocked(fields, SheetField::kCon)
+                                   ? strings::kSheetConDerived
+                                   : strings::kSheetCon),
+                   fields.con, highlighted(SheetField::kCon));
+    DrawModalField(renderer, text, range_field,
+                   std::string(strings::kSheetRange), fields.range,
+                   highlighted(SheetField::kRange));
+    DrawModalField(renderer, text, darkvision_field,
+                   std::string(strings::kSheetDarkvision), fields.darkvision,
+                   highlighted(SheetField::kDarkvision));
+    DrawModalField(renderer, text, max_hp_field,
+                   std::string(strings::kSheetMaxHp), fields.max_hp,
+                   highlighted(SheetField::kMaxHp));
+    DrawModalField(renderer, text, auto_hp_field,
+                   std::string(strings::kSheetAutoHp), fields.auto_hp,
+                   highlighted(SheetField::kAutoHp));
+    DrawModalField(renderer, text, hit_dice_count_field,
+                   std::string(strings::kSheetHitDiceCount),
+                   fields.hit_dice_count,
+                   highlighted(SheetField::kHitDiceCount));
+    DrawModalField(renderer, text, damage_field,
+                   std::string(strings::kSheetDamage), fields.damage,
+                   highlighted(SheetField::kDamage));
+    DrawModalField(renderer, text, resist_field,
+                   std::string(strings::kSheetResist), fields.resist,
+                   highlighted(SheetField::kResist));
+    DrawModalField(renderer, text, vulnerable_field,
+                   std::string(strings::kSheetVulnerable), fields.vulnerable,
+                   highlighted(SheetField::kVulnerable));
+    DrawModalField(renderer, text, immune_field,
+                   std::string(strings::kSheetImmune), fields.immune,
+                   highlighted(SheetField::kImmune));
+    DrawModalField(renderer, text, notes_field,
+                   std::string(strings::kSheetNotes), fields.notes,
+                   highlighted(SheetField::kNotes));
+    DrawModalField(renderer, text, skill_field,
+                   std::string(SheetFieldLocked(fields, SheetField::kSkill)
+                                   ? strings::kSheetSkillDerived
+                                   : strings::kSheetSkill),
+                   fields.skill, highlighted(SheetField::kSkill));
+    DrawModalField(renderer, text, proficiencies_field,
+                   std::string(strings::kSheetProficiencies),
+                   fields.proficiencies,
+                   highlighted(SheetField::kProficiencies));
+
+    if (read_only) {
+      text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
+                 kHintText, content_width);
+    } else {
+      // Отдельная строка: 0 в «Дальности» — ближний бой на 1 клетку.
+      text->Draw(std::string(strings::kSheetRangeHint), left,
+                 y + height - 48.0F, kHintText, content_width);
+      text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
+                 kHintText, content_width);
+    }
+    return;
+  }
+
+  // Страница характеристик: шесть значений, режим расчёта и владения
+  // спасбросками. Под ними — производные значения по текущим полям, чтобы
+  // DM видел результат ещё до сохранения.
+  Token preview = token;
+  const auto score_or = [](const std::string& value, int fallback) -> int {
+    int parsed = 0;
+    const auto result =
+        std::from_chars(value.data(), value.data() + value.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
+        !IsValidAbilityScore(parsed)) {
+      return fallback;
+    }
+    return parsed;
+  };
+  preview.abilities = AbilityScores{
+      .strength = score_or(fields.strength, token.abilities.strength),
+      .dexterity = score_or(fields.dexterity, token.abilities.dexterity),
+      .constitution =
+          score_or(fields.constitution, token.abilities.constitution),
+      .intelligence =
+          score_or(fields.intelligence, token.abilities.intelligence),
+      .wisdom = score_or(fields.wisdom, token.abilities.wisdom),
+      .charisma = score_or(fields.charisma, token.abilities.charisma),
+  };
+  preview.ability_mode =
+      fields.ability_mode == "да" || fields.ability_mode == "1";
+
+  const auto format_modifier = [](int value) -> std::string {
+    return value > 0 ? "+" + std::to_string(value) : std::to_string(value);
+  };
+  // Первая тройка — верхняя строка, вторая — нижняя.
+  const auto draw_ability_at = [&](SheetField field, Ability ability,
+                                   const std::string& value, int col,
+                                   int row) -> void {
+    const int modifier =
+        AbilityModifier(AbilityScore(preview.abilities, ability));
+    DrawModalField(
+        renderer, text,
+        SDL_FRect{column(col), grid_row(row), column_width, field_height},
+        std::string(AbilityName(ability)) + " (мод " +
+            format_modifier(modifier) + ")",
+        value, highlighted(field));
+  };
+  draw_ability_at(SheetField::kStrength, Ability::kStrength, fields.strength, 0,
+                  0);
+  draw_ability_at(SheetField::kDexterity, Ability::kDexterity, fields.dexterity,
+                  1, 0);
+  draw_ability_at(SheetField::kConstitution, Ability::kConstitution,
+                  fields.constitution, 2, 0);
+  draw_ability_at(SheetField::kIntelligence, Ability::kIntelligence,
+                  fields.intelligence, 0, 1);
+  draw_ability_at(SheetField::kWisdom, Ability::kWisdom, fields.wisdom, 1, 1);
+  draw_ability_at(SheetField::kCharisma, Ability::kCharisma, fields.charisma, 2,
+                  1);
+  DrawModalField(renderer, text,
+                 SDL_FRect{left, grid_row(2), column_width, field_height},
+                 std::string(strings::kSheetAbilityMode), fields.ability_mode,
+                 highlighted(SheetField::kAbilityMode));
+  DrawModalField(
+      renderer, text, SDL_FRect{left, grid_row(3), content_width, field_height},
+      std::string(strings::kSheetSaveProficiencies), fields.save_proficiencies,
+      highlighted(SheetField::kSaveProficiencies));
+
+  auto info_y = y + 356.0F;
+  std::string modifiers = std::string(strings::kSheetModifiers) + ":";
+  for (const Ability ability :
+       {Ability::kStrength, Ability::kDexterity, Ability::kConstitution,
+        Ability::kIntelligence, Ability::kWisdom, Ability::kCharisma}) {
+    modifiers += " " + std::string(AbilityShortName(ability)) + " " +
+                 format_modifier(
+                     AbilityModifier(AbilityScore(preview.abilities, ability)));
+  }
+  text->Draw(modifiers, left, info_y, kLogText, content_width);
+  info_y += text->LineHeight() + 4.0F;
+  text->Draw(std::string(strings::kSheetSpellDc) + " " +
+                 std::to_string(SpellSaveDc(preview)) + "   " +
+                 std::string(strings::kSheetPassive) + " " +
+                 std::to_string(PassiveSkillScore(preview, Skill::kPerception)),
+             left, info_y, kHintText, content_width);
+  info_y += text->LineHeight() + 2.0F;
+  text->Draw(std::string(strings::kSheetCarry) + " " +
+                 std::to_string(CarryCapacityPounds(preview)) + " " +
+                 std::string(strings::kSheetPounds) + "   " +
+                 std::string(strings::kSheetJump) + " " +
+                 std::to_string(JumpDistanceFeet(preview, true)) + " " +
+                 std::string(strings::kSheetFeet),
+             left, info_y, kHintText, content_width);
 
   if (read_only) {
     text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
                kHintText, content_width);
   } else {
-    // Отдельная строка: 0 в «Дальности» — ближний бой на 1 клетку.
-    text->Draw(std::string(strings::kSheetRangeHint), left, y + height - 48.0F,
-               kHintText, content_width);
     text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
                kHintText, content_width);
   }
@@ -1084,7 +1206,9 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
     first = standard.size() - visible_rows;
   }
   const float list_top = y + 70.0F;
-  const float left_width = 260.0F;
+  // Левая колонка держит строку целиком: «> 11. [x] сбит с ног (до снятия,
+  // КС 13 Тел)» — самое длинное состояние с КС.
+  const float left_width = 300.0F;
   auto row_y = list_top;
   for (std::size_t i = first; i < standard.size() && i < first + visible_rows;
        ++i) {
@@ -1104,7 +1228,8 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
     } else if (active) {
       line += " (" + FormatConditionDuration(found->seconds);
       if (found->save_dc > 0) {
-        line += ", КС " + std::to_string(found->save_dc);
+        line += ", КС " + std::to_string(found->save_dc) + " " +
+                std::string(AbilityShortName(found->save_ability));
       }
       line += ")";
     }
@@ -1133,7 +1258,8 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
     if (condition.name != kExhaustion) {
       line += " — " + FormatConditionDuration(condition.seconds);
       if (condition.save_dc > 0) {
-        line += ", КС " + std::to_string(condition.save_dc);
+        line += ", КС " + std::to_string(condition.save_dc) + " " +
+                std::string(AbilityShortName(condition.save_ability));
       }
       if (condition.source_id != 0) {
         const auto source = std::ranges::find_if(

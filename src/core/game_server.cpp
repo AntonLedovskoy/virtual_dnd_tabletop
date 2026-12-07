@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "core/abilities.h"
 #include "core/attack.h"
 #include "core/clock.h"
 #include "core/conditions.h"
@@ -384,18 +385,20 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   const bool budgeted = state_.EncounterState().active && player_rules;
   const bool prone = IsProne(*token);
 
-  // Прыжок по прямой до 10 футов (в модели нет Силы, это упрощение 2024):
-  // стену не перепрыгнуть, пропасть и воду — можно; приземляться в них
-  // нельзя, это проверит ApplyCommand.
+  // Прыжок по прямой до длины прыжка (Сила с разбега, в старом режиме —
+  // 10 футов): стену не перепрыгнуть, пропасть и воду — можно; приземляться
+  // в них нельзя, это проверит ApplyCommand.
   if (command.jump) {
     if (prone) {
       return CommandOutcome{.reject_reason =
                                 "сначала встаньте из положения «сбит с ног»"};
     }
     const int distance = JumpDistanceCells(token->cell, command.target);
-    if (distance <= 0 || distance > kMaxJumpCells) {
-      return CommandOutcome{.reject_reason =
-                                "прыжок только по прямой до 10 футов"};
+    const int reach = JumpReachCells(*token, true);
+    if (distance <= 0 || distance > reach) {
+      return CommandOutcome{.reject_reason = "прыжок только по прямой до " +
+                                             std::to_string(reach * 5) +
+                                             " футов"};
     }
     if (!IsJumpPathClear(state_.Map(), token->cell, command.target)) {
       return CommandOutcome{.reject_reason = "стену не перепрыгнуть"};
@@ -483,16 +486,16 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   // После сдвига урон клетки берётся уже на новом месте.
   TryCurrent(command.id, actor, outcome.events);
   TriggerHazards(command.id, kHazardEnter, actor, outcome.events);
-  // Скользкая клетка: при ходе больше половины скорости — проверка Ловкости
-  // (Акробатика), провал сбивает с ног. Бонус спасброска — общий, как и в
-  // остальных проверках проекта.
+  // Скользкая клетка: при ходе больше половины скорости — спасбросок
+  // Ловкости, провал сбивает с ног. В режиме характеристик это модификатор
+  // Ловкости и мастерство, иначе прежний общий бонус листа.
   const Token* landed = FindToken(command.id);
   const CellProps& landing =
       state_.Map().PropsAt(landed == nullptr ? command.target : landed->cell);
   if ((landing.flags & kCellSlippery) != 0 && landing.slippery_dc > 0 &&
       !prone && move_cost > std::max(1, EffectiveSpeedCells(*token) / 2)) {
     std::uniform_int_distribution<int> d20(1, 20);
-    const int roll = d20(rng_) + token->save_bonus - ExhaustionPenalty(*token);
+    const int roll = d20(rng_) + SaveBonus(*token, Ability::kDexterity);
     const bool success = roll >= landing.slippery_dc;
     outcome.events.emplace_back(LogLineAdded{
         .line = LogLine{.author = AuthorName(actor),
@@ -818,7 +821,6 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
   }
   const int temp_before = token->temp_hp;
   const int hp_before = token->hp;
-  const int save_bonus = token->save_bonus - ExhaustionPenalty(*token);
   const bool was_dead = HasCondition(*token, kDead);
   const bool concentrating = HasCondition(*token, kConcentration);
   std::optional<Token> damaged = state_.DamageToken(id, dealt, critical);
@@ -869,13 +871,12 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
     });
     return;
   }
-  // Проверка концентрации: d20 + бонус спасброска против 10 или половины
-  // полученного урона, но не выше 30. Провал снимает состояние
-  // «концентрация». Бонус спасброска в листе один на все спасброски —
-  // упрощение проекта (см. AGENTS.md).
+  // Проверка концентрации: d20 + спасбросок Телосложения против 10 или
+  // половины полученного урона, но не выше 30. Провал снимает состояние
+  // «концентрация» (2024).
   const int dc = ConcentrationDc(dealt);
   std::uniform_int_distribution<int> d20(1, 20);
-  const int roll = d20(rng_) + save_bonus;
+  const int roll = d20(rng_) + SaveBonus(current, Ability::kConstitution);
   std::ostringstream check;
   check << name << ": проверка концентрации " << roll << " против " << dc;
   if (roll < dc) {
@@ -923,7 +924,7 @@ auto GameServer::TriggerHazards(TokenId id, std::uint8_t trigger,
        << damage;
   if (damage > 0 && hazard->save_dc > 0) {
     std::uniform_int_distribution<int> d20(1, 20);
-    const int save_bonus = token->save_bonus - ExhaustionPenalty(*token);
+    const int save_bonus = SaveBonus(*token, Ability::kDexterity);
     const int save = d20(rng_) + save_bonus;
     const bool success = save >= hazard->save_dc;
     if (success && hazard->half_on_success) {
@@ -958,7 +959,7 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
   const std::string name = token->name;
   const int dc = CurrentDc(props.current_strength);
   std::uniform_int_distribution<int> d20(1, 20);
-  const int roll = d20(rng_) + token->save_bonus - ExhaustionPenalty(*token);
+  const int roll = d20(rng_) + SaveBonus(*token, Ability::kStrength);
   if (roll >= dc) {
     return;
   }
@@ -1701,8 +1702,7 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
     const std::string name = token.name;
     const int cover_bonus =
         CoverBonus(CoverBetween(state_.Map(), aoe.origin, token.cell));
-    const int save_bonus =
-        token.save_bonus - ExhaustionPenalty(token) + cover_bonus;
+    const int save_bonus = SaveBonus(token, Ability::kDexterity) + cover_bonus;
     const int roll = d20(rng_) + save_bonus;
     const bool success = roll >= command.save_dc;
     const DamageProfile profile = EffectiveDamageProfile(token);
@@ -2166,6 +2166,17 @@ auto GameServer::HandleUpdateTokenSheet(const UpdateTokenSheet& command,
   if (!IsValidSkillMask(command.skill_proficiency)) {
     return CommandOutcome{.reject_reason = "неизвестный навык во владениях"};
   }
+  if (!IsValidAbilityScore(command.abilities.strength) ||
+      !IsValidAbilityScore(command.abilities.dexterity) ||
+      !IsValidAbilityScore(command.abilities.constitution) ||
+      !IsValidAbilityScore(command.abilities.intelligence) ||
+      !IsValidAbilityScore(command.abilities.wisdom) ||
+      !IsValidAbilityScore(command.abilities.charisma)) {
+    return CommandOutcome{.reject_reason = "некорректная характеристика"};
+  }
+  if (!IsValidSaveMask(command.save_proficiency)) {
+    return CommandOutcome{.reject_reason = "неизвестное владение спасброском"};
+  }
   if (command.damage.size() > kMaxDamageExpression) {
     return CommandOutcome{.reject_reason = "слишком длинное выражение урона"};
   }
@@ -2218,7 +2229,8 @@ auto GameServer::HandleUpdateTokenSheet(const UpdateTokenSheet& command,
       command.attack_range, command.resist, command.vulnerable, command.immune,
       command.swim_speed, command.climb_speed, command.darkvision_cells,
       command.max_hp, command.auto_hp, command.hit_dice_count,
-      command.skill_bonus, command.skill_proficiency);
+      command.skill_bonus, command.skill_proficiency, command.abilities,
+      command.ability_mode, command.save_proficiency);
   if (!updated.has_value()) {
     return CommandOutcome{.reject_reason = "не удалось обновить лист"};
   }
@@ -2250,6 +2262,29 @@ auto GameServer::HandleUpdateTokenSheet(const UpdateTokenSheet& command,
   if (before.skill_proficiency != command.skill_proficiency) {
     changes.emplace_back("владения навыками: " +
                          FormatSkillMask(command.skill_proficiency));
+  }
+  if (before.ability_mode != command.ability_mode) {
+    changes.emplace_back(command.ability_mode ? "режим характеристик включён"
+                                              : "режим характеристик выключен");
+  }
+  if (before.abilities.strength != command.abilities.strength ||
+      before.abilities.dexterity != command.abilities.dexterity ||
+      before.abilities.constitution != command.abilities.constitution ||
+      before.abilities.intelligence != command.abilities.intelligence ||
+      before.abilities.wisdom != command.abilities.wisdom ||
+      before.abilities.charisma != command.abilities.charisma) {
+    changes.emplace_back(
+        "СИЛ " + std::to_string(command.abilities.strength) + ", ЛОВ " +
+        std::to_string(command.abilities.dexterity) + ", ТЕЛ " +
+        std::to_string(command.abilities.constitution) + ", ИНТ " +
+        std::to_string(command.abilities.intelligence) + ", МДР " +
+        std::to_string(command.abilities.wisdom) + ", ХАР " +
+        std::to_string(command.abilities.charisma));
+  }
+  if (before.save_proficiency != command.save_proficiency) {
+    const std::string list = FormatSaveMask(command.save_proficiency);
+    changes.emplace_back("владения спасбросками " +
+                         (list.empty() ? std::string("нет") : list));
   }
   AppendIntChange(changes, "временные HP", before.temp_hp, updated->temp_hp);
   AppendIntChange(changes, "макс. HP", before.max_hp, updated->max_hp);
@@ -2512,7 +2547,7 @@ auto GameServer::RollInitiative(TokenId id) -> int {
   int value = 0;
   if (const std::optional<Token> token = state_.TokenCopy(id)) {
     std::uniform_int_distribution<int> d20(1, 20);
-    const int bonus = token->initiative_bonus - ExhaustionPenalty(*token);
+    const int bonus = InitiativeBonus(*token);
     value = d20(rng_) + bonus;
     // 2024: невидимый бросает с преимуществом, недееспособный и застигнутый
     // врасплох — с помехой. Преимущество и помеха гасятся, поэтому второй
@@ -2587,7 +2622,7 @@ auto GameServer::HandleStartEncounter(bool can_control_all) -> CommandOutcome {
     if (!token.has_value()) {
       continue;
     }
-    const int bonus = token->initiative_bonus - ExhaustionPenalty(*token);
+    const int bonus = InitiativeBonus(*token);
     const bool surprised = IsSurprised(*token);
     int value = d20(rng_) + bonus;
     if (surprised) {
@@ -2727,7 +2762,7 @@ auto GameServer::HandleNextTurn(bool can_control_all) -> CommandOutcome {
       if (condition.save_dc <= 0) {
         continue;
       }
-      const int save_bonus = ending->save_bonus - ExhaustionPenalty(*ending);
+      const int save_bonus = SaveBonus(*ending, condition.save_ability);
       const int roll = d20(rng_) + save_bonus;
       const bool success = roll >= condition.save_dc;
       std::string text = "спасбросок " + std::to_string(roll) + " против КС " +
@@ -2890,7 +2925,7 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
     const std::string name = token->name;
     const int before = LevelForXp(token->xp);
     const int hp_per_level =
-        HitPointsPerLevel(token->hit_die, token->con_modifier);
+        HitPointsPerLevel(token->hit_die, EffectiveConModifier(*token));
     const std::optional<Token> updated = state_.AddXp(id, command.amount);
     if (!updated.has_value()) {
       continue;

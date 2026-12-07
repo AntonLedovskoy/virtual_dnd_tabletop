@@ -5,26 +5,15 @@
 #include <string>
 #include <string_view>
 
+#include "core/ability.h"
 #include "core/token.h"
 
 namespace dnd {
 
 // Характеристики и навыки 2024 (SRD 5.2.1, «Использование способностей»).
-// Модификаторы характеристик в токене не хранятся: лист держит один общий
-// модификатор проверок (`Token::skill_bonus`), а владение навыком добавляет
-// бонус мастерства. Это то же упрощение, что один спасбросок на все
-// способности, и записано в AGENTS.md.
-enum class Ability : std::uint8_t {
-  kStrength = 0,
-  kDexterity = 1,
-  kConstitution = 2,
-  kIntelligence = 3,
-  kWisdom = 4,
-  kCharisma = 5,
-};
-
-inline constexpr int kAbilityCount = 6;
-
+// Модификаторы характеристик живут в core/abilities: пока режим характеристик
+// выключен, лист держит один общий модификатор проверок (`skill_bonus`), а
+// владение навыком добавляет бонус мастерства — прежнее упрощение.
 enum class Skill : std::uint8_t {
   kAcrobatics = 0,
   kAnimalHandling = 1,
@@ -73,7 +62,6 @@ inline constexpr int kDefaultSkillDc = 15;
 // Русское имя навыка и его характеристика.
 [[nodiscard]] auto SkillName(Skill skill) -> std::string_view;
 [[nodiscard]] auto SkillAbility(Skill skill) -> Ability;
-[[nodiscard]] auto AbilityName(Ability ability) -> std::string_view;
 // Разбор имени навыка по-русски или по-английски, без учёта регистра.
 [[nodiscard]] auto ParseSkill(std::string_view text) -> std::optional<Skill>;
 
@@ -87,6 +75,11 @@ inline constexpr int kDefaultSkillDc = 15;
 // Пассивное значение навыка (пассивное Восприятие): 10 + модификатор.
 // disadvantage — помеха на проверку (тусклый свет для зрения), тогда −5.
 [[nodiscard]] auto PassiveSkillScore(const Token& token, Skill skill,
+                                     bool disadvantage = false) -> int;
+
+// Пассивное Восприятие для панелей и тумана: обёртка над
+// PassiveSkillScore(kPerception), чтобы вызовы не повторяли навык.
+[[nodiscard]] auto PassivePerception(const Token& token,
                                      bool disadvantage = false) -> int;
 
 // Список владений в листе: «Восприятие, Скрытность». Пустая строка — ничего.

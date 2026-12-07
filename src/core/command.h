@@ -163,6 +163,10 @@ struct UpdateTokenSheet {
   // Проверки способностей: общий модификатор и маска владений навыками.
   int skill_bonus = 0;
   std::uint32_t skill_proficiency = 0;
+  // Характеристики 2024, режим расчёта по ним и маска владений спасбросками.
+  AbilityScores abilities{};
+  bool ability_mode = false;
+  std::uint32_t save_proficiency = 0;
 };
 
 // Владелец или DM: свет, который носит токен. Радиусы в клетках, 0 — свет

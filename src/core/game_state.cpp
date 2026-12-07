@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "core/abilities.h"
 #include "core/conditions.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
@@ -154,8 +155,9 @@ auto ApplyLevelGains(Token& token, int from_level, int to_level, bool gain_hp)
   if (token.kind != TokenKind::kPlayer || to_level <= from_level) {
     return;
   }
-  const int hp_gain = HitPointsPerLevel(token.hit_die, token.con_modifier) *
-                      (to_level - from_level);
+  const int hp_gain =
+      HitPointsPerLevel(token.hit_die, EffectiveConModifier(token)) *
+      (to_level - from_level);
   if (gain_hp) {
     token.max_hp += hp_gain;
   }
@@ -167,8 +169,12 @@ auto ApplyLevelGains(Token& token, int from_level, int to_level, bool gain_hp)
   if (bonus_gain > 0) {
     token.attack_bonus = std::clamp(token.attack_bonus + bonus_gain,
                                     -kMaxSheetBonus, kMaxSheetBonus);
-    token.save_bonus = std::clamp(token.save_bonus + bonus_gain,
-                                  -kMaxSheetBonus, kMaxSheetBonus);
+    // В режиме характеристик спасбросок считается по модификатору и
+    // мастерству, ручное поле не используется и не растёт.
+    if (!token.ability_mode) {
+      token.save_bonus = std::clamp(token.save_bonus + bonus_gain,
+                                    -kMaxSheetBonus, kMaxSheetBonus);
+    }
   }
 }
 
@@ -461,7 +467,7 @@ auto GameState::RestParty(bool long_rest, std::mt19937& rng, int max_dice)
       std::uniform_int_distribution<int> die(1, token.hit_die);
       int spent = 0;
       while (token.hp < token.max_hp && spent < limit) {
-        const int heal = HitDieHeal(die(rng), token.con_modifier);
+        const int heal = HitDieHeal(die(rng), EffectiveConModifier(token));
         token.hp = std::min(token.max_hp, token.hp + heal);
         ++spent;
       }
@@ -595,7 +601,8 @@ auto GameState::UpdateTokenSheet(
     int hit_die, int con_modifier, int attack_range, std::uint32_t resist,
     std::uint32_t vulnerable, std::uint32_t immune, int swim_speed,
     int climb_speed, int darkvision_cells, int max_hp, bool auto_hp,
-    int hit_dice_count, int skill_bonus, std::uint32_t skill_proficiency)
+    int hit_dice_count, int skill_bonus, std::uint32_t skill_proficiency,
+    AbilityScores abilities, bool ability_mode, std::uint32_t save_proficiency)
     -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -612,6 +619,9 @@ auto GameState::UpdateTokenSheet(
   token->temp_hp = std::max(token->temp_hp, temp_hp);
   token->hit_die = hit_die;
   token->con_modifier = con_modifier;
+  token->abilities = abilities;
+  token->ability_mode = ability_mode;
+  token->save_proficiency = save_proficiency & kAllAbilitySaves;
   token->auto_hp = auto_hp;
   token->hit_dice_count = hit_dice_count;
   if (auto_hp) {

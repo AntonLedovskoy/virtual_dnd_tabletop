@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "core/abilities.h"
 #include "core/conditions.h"
 
 namespace dnd {
@@ -57,6 +58,10 @@ auto JumpDistanceCells(Cell from, Cell to) -> int {
     return 0;
   }
   return std::max(dx, dy);
+}
+
+auto JumpReachCells(const Token& token, bool run_up) -> int {
+  return JumpDistanceFeet(token, run_up) / kFeetPerCell;
 }
 
 auto IsJumpPathClear(const GridMap& map, Cell from, Cell to) -> bool {

@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/ability.h"
 #include "core/grid_map.h"
 #include "core/image_name.h"
 
@@ -24,6 +25,8 @@ enum class TokenKind : std::uint8_t {
 // Состояние токена. seconds > 0 — сколько игровых секунд ещё действует,
 // 0 — до ручного снятия. save_dc > 0 — в конце хода токена бросается
 // спасбросок против этой КС, успех снимает состояние; 0 — без спасброска.
+// save_ability — какая характеристика бросает этот спасбросок (2024);
+// старые записи читаются как Телосложение.
 struct Condition {
   std::string name;
   int seconds = 0;
@@ -31,20 +34,23 @@ struct Condition {
   // Источник состояния: 0 — его нет. «Очарован» запрещает атаковать
   // источник, «испуган» — приближаться к нему (2024).
   TokenId source_id = 0;
+  Ability save_ability = Ability::kConstitution;
 
   Condition() = default;
   explicit Condition(std::string condition_name, int remaining = 0, int dc = 0,
-                     TokenId source = 0)
+                     TokenId source = 0, Ability save = Ability::kConstitution)
       : name(std::move(condition_name)),
         seconds(remaining),
         save_dc(dc),
-        source_id(source) {}
+        source_id(source),
+        save_ability(save) {}
   explicit Condition(const char* condition_name, int remaining = 0, int dc = 0,
-                     TokenId source = 0)
+                     TokenId source = 0, Ability save = Ability::kConstitution)
       : name(condition_name),
         seconds(remaining),
         save_dc(dc),
-        source_id(source) {}
+        source_id(source),
+        save_ability(save) {}
 };
 
 struct Token {
@@ -139,6 +145,12 @@ struct Token {
   // Сработавшие за этот ход профили урона карты (индексы в палитре): вход в
   // лаву не бьёт повторно. Очищается в начале хода токена и в конце боя.
   std::vector<std::uint8_t> hazards_done;
+  // Характеристики 2024 включаются флагом ability_mode: пока он выключен,
+  // все броски идут по ручным бонусам листа, и старые файлы не меняются.
+  // save_proficiency — маска владений спасбросками (core/ability.h).
+  AbilityScores abilities{};
+  std::uint32_t save_proficiency = 0;
+  bool ability_mode = false;
 };
 
 }  // namespace dnd

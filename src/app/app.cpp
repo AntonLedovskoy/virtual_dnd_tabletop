@@ -22,6 +22,7 @@
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
+#include "core/abilities.h"
 #include "core/attack.h"
 #include "core/bestiary.h"
 #include "core/clock.h"
@@ -3430,29 +3431,7 @@ auto App::OpenSheet() -> void {
 }
 
 auto App::LoadSheetFields(const Token& token) -> void {
-  sheet_ac_ = std::to_string(token.ac);
-  sheet_speed_ = std::to_string(token.speed);
-  sheet_swim_ = std::to_string(token.swim_speed);
-  sheet_climb_ = std::to_string(token.climb_speed);
-  sheet_attack_ = std::to_string(token.attack_bonus);
-  sheet_save_ = std::to_string(token.save_bonus);
-  sheet_initiative_ = std::to_string(token.initiative_bonus);
-  sheet_temp_hp_ = std::to_string(token.temp_hp);
-  sheet_hit_die_ = "d" + std::to_string(token.hit_die);
-  sheet_con_ = std::to_string(token.con_modifier);
-  sheet_range_ = std::to_string(token.attack_range);
-  sheet_darkvision_ =
-      std::to_string(LightMetersFromCells(token.darkvision_cells));
-  sheet_max_hp_ = std::to_string(token.max_hp);
-  sheet_auto_hp_ = token.auto_hp ? "да" : "нет";
-  sheet_hit_dice_ = std::to_string(token.hit_dice_count);
-  sheet_damage_ = token.damage;
-  sheet_resist_ = FormatDamageTypeList(token.resist);
-  sheet_vulnerable_ = FormatDamageTypeList(token.vulnerable);
-  sheet_immune_ = FormatDamageTypeList(token.immune);
-  sheet_notes_ = token.notes;
-  sheet_skill_ = std::to_string(token.skill_bonus);
-  sheet_proficiencies_ = FormatSkillMask(token.skill_proficiency);
+  sheet_text_ = FormatSheetText(token);
 }
 
 auto App::ShowStatus(std::string_view message) -> void {
@@ -3482,13 +3461,8 @@ auto App::DrawActiveSheet() -> void {
     CloseSheet();
     return;
   }
-  DrawSheetPanel(
-      renderer_, text_.get(), *token, sheet_field_, sheet_ac_, sheet_speed_,
-      sheet_swim_, sheet_climb_, sheet_attack_, sheet_save_, sheet_initiative_,
-      sheet_temp_hp_, sheet_hit_die_, sheet_con_, sheet_range_, sheet_damage_,
-      sheet_resist_, sheet_vulnerable_, sheet_immune_, sheet_notes_,
-      sheet_darkvision_, sheet_max_hp_, sheet_auto_hp_, sheet_hit_dice_,
-      sheet_skill_, sheet_proficiencies_, sheet_read_only_);
+  DrawSheetPanel(renderer_, text_.get(), *token, sheet_field_, sheet_text_,
+                 sheet_read_only_);
 }
 
 auto App::CloseSheet() -> void {
@@ -3512,34 +3486,7 @@ auto App::SaveSheet() -> void {
       CloseSheet();
       return;
     }
-    token->ac = values.ac;
-    token->speed = values.speed;
-    token->swim_speed = values.swim;
-    token->climb_speed = values.climb;
-    token->notes = std::move(values.notes);
-    token->attack_bonus = values.attack;
-    token->save_bonus = values.save;
-    token->initiative_bonus = values.initiative;
-    token->damage = std::move(values.damage);
-    // Как и в игре, временные HP не складываются: остаётся большее.
-    token->temp_hp = std::max(token->temp_hp, values.temp_hp);
-    token->hit_die = values.hit_die;
-    token->con_modifier = values.con;
-    token->auto_hp = values.auto_hp;
-    token->hit_dice_count = values.hit_dice_count;
-    if (values.auto_hp) {
-      RecomputeAutoHp(*token);
-    } else {
-      token->max_hp = std::max(1, values.max_hp);
-      token->hp = std::clamp(token->hp, 0, token->max_hp);
-    }
-    token->attack_range = values.attack_range;
-    token->darkvision_cells = LightCellsFromMeters(values.darkvision);
-    token->resist = values.resist & kAllDamageTypes;
-    token->vulnerable = values.vulnerable & kAllDamageTypes;
-    token->immune = values.immune & kAllDamageTypes;
-    token->skill_bonus = values.skill;
-    token->skill_proficiency = values.proficiencies;
+    ApplySheetValues(*token, values);
     editor_status_.Set(std::string(strings::kEditorSheetSaved) + token->name);
     CloseSheet();
     return;
@@ -3578,94 +3525,65 @@ auto App::SaveSheet() -> void {
       .climb_speed = values.climb,
       .darkvision_cells = LightCellsFromMeters(values.darkvision),
       .skill_bonus = values.skill,
-      .skill_proficiency = values.proficiencies});
+      .skill_proficiency = values.proficiencies,
+      .abilities = values.abilities,
+      .ability_mode = values.ability_mode,
+      .save_proficiency = values.save_proficiencies});
   CloseSheet();
 }
 
 auto App::ReadSheetValues(SheetValues& values) -> bool {
-  if (!ParseNumber(sheet_ac_, values.ac) || values.ac > 1000 ||
-      !ParseSignedNumber(sheet_speed_, values.speed) || values.speed < 0 ||
-      values.speed > 1000 || !ParseSignedNumber(sheet_swim_, values.swim) ||
-      values.swim < 0 || values.swim > 1000 ||
-      !ParseSignedNumber(sheet_climb_, values.climb) || values.climb < 0 ||
-      values.climb > 1000 || !ParseSignedNumber(sheet_attack_, values.attack) ||
-      values.attack < -100 || values.attack > 100 ||
-      !ParseSignedNumber(sheet_save_, values.save) || values.save < -100 ||
-      values.save > 100 ||
-      !ParseSignedNumber(sheet_initiative_, values.initiative) ||
-      values.initiative < -100 || values.initiative > 100 ||
-      !ParseSignedNumber(sheet_temp_hp_, values.temp_hp) ||
-      values.temp_hp < 0 || values.temp_hp > 1000) {
-    ShowStatus("Некорректные значения полей листа");
-    return false;
-  }
-  const std::optional<int> hit_die = ParseHitDie(sheet_hit_die_);
-  if (!hit_die.has_value()) {
-    ShowStatus(std::string(strings::kSheetBadHitDie));
-    return false;
-  }
-  values.hit_die = *hit_die;
-  if (!ParseSignedNumber(sheet_con_, values.con) ||
-      values.con < -kMaxConModifier || values.con > kMaxConModifier) {
-    ShowStatus(std::string(strings::kSheetBadCon));
-    return false;
-  }
-  if (!ParseSignedNumber(sheet_range_, values.attack_range) ||
-      values.attack_range < 0 || values.attack_range > 1000) {
-    ShowStatus(std::string(strings::kSheetBadRange));
-    return false;
-  }
-  if (!ParseNumber(sheet_max_hp_, values.max_hp) || values.max_hp > 1000000) {
-    ShowStatus(std::string(strings::kSheetBadMaxHp));
-    return false;
-  }
-  if (sheet_auto_hp_ == "да" || sheet_auto_hp_ == "1") {
-    values.auto_hp = true;
-  } else if (sheet_auto_hp_ == "нет" || sheet_auto_hp_ == "0") {
-    values.auto_hp = false;
-  } else {
-    ShowStatus(std::string(strings::kSheetBadAutoHp));
-    return false;
-  }
-  if (!ParseSignedNumber(sheet_hit_dice_, values.hit_dice_count) ||
-      values.hit_dice_count < 0 || values.hit_dice_count > 1000) {
-    ShowStatus(std::string(strings::kSheetBadHitDiceCount));
-    return false;
-  }
-  if (!ParseSignedNumber(sheet_darkvision_, values.darkvision) ||
-      values.darkvision < 0 || values.darkvision > 1000) {
-    ShowStatus(std::string(strings::kSheetBadDarkvision));
-    return false;
-  }
-  if (!sheet_damage_.empty()) {
-    DiceExpression damage;
-    DamageType damage_type = DamageType::kNone;
-    if (!ParseDamageProfile(sheet_damage_, damage, damage_type)) {
+  const SheetError error = ParseSheetValues(sheet_text_, values);
+  switch (error) {
+    case SheetError::kNone:
+      return true;
+    case SheetError::kNumber:
+      ShowStatus(std::string(strings::kSheetBadNumber));
+      return false;
+    case SheetError::kHitDie:
+      ShowStatus(std::string(strings::kSheetBadHitDie));
+      return false;
+    case SheetError::kCon:
+      ShowStatus(std::string(strings::kSheetBadCon));
+      return false;
+    case SheetError::kRange:
+      ShowStatus(std::string(strings::kSheetBadRange));
+      return false;
+    case SheetError::kDarkvision:
+      ShowStatus(std::string(strings::kSheetBadDarkvision));
+      return false;
+    case SheetError::kMaxHp:
+      ShowStatus(std::string(strings::kSheetBadMaxHp));
+      return false;
+    case SheetError::kAutoHp:
+      ShowStatus(std::string(strings::kSheetBadAutoHp));
+      return false;
+    case SheetError::kHitDiceCount:
+      ShowStatus(std::string(strings::kSheetBadHitDiceCount));
+      return false;
+    case SheetError::kDamage:
       ShowStatus(std::string(strings::kSheetBadDamage));
       return false;
-    }
+    case SheetError::kDamageType:
+      ShowStatus(std::string(strings::kSheetBadDamageType));
+      return false;
+    case SheetError::kSkill:
+      ShowStatus(std::string(strings::kSheetBadSkill));
+      return false;
+    case SheetError::kProficiency:
+      ShowStatus(std::string(strings::kSheetBadProficiency));
+      return false;
+    case SheetError::kAbilityScore:
+      ShowStatus(std::string(strings::kSheetBadAbilityScore));
+      return false;
+    case SheetError::kAbilityMode:
+      ShowStatus(std::string(strings::kSheetBadAbilityMode));
+      return false;
+    case SheetError::kSaveProficiency:
+      ShowStatus(std::string(strings::kSheetBadSaveProficiency));
+      return false;
   }
-  if (!ParseDamageTypeList(sheet_resist_, values.resist) ||
-      !ParseDamageTypeList(sheet_vulnerable_, values.vulnerable) ||
-      !ParseDamageTypeList(sheet_immune_, values.immune)) {
-    ShowStatus(std::string(strings::kSheetBadDamageType));
-    return false;
-  }
-  values.damage = sheet_damage_;
-  values.notes = sheet_notes_;
-  if (!ParseSignedNumber(sheet_skill_, values.skill) || values.skill < -100 ||
-      values.skill > 100) {
-    ShowStatus(std::string(strings::kSheetBadSkill));
-    return false;
-  }
-  const std::optional<std::uint32_t> proficiencies =
-      ParseSkillMask(sheet_proficiencies_);
-  if (!proficiencies.has_value()) {
-    ShowStatus(std::string(strings::kSheetBadProficiency));
-    return false;
-  }
-  values.proficiencies = *proficiencies;
-  return true;
+  return false;
 }
 
 auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
@@ -3718,8 +3636,10 @@ auto App::RollSave() -> void {
     return;
   }
   SendCommand(RollExpression{
-      .expression = "d20" + FormatBonus(token->save_bonus),
-      .label = RollLabel("Спасбросок", token->name),
+      .expression =
+          "d20" + FormatBonus(SaveBonus(*token, Ability::kConstitution)),
+      .label = RollLabel(token->ability_mode ? "Спасбросок Тел" : "Спасбросок",
+                         token->name),
   });
 }
 
@@ -3730,7 +3650,7 @@ auto App::RollInitiative() -> void {
     return;
   }
   SendCommand(
-      RollExpression{.expression = "d20" + FormatBonus(token->initiative_bonus),
+      RollExpression{.expression = "d20" + FormatBonus(InitiativeBonus(*token)),
                      .label = RollLabel("Инициатива", token->name)});
 }
 
@@ -3738,107 +3658,70 @@ auto App::HandleSheetTextInput(const char* text) -> void {
   if (text == nullptr || sheet_read_only_) {
     return;
   }
-  if (sheet_field_ == SheetField::kAc || sheet_field_ == SheetField::kSpeed ||
-      sheet_field_ == SheetField::kSwim || sheet_field_ == SheetField::kClimb ||
-      sheet_field_ == SheetField::kAttack ||
-      sheet_field_ == SheetField::kSave ||
-      sheet_field_ == SheetField::kInitiative ||
-      sheet_field_ == SheetField::kTempHp ||
-      sheet_field_ == SheetField::kHitDie || sheet_field_ == SheetField::kCon ||
-      sheet_field_ == SheetField::kRange ||
-      sheet_field_ == SheetField::kDarkvision ||
-      sheet_field_ == SheetField::kMaxHp ||
-      sheet_field_ == SheetField::kHitDiceCount ||
-      sheet_field_ == SheetField::kSkill) {
-    switch (sheet_field_) {
-      case SheetField::kAc:
-        AppendBoundedNumber(sheet_ac_, text, 1, 1000, false);
-        break;
-      case SheetField::kSpeed:
-        AppendBoundedNumber(sheet_speed_, text, 0, 1000, false);
-        break;
-      case SheetField::kSwim:
-        AppendBoundedNumber(sheet_swim_, text, 0, 1000, false);
-        break;
-      case SheetField::kClimb:
-        AppendBoundedNumber(sheet_climb_, text, 0, 1000, false);
-        break;
-      case SheetField::kAttack:
-        AppendBoundedNumber(sheet_attack_, text, -100, 100, true);
-        break;
-      case SheetField::kSave:
-        AppendBoundedNumber(sheet_save_, text, -100, 100, true);
-        break;
-      case SheetField::kInitiative:
-        AppendBoundedNumber(sheet_initiative_, text, -100, 100, true);
-        break;
-      case SheetField::kTempHp:
-        AppendBoundedNumber(sheet_temp_hp_, text, 0, 1000, false);
-        break;
-      case SheetField::kHitDie:
-        AppendHitDieText(sheet_hit_die_, text);
-        break;
-      case SheetField::kCon:
-        AppendBoundedNumber(sheet_con_, text, -kMaxConModifier, kMaxConModifier,
-                            true);
-        break;
-      case SheetField::kRange:
-        AppendBoundedNumber(sheet_range_, text, 0, 1000, false);
-        break;
-      case SheetField::kDarkvision:
-        AppendBoundedNumber(sheet_darkvision_, text, 0, 1000, false);
-        break;
-      case SheetField::kMaxHp:
-        // В авто-режиме максимум HP выводится из костей и не правится вручную.
-        if (sheet_auto_hp_ != "да") {
-          AppendBoundedNumber(sheet_max_hp_, text, 1, 1000000, false);
-        }
-        break;
-      case SheetField::kHitDiceCount:
-        AppendBoundedNumber(sheet_hit_dice_, text, 0, 1000, false);
-        break;
-      case SheetField::kSkill:
-        AppendBoundedNumber(sheet_skill_, text, -100, 100, true);
-        break;
-      default:
-        break;
-    }
+  if (SheetFieldLocked(sheet_text_, sheet_field_)) {
     return;
   }
-  if (sheet_field_ == SheetField::kAutoHp) {
-    // Переключается пробелом или стрелками, текст здесь не набирается.
+  std::string* buffer = SheetFieldText(sheet_text_, sheet_field_);
+  if (buffer == nullptr) {
+    // Переключатели «Авто HP» и «Считать по характеристикам» меняются
+    // пробелом или стрелками.
+    return;
+  }
+  if (sheet_field_ == SheetField::kHitDie) {
+    AppendHitDieText(*buffer, text);
+    return;
+  }
+  if (sheet_field_ == SheetField::kMaxHp &&
+      (sheet_text_.auto_hp == "да" || sheet_text_.auto_hp == "1")) {
     return;
   }
   if (sheet_field_ == SheetField::kDamage) {
-    std::string candidate = sheet_damage_;
+    std::string candidate = *buffer;
     candidate += text;
     if (IsDamageProfilePrefix(candidate) && candidate.size() <= 64) {
-      sheet_damage_ = std::move(candidate);
+      *buffer = std::move(candidate);
     }
     return;
   }
-  if (sheet_field_ == SheetField::kResist) {
-    AppendUtf8(sheet_resist_, text, 128);
+  if (sheet_field_ == SheetField::kResist ||
+      sheet_field_ == SheetField::kVulnerable ||
+      sheet_field_ == SheetField::kImmune) {
+    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_field_));
     return;
   }
-  if (sheet_field_ == SheetField::kVulnerable) {
-    AppendUtf8(sheet_vulnerable_, text, 128);
+  if (sheet_field_ == SheetField::kProficiencies ||
+      sheet_field_ == SheetField::kSaveProficiencies) {
+    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_field_));
     return;
   }
-  if (sheet_field_ == SheetField::kImmune) {
-    AppendUtf8(sheet_immune_, text, 128);
+  if (sheet_field_ == SheetField::kNotes) {
+    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_field_));
     return;
   }
-  if (sheet_field_ == SheetField::kProficiencies) {
-    AppendUtf8(sheet_proficiencies_, text, kMaxSkillListBytes);
-    return;
+  const std::optional<SheetNumberBounds> bounds =
+      SheetFieldBounds(sheet_field_);
+  if (bounds.has_value()) {
+    AppendBoundedNumber(*buffer, text, bounds->minimum, bounds->maximum,
+                        bounds->allow_negative);
   }
-  AppendUtf8(sheet_notes_, text, 512);
 }
 
 auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.key == SDLK_ESCAPE) {
     CloseSheet();
+    return;
+  }
+  // Листать страницы и ходить по полям можно и в режиме просмотра: клиент
+  // открывает чужой лист только для чтения, но характеристики ему видны.
+  if (key.key == SDLK_TAB) {
+    const bool back = (key.mod & SDL_KMOD_SHIFT) != 0;
+    sheet_field_ = StepSheetField(sheet_field_, back ? -1 : 1);
+    return;
+  }
+  if (key.key == SDLK_PAGEDOWN || key.key == SDLK_PAGEUP) {
+    const int delta = key.key == SDLK_PAGEDOWN ? 1 : -1;
+    sheet_field_ =
+        FirstSheetField(NextSheetPage(SheetPageOf(sheet_field_), delta));
     return;
   }
   if (sheet_read_only_) {
@@ -3848,89 +3731,24 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
     SaveSheet();
     return;
   }
-  if (key.key == SDLK_TAB) {
-    const int next = (static_cast<int>(sheet_field_) + 1) % kSheetFieldCount;
-    sheet_field_ = static_cast<SheetField>(next);
-    return;
-  }
-  if (sheet_field_ == SheetField::kAutoHp &&
+  if ((sheet_field_ == SheetField::kAutoHp ||
+       sheet_field_ == SheetField::kAbilityMode) &&
       (key.key == SDLK_SPACE || key.key == SDLK_LEFT ||
        key.key == SDLK_RIGHT)) {
-    sheet_auto_hp_ = sheet_auto_hp_ == "да" ? "нет" : "да";
+    std::string& toggle = sheet_field_ == SheetField::kAutoHp
+                              ? sheet_text_.auto_hp
+                              : sheet_text_.ability_mode;
+    toggle = toggle == "да" ? "нет" : "да";
     return;
   }
   if (key.key != SDLK_BACKSPACE) {
     return;
   }
-  std::string* buffer = nullptr;
-  switch (sheet_field_) {
-    case SheetField::kAc:
-      buffer = &sheet_ac_;
-      break;
-    case SheetField::kSpeed:
-      buffer = &sheet_speed_;
-      break;
-    case SheetField::kSwim:
-      buffer = &sheet_swim_;
-      break;
-    case SheetField::kClimb:
-      buffer = &sheet_climb_;
-      break;
-    case SheetField::kAttack:
-      buffer = &sheet_attack_;
-      break;
-    case SheetField::kSave:
-      buffer = &sheet_save_;
-      break;
-    case SheetField::kInitiative:
-      buffer = &sheet_initiative_;
-      break;
-    case SheetField::kTempHp:
-      buffer = &sheet_temp_hp_;
-      break;
-    case SheetField::kHitDie:
-      buffer = &sheet_hit_die_;
-      break;
-    case SheetField::kCon:
-      buffer = &sheet_con_;
-      break;
-    case SheetField::kRange:
-      buffer = &sheet_range_;
-      break;
-    case SheetField::kDarkvision:
-      buffer = &sheet_darkvision_;
-      break;
-    case SheetField::kMaxHp:
-      buffer = &sheet_max_hp_;
-      break;
-    case SheetField::kHitDiceCount:
-      buffer = &sheet_hit_dice_;
-      break;
-    case SheetField::kAutoHp:
-      break;
-    case SheetField::kDamage:
-      buffer = &sheet_damage_;
-      break;
-    case SheetField::kResist:
-      buffer = &sheet_resist_;
-      break;
-    case SheetField::kVulnerable:
-      buffer = &sheet_vulnerable_;
-      break;
-    case SheetField::kImmune:
-      buffer = &sheet_immune_;
-      break;
-    case SheetField::kNotes:
-      buffer = &sheet_notes_;
-      break;
-    case SheetField::kSkill:
-      buffer = &sheet_skill_;
-      break;
-    case SheetField::kProficiencies:
-      buffer = &sheet_proficiencies_;
-      break;
+  if (SheetFieldLocked(sheet_text_, sheet_field_)) {
+    return;
   }
-  if (buffer != nullptr) {
+  if (std::string* buffer = SheetFieldText(sheet_text_, sheet_field_);
+      buffer != nullptr) {
     EraseLastCodePoint(*buffer);
   }
 }

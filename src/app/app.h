@@ -35,6 +35,7 @@
 #include "core/overlay_io.h"
 #include "core/overlay_save.h"
 #include "core/session_log.h"
+#include "core/sheet.h"
 #include "core/status_message.h"
 #include "net/net_client.h"
 #include "net/net_server.h"
@@ -235,34 +236,6 @@ class App {
   auto SubmitPing(Cell cell) -> void;
   auto SendCommand(const Command& command) -> void;
   auto SubmitChat() -> void;
-  // Разобранные поля листа: одна проверка для стола и редактора.
-  struct SheetValues {
-    int ac = 0;
-    int speed = 0;
-    int swim = 0;
-    int climb = 0;
-    int attack = 0;
-    int save = 0;
-    int initiative = 0;
-    int temp_hp = 0;
-    int hit_die = 0;
-    int con = 0;
-    int attack_range = 0;
-    // Максимум HP, режим «по костям» и число костей монстра.
-    int max_hp = 0;
-    bool auto_hp = false;
-    int hit_dice_count = 0;
-    // Тёмное зрение в метрах: в токене оно хранится в клетках.
-    int darkvision = 0;
-    // Общий модификатор проверок и маска владений навыками.
-    int skill = 0;
-    std::uint32_t proficiencies = 0;
-    std::string damage;
-    std::string notes;
-    std::uint32_t resist = 0;
-    std::uint32_t vulnerable = 0;
-    std::uint32_t immune = 0;
-  };
 
   auto OpenSheet() -> void;
   auto CloseSheet() -> void;
@@ -476,28 +449,7 @@ class App {
   bool sheet_read_only_ = false;
   TokenId sheet_token_id_ = 0;
   SheetField sheet_field_ = SheetField::kAc;
-  std::string sheet_ac_;
-  std::string sheet_speed_;
-  std::string sheet_swim_;
-  std::string sheet_climb_;
-  std::string sheet_attack_;
-  std::string sheet_save_;
-  std::string sheet_initiative_;
-  std::string sheet_temp_hp_;
-  std::string sheet_hit_die_;
-  std::string sheet_con_;
-  std::string sheet_range_;
-  std::string sheet_darkvision_;
-  std::string sheet_max_hp_;
-  std::string sheet_auto_hp_;
-  std::string sheet_hit_dice_;
-  std::string sheet_damage_;
-  std::string sheet_resist_;
-  std::string sheet_vulnerable_;
-  std::string sheet_immune_;
-  std::string sheet_notes_;
-  std::string sheet_skill_;
-  std::string sheet_proficiencies_;
+  SheetText sheet_text_;
 
   bool bestiary_active_ = false;
   // Библиотека читается один раз на старте и дальше неизменна: сохранения и

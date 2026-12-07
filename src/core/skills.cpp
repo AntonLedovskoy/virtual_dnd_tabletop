@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/abilities.h"
 #include "core/conditions.h"
 #include "core/levels.h"
 #include "core/player_name.h"
@@ -44,10 +45,6 @@ constexpr std::array<SkillInfo, kSkillCount> kSkills{{
     {Skill::kSurvival, Ability::kWisdom, "Выживание", "survival"},
 }};
 
-constexpr std::array<const char*, kAbilityCount> kAbilityNames{
-    "Сила", "Ловкость", "Телосложение", "Интеллект", "Мудрость", "Харизма",
-};
-
 auto Trim(std::string_view text) -> std::string_view {
   while (!text.empty() &&
          std::isspace(static_cast<unsigned char>(text.front())) != 0) {
@@ -76,14 +73,6 @@ auto SkillAbility(Skill skill) -> Ability {
   return kSkills[static_cast<std::size_t>(skill)].ability;
 }
 
-auto AbilityName(Ability ability) -> std::string_view {
-  const auto index = static_cast<std::size_t>(ability);
-  if (index >= kAbilityNames.size()) {
-    return {};
-  }
-  return kAbilityNames[index];
-}
-
 auto ParseSkill(std::string_view text) -> std::optional<Skill> {
   const std::string_view trimmed = Trim(text);
   if (trimmed.empty()) {
@@ -106,6 +95,11 @@ auto IsSkillProficient(const Token& token, Skill skill) -> bool {
 
 auto SkillCheckBonus(const Token& token, Skill skill) -> int {
   int bonus = token.skill_bonus;
+  if (IsValidSkill(skill)) {
+    // В режиме характеристик основа — модификатор характеристики навыка,
+    // иначе общий бонус проверок листа.
+    bonus = AbilityCheckBase(token, SkillAbility(skill));
+  }
   if (IsSkillProficient(token, skill)) {
     bonus += ProficiencyBonus(LevelForXp(token.xp));
   }
@@ -116,6 +110,10 @@ auto PassiveSkillScore(const Token& token, Skill skill, bool disadvantage)
     -> int {
   const int bonus = IsValidSkill(skill) ? SkillCheckBonus(token, skill) : 0;
   return 10 + bonus + (disadvantage ? -5 : 0);
+}
+
+auto PassivePerception(const Token& token, bool disadvantage) -> int {
+  return PassiveSkillScore(token, Skill::kPerception, disadvantage);
 }
 
 auto FormatSkillMask(std::uint32_t mask) -> std::string {

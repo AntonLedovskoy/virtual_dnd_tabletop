@@ -372,6 +372,8 @@ inline constexpr std::string_view kEditorSceneMissing =
     "Файл сцены не найден или повреждён";
 
 inline constexpr std::string_view kSheetTitle = "Лист";
+inline constexpr std::string_view kSheetMainTitle = "Основное";
+inline constexpr std::string_view kSheetAbilityTitle = "Характеристики";
 inline constexpr std::string_view kSheetAc = "КД";
 inline constexpr std::string_view kSheetSpeed = "Скорость, м";
 inline constexpr std::string_view kSheetSwim = "Плавание, м";
@@ -454,6 +456,18 @@ inline constexpr std::string_view kSheetDamage = "Урон";
 inline constexpr std::string_view kSheetNotes = "Заметки";
 inline constexpr std::string_view kSheetSkill = "Проверки";
 inline constexpr std::string_view kSheetProficiencies = "Владения навыками";
+inline constexpr std::string_view kSheetConDerived = "Мод. Тел. (из хар.)";
+inline constexpr std::string_view kSheetSkillDerived = "Проверки (из хар.)";
+inline constexpr std::string_view kSheetAbilityMode = "По характеристикам";
+inline constexpr std::string_view kSheetSaveProficiencies =
+    "Владения спасбросками";
+inline constexpr std::string_view kSheetModifiers = "Модификаторы";
+inline constexpr std::string_view kSheetSpellDc = "КС заклинаний";
+inline constexpr std::string_view kSheetPassive = "Пассивное Восприятие";
+inline constexpr std::string_view kSheetCarry = "Перенос";
+inline constexpr std::string_view kSheetJump = "Прыжок с разбега";
+inline constexpr std::string_view kSheetPounds = "фунтов";
+inline constexpr std::string_view kSheetFeet = "футов";
 inline constexpr std::string_view kStateHidden = "Скрыт";
 inline constexpr std::string_view kStateReadied = "Готовность";
 inline constexpr std::string_view kStateHelped = "Помощь";
@@ -461,9 +475,11 @@ inline constexpr std::string_view kStateBloodied = "Окровавлен";
 inline constexpr std::string_view kSheetRangeHint =
     "Дальность 0 — ближний бой, досягаемость 1 клетка";
 inline constexpr std::string_view kSheetHint =
-    "Tab — поле | Enter — сохранить | Esc — закрыть";
+    "Tab — поле | PgUp/PgDn — страницы | Enter — сохранить | Esc — закрыть";
 inline constexpr std::string_view kSheetViewHint =
     "Только просмотр, лист правит DM | Esc — закрыть";
+inline constexpr std::string_view kSheetBadNumber =
+    "Некорректные значения полей листа";
 inline constexpr std::string_view kSheetBadHitDie =
     "Кость хитов: d6, d8, d10 или d12";
 inline constexpr std::string_view kSheetBadCon =
@@ -486,6 +502,12 @@ inline constexpr std::string_view kSheetBadSkill =
     "Модификатор проверок: целое от -100 до 100";
 inline constexpr std::string_view kSheetBadProficiency =
     "Владения: навыки через запятую, например «Восприятие, Скрытность»";
+inline constexpr std::string_view kSheetBadAbilityScore =
+    "Характеристика: целое от 1 до 30";
+inline constexpr std::string_view kSheetBadAbilityMode =
+    "Режим характеристик: впишите да или нет";
+inline constexpr std::string_view kSheetBadSaveProficiency =
+    "Владения спасбросками: Телосложение, Мудрость…";
 inline constexpr std::string_view kSheetNoAccess =
     "Лист этого токена показывает только DM";
 inline constexpr std::string_view kBestiaryTitle = "Бестиарий";

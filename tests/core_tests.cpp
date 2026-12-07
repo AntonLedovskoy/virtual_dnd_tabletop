@@ -17,6 +17,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/abilities.h"
 #include "core/aoe.h"
 #include "core/attack.h"
 #include "core/autosave.h"
@@ -60,6 +61,7 @@
 #include "core/session_crypto.h"
 #include "core/session_log.h"
 #include "core/sha256.h"
+#include "core/sheet.h"
 #include "core/skills.h"
 #include "core/status_message.h"
 #include "core/ui_hint.h"
@@ -5787,6 +5789,158 @@ auto TestSkills() -> void {
          "/check rejects an unknown skill");
 }
 
+auto TestAbilities() -> void {
+  using dnd::Ability;
+  Expect(dnd::AbilityModifier(1) == -5 && dnd::AbilityModifier(10) == 0 &&
+             dnd::AbilityModifier(11) == 0 && dnd::AbilityModifier(15) == 2 &&
+             dnd::AbilityModifier(30) == 10,
+         "an ability modifier follows (score - 10) / 2");
+  Expect(dnd::IsValidAbilityScore(1) && dnd::IsValidAbilityScore(30) &&
+             !dnd::IsValidAbilityScore(0) && !dnd::IsValidAbilityScore(31),
+         "ability scores are kept between 1 and 30");
+  Expect(dnd::ParseAbility("Сила") == Ability::kStrength &&
+             dnd::ParseAbility("DEX") == Ability::kDexterity &&
+             dnd::ParseAbility("con") == Ability::kConstitution &&
+             !dnd::ParseAbility("телепатия").has_value(),
+         "ability names are parsed in both languages");
+  Expect(dnd::AbilityName(Ability::kWisdom) == "Мудрость" &&
+             dnd::AbilityShortName(Ability::kWisdom) == "МДР",
+         "an ability has a full and a short Russian name");
+
+  const std::uint32_t mask = dnd::AbilitySaveBit(Ability::kConstitution) |
+                             dnd::AbilitySaveBit(Ability::kWisdom);
+  Expect(dnd::FormatSaveMask(mask) == "Телосложение, Мудрость",
+         "save proficiency is printed in enum order");
+  Expect(dnd::ParseSaveMask("мудрость, Тел") == mask,
+         "a save proficiency list is parsed back by short names");
+  Expect(dnd::ParseSaveMask("") == 0 && dnd::ParseSaveMask("нет") == 0,
+         "an empty save list clears proficiencies");
+  Expect(!dnd::ParseSaveMask("Сила, ерунда").has_value(),
+         "an unknown save proficiency is rejected");
+  Expect(!dnd::IsValidSaveMask(0xFFU),
+         "bits outside the six saves are rejected");
+
+  dnd::Token token;
+  token.ability_mode = true;
+  token.abilities = dnd::AbilityScores{.strength = 16,
+                                       .dexterity = 14,
+                                       .constitution = 12,
+                                       .intelligence = 8,
+                                       .wisdom = 18,
+                                       .charisma = 10};
+  token.save_proficiency = dnd::AbilitySaveBit(Ability::kConstitution);
+  token.skill_proficiency = dnd::SkillBit(dnd::Skill::kPerception);
+  token.initiative_bonus = 1;
+  token.xp = 0;
+  Expect(dnd::SaveBonus(token, Ability::kConstitution) == 3 &&
+             dnd::SaveBonus(token, Ability::kDexterity) == 2,
+         "an ability save adds the modifier and proficiency");
+  Expect(dnd::AbilityCheckBase(token, Ability::kStrength) == 3,
+         "a check uses the ability modifier in ability mode");
+  Expect(dnd::InitiativeBonus(token) == 3,
+         "initiative is Dexterity plus the sheet correction");
+  Expect(dnd::EffectiveConModifier(token) == 1,
+         "Constitution comes from the score in ability mode");
+  Expect(dnd::SpellSaveDc(token) == 8 + 2 - 1,
+         "spell DC is 8 + proficiency + the spell ability");
+  Expect(dnd::PassivePerception(token) == 16,
+         "passive Perception uses Wisdom and proficiency");
+  Expect(dnd::CarryCapacityPounds(token) == 15 * 16 &&
+             dnd::JumpDistanceFeet(token, true) == 16 &&
+             dnd::JumpDistanceFeet(token, false) == 8,
+         "carry and jump derive from Strength");
+  Expect(dnd::JumpReachCells(token, true) == 3 &&
+             dnd::JumpReachCells(token, false) == 1,
+         "jump reach is measured in five-foot cells");
+  token.conditions.emplace_back(std::string(dnd::kExhaustion));
+  Expect(dnd::SaveBonus(token, Ability::kConstitution) == 1 &&
+             dnd::InitiativeBonus(token) == 1,
+         "exhaustion lowers saves and initiative in ability mode");
+
+  // Старый лист: режим выключен, все расчёты идут по ручным полям.
+  dnd::Token legacy;
+  legacy.abilities = token.abilities;
+  legacy.save_bonus = 5;
+  legacy.initiative_bonus = 2;
+  legacy.con_modifier = 3;
+  legacy.skill_bonus = 4;
+  Expect(dnd::SaveBonus(legacy, Ability::kStrength) == 5 &&
+             dnd::InitiativeBonus(legacy) == 2 &&
+             dnd::EffectiveConModifier(legacy) == 3 &&
+             dnd::AbilityCheckBase(legacy, Ability::kStrength) == 4,
+         "a legacy sheet keeps its manual bonuses");
+  Expect(dnd::JumpDistanceFeet(legacy, true) == 10 &&
+             dnd::JumpReachCells(legacy, true) == 2,
+         "a legacy sheet keeps the fixed ten-foot jump");
+}
+
+auto TestSheetFields() -> void {
+  dnd::Token token;
+  token.name = "hero";
+  token.ac = 15;
+  token.speed = 9;
+  token.hit_die = 10;
+  token.max_hp = 24;
+  token.auto_hp = false;
+  token.notes = "заметки";
+  token.abilities = dnd::AbilityScores{.strength = 14,
+                                       .dexterity = 15,
+                                       .constitution = 13,
+                                       .intelligence = 12,
+                                       .wisdom = 11,
+                                       .charisma = 10};
+  token.ability_mode = true;
+  token.save_proficiency = dnd::AbilitySaveBit(dnd::Ability::kDexterity);
+  const dnd::SheetText text = dnd::FormatSheetText(token);
+  Expect(text.hit_die == "d10" && text.ability_mode == "да",
+         "the sheet prints the hit die and the ability mode");
+  Expect(dnd::SheetPageOf(dnd::SheetField::kStrength) ==
+                 dnd::SheetPage::kAbilities &&
+             dnd::SheetPageOf(dnd::SheetField::kAc) == dnd::SheetPage::kMain,
+         "the active field selects the sheet page");
+  Expect(dnd::SheetFieldLocked(text, dnd::SheetField::kCon) &&
+             dnd::SheetFieldLocked(text, dnd::SheetField::kSkill) &&
+             !dnd::SheetFieldLocked(text, dnd::SheetField::kAc),
+         "derived fields are read-only in ability mode");
+  Expect(dnd::NextSheetPage(dnd::SheetPage::kMain, 1) ==
+                 dnd::SheetPage::kAbilities &&
+             dnd::NextSheetPage(dnd::SheetPage::kAbilities, 1) ==
+                 dnd::SheetPage::kMain,
+         "pages wrap around");
+  Expect(dnd::FirstSheetField(dnd::SheetPage::kAbilities) ==
+             dnd::SheetField::kStrength,
+         "the ability page starts at Strength");
+
+  dnd::SheetValues values;
+  Expect(dnd::ParseSheetValues(text, values) == dnd::SheetError::kNone,
+         "a formatted sheet parses back");
+  Expect(values.hit_die == 10 && values.abilities.strength == 14 &&
+             !values.auto_hp && values.ability_mode,
+         "parsed values keep the sheet numbers");
+
+  dnd::Token applied;
+  applied.hp = 10;
+  dnd::ApplySheetValues(applied, values);
+  Expect(applied.ac == 15 && applied.abilities.dexterity == 15 &&
+             applied.max_hp == 24 && applied.notes == "заметки",
+         "parsed values are applied to a token");
+
+  dnd::SheetText broken = text;
+  broken.strength = "31";
+  Expect(
+      dnd::ParseSheetValues(broken, values) == dnd::SheetError::kAbilityScore,
+      "an out-of-range ability score is rejected");
+  broken = text;
+  broken.save_proficiencies = "Сила, ерунда";
+  Expect(dnd::ParseSheetValues(broken, values) ==
+             dnd::SheetError::kSaveProficiency,
+         "an unknown save proficiency blocks saving");
+  broken = text;
+  broken.ability_mode = "может быть";
+  Expect(dnd::ParseSheetValues(broken, values) == dnd::SheetError::kAbilityMode,
+         "an unclear ability mode flag is rejected");
+}
+
 auto TestHelpReadyAndSkillCheck() -> void {
   const dnd::GridMap map(12, 3);
   const dnd::GameSnapshot snapshot{
@@ -6867,7 +7021,8 @@ auto TestReadsPreviousVersions() -> void {
                   .skill_proficiency = dnd::SkillBit(dnd::Skill::kStealth),
                   .resist = dnd::DamageTypeBit(dnd::DamageType::kFire),
                   .attack_range = 3,
-                  .conditions = {dnd::Condition{"испуган", 60, 12, 2}},
+                  .conditions = {dnd::Condition{"испуган", 60, 12, 2,
+                                                dnd::Ability::kWisdom}},
                   .kind = dnd::TokenKind::kPlayer,
                   .cell = CellAt(1, 1),
                   .action_used = true,
@@ -6876,6 +7031,15 @@ auto TestReadsPreviousVersions() -> void {
                   .readied = true,
                   .hidden = true,
                   .stealth_total = 17,
+                  .abilities = dnd::AbilityScores{.strength = 16,
+                                                  .dexterity = 14,
+                                                  .constitution = 12,
+                                                  .intelligence = 8,
+                                                  .wisdom = 18,
+                                                  .charisma = 10},
+                  .save_proficiency =
+                      dnd::AbilitySaveBit(dnd::Ability::kConstitution),
+                  .ability_mode = true,
               },
           },
       .next_token_id = 2,
@@ -6904,6 +7068,18 @@ auto TestReadsPreviousVersions() -> void {
            "condition duration and КС survive previous versions");
     Expect(token.conditions.front().source_id == (version >= 35 ? 2U : 0U),
            "the condition source appears with its version");
+    Expect(token.conditions.front().save_ability ==
+               (version >= 36 ? dnd::Ability::kWisdom
+                              : dnd::Ability::kConstitution),
+           "the condition save ability appears with its version");
+    Expect(token.abilities.strength == (version >= 36 ? 16 : 10) &&
+               token.abilities.wisdom == (version >= 36 ? 18 : 10) &&
+               token.ability_mode == (version >= 36) &&
+               token.save_proficiency ==
+                   (version >= 36
+                        ? dnd::AbilitySaveBit(dnd::Ability::kConstitution)
+                        : 0U),
+           "abilities and save proficiency appear with their version");
     Expect(token.hit_dice_spent == 1,
            "spent hit dice survive previous versions");
     Expect(token.auto_hp == (version >= 33) &&
@@ -6979,6 +7155,12 @@ auto TestReadsPreviousVersions() -> void {
         "condition КС survives previous campaign versions");
     Expect(token.conditions.front().source_id == (version >= 22 ? 2U : 0U),
            "the campaign condition source appears with its version");
+    Expect(token.conditions.front().save_ability ==
+                   (version >= 23 ? dnd::Ability::kWisdom
+                                  : dnd::Ability::kConstitution) &&
+               token.abilities.strength == (version >= 23 ? 16 : 10) &&
+               token.ability_mode == (version >= 23),
+           "campaign abilities appear with the campaign version");
     Expect(token.action_used == (version >= 15),
            "campaign turn economy appears with its version");
     Expect(
@@ -7005,6 +7187,64 @@ auto TestReadsPreviousVersions() -> void {
   Expect(!dnd::ReadCampaign(campaign_path).has_value(),
          "a campaign from a newer version is rejected");
   std::filesystem::remove(campaign_path);
+}
+
+auto TestAbilityCompatibility() -> void {
+  const dnd::GameSnapshot original{
+      .map = dnd::GridMap(4, 4),
+      .tokens = {dnd::Token{
+          .id = 1,
+          .name = "hero",
+          .hit_die = 10,
+          .con_modifier = 2,
+          .save_bonus = 4,
+          .conditions = {dnd::Condition{"оглушён", 30, 13, 0,
+                                        dnd::Ability::kConstitution}},
+          .cell = CellAt(1, 1),
+          .abilities = dnd::AbilityScores{.strength = 20,
+                                          .dexterity = 18,
+                                          .constitution = 16,
+                                          .intelligence = 14,
+                                          .wisdom = 12,
+                                          .charisma = 8},
+          .save_proficiency = dnd::kAllAbilitySaves,
+          .ability_mode = true,
+      }},
+      .next_token_id = 2,
+  };
+  constexpr std::uint32_t save_magic = 0x53444E44U;
+  const std::filesystem::path path = std::filesystem::temp_directory_path() /
+                                     "dnd_core_tests_ability_compat.bin";
+  for (const std::uint32_t version : {34U, 35U}) {
+    WriteVersionedFile(path, save_magic, version,
+                       dnd::EncodeSnapshotAs(original, version));
+    const std::optional<dnd::GameSnapshot> loaded = dnd::ReadSnapshot(path);
+    Expect(loaded.has_value(), "a pre-ability save is readable");
+    if (!loaded.has_value()) {
+      continue;
+    }
+    const dnd::Token& token = loaded->tokens.front();
+    // До 36 характеристик в файле нет: режим выключен, значения 10, а
+    // состояние ждёт спасбросок Телосложения.
+    Expect(!token.ability_mode && token.abilities.strength == 10 &&
+               token.abilities.charisma == 10 && token.save_proficiency == 0,
+           "an old save opens with the manual sheet mode");
+    Expect(token.conditions.front().save_ability == dnd::Ability::kConstitution,
+           "an old condition saves on Constitution");
+    Expect(dnd::SaveBonus(token, dnd::Ability::kDexterity) == 4 &&
+               dnd::EffectiveConModifier(token) == 2 &&
+               dnd::InitiativeBonus(token) == 0,
+           "an old sheet keeps its manual bonuses after loading");
+  }
+  // Файл 36 хранит характеристики и характеристику спасброска.
+  WriteVersionedFile(path, save_magic, dnd::kSaveVersion,
+                     dnd::EncodeSnapshotAs(original, dnd::kSaveVersion));
+  const std::optional<dnd::GameSnapshot> fresh = dnd::ReadSnapshot(path);
+  Expect(fresh.has_value() && fresh->tokens.front().ability_mode &&
+             fresh->tokens.front().abilities.strength == 20 &&
+             fresh->tokens.front().save_proficiency == dnd::kAllAbilitySaves,
+         "the current save keeps abilities");
+  std::filesystem::remove(path);
 }
 
 auto TestCampaign() -> void {
@@ -8714,7 +8954,17 @@ auto TestCommandEventSerialization() -> void {
       .attack_range = 6,
       .resist = dnd::DamageTypeBit(dnd::DamageType::kFire),
       .vulnerable = dnd::DamageTypeBit(dnd::DamageType::kCold),
-      .immune = dnd::DamageTypeBit(dnd::DamageType::kPoison)}};
+      .immune = dnd::DamageTypeBit(dnd::DamageType::kPoison),
+      .skill_bonus = 2,
+      .skill_proficiency = dnd::SkillBit(dnd::Skill::kStealth),
+      .abilities = dnd::AbilityScores{.strength = 16,
+                                      .dexterity = 14,
+                                      .constitution = 12,
+                                      .intelligence = 10,
+                                      .wisdom = 8,
+                                      .charisma = 6},
+      .ability_mode = true,
+      .save_proficiency = dnd::AbilitySaveBit(dnd::Ability::kDexterity)}};
   const std::vector<std::uint8_t> sheet_bytes =
       dnd::EncodeCommand(sheet_command);
   const std::optional<dnd::Command> sheet_decoded =
@@ -8744,7 +8994,14 @@ auto TestCommandEventSerialization() -> void {
               dnd::DamageTypeBit(dnd::DamageType::kPoison) &&
           std::get<dnd::UpdateTokenSheet>(*sheet_decoded).max_hp == 23 &&
           std::get<dnd::UpdateTokenSheet>(*sheet_decoded).auto_hp &&
-          std::get<dnd::UpdateTokenSheet>(*sheet_decoded).hit_dice_count == 3,
+          std::get<dnd::UpdateTokenSheet>(*sheet_decoded).hit_dice_count == 3 &&
+          std::get<dnd::UpdateTokenSheet>(*sheet_decoded).abilities.strength ==
+              16 &&
+          std::get<dnd::UpdateTokenSheet>(*sheet_decoded).abilities.charisma ==
+              6 &&
+          std::get<dnd::UpdateTokenSheet>(*sheet_decoded).ability_mode &&
+          std::get<dnd::UpdateTokenSheet>(*sheet_decoded).save_proficiency ==
+              dnd::AbilitySaveBit(dnd::Ability::kDexterity),
       "sheet command survives serialization");
 
   const dnd::Command combat_command{dnd::UpdateTokenCombat{
@@ -10071,6 +10328,8 @@ auto main() -> int {
     TestMovementBudget();
     TestTurnEconomy();
     TestSkills();
+    TestAbilities();
+    TestSheetFields();
     TestHelpReadyAndSkillCheck();
     TestHiddenTokenVisibility();
     TestMovementPathsAndDiagonals();
@@ -10086,6 +10345,7 @@ auto main() -> int {
     TestCommandEventSerialization();
     TestSaveLoadRoundtrip();
     TestReadsPreviousVersions();
+    TestAbilityCompatibility();
     TestCampaign();
     TestCampaignSaver();
     TestSceneIds();

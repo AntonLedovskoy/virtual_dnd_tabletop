@@ -112,6 +112,7 @@ FetchContent_MakeAvailable(SDL3 SDL3_image SDL3_ttf)
 
 add_library(dnd_core STATIC
   src/core/aoe.cpp
+  src/core/abilities.cpp
   src/core/attack.cpp
   src/core/autosave.cpp
   src/core/bestiary.cpp
@@ -159,6 +160,7 @@ add_library(dnd_core STATIC
   src/core/session_crypto.cpp
   src/core/session_log.cpp
   src/core/sha256.cpp
+  src/core/sheet.cpp
   src/core/skills.cpp
   src/core/status_message.cpp
   src/core/ui_hint.cpp

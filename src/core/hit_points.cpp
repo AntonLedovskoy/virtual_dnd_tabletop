@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "core/abilities.h"
 #include "core/levels.h"
 
 namespace dnd {
@@ -23,9 +24,10 @@ auto MonsterMaxHp(int hit_dice_count, int hit_die, int con_modifier) -> int {
 auto AutoMaxHp(const Token& token) -> int {
   if (token.kind == TokenKind::kPlayer) {
     return CharacterMaxHp(LevelForXp(token.xp), token.hit_die,
-                          token.con_modifier);
+                          EffectiveConModifier(token));
   }
-  return MonsterMaxHp(token.hit_dice_count, token.hit_die, token.con_modifier);
+  return MonsterMaxHp(token.hit_dice_count, token.hit_die,
+                      EffectiveConModifier(token));
 }
 
 auto ApplyMaxHpChange(Token& token, int max_hp) -> void {

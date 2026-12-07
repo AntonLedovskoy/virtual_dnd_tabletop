@@ -10,6 +10,7 @@
 #include "core/encounter.h"
 #include "core/log_history.h"
 #include "core/log_line.h"
+#include "core/sheet.h"
 #include "core/token.h"
 
 struct SDL_Renderer;
@@ -93,48 +94,12 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
 auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
                  std::size_t players, float panel_y, float px, float py) -> int;
 
-enum class SheetField : std::uint8_t {
-  kAc = 0,
-  kSpeed = 1,
-  kSwim = 2,
-  kClimb = 3,
-  kInitiative = 4,
-  kAttack = 5,
-  kSave = 6,
-  kTempHp = 7,
-  kHitDie = 8,
-  kCon = 9,
-  kRange = 10,
-  kDarkvision = 11,
-  kMaxHp = 12,
-  kAutoHp = 13,
-  kHitDiceCount = 14,
-  kDamage = 15,
-  kResist = 16,
-  kVulnerable = 17,
-  kImmune = 18,
-  kNotes = 19,
-  kSkill = 20,
-  kProficiencies = 21,
-};
-inline constexpr int kSheetFieldCount = 22;
-
 // Модальный лист персонажа или монстра. read_only — игрок только смотрит,
-// поля не подсвечиваются и не редактируются.
+// поля не подсвечиваются и не редактируются. Страница выводится из active:
+// «Основное» или «Характеристики».
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
-                    const std::string& ac, const std::string& speed,
-                    const std::string& swim, const std::string& climb,
-                    const std::string& attack, const std::string& save,
-                    const std::string& initiative, const std::string& temp_hp,
-                    const std::string& hit_die, const std::string& con,
-                    const std::string& range, const std::string& damage,
-                    const std::string& resist, const std::string& vulnerable,
-                    const std::string& immune, const std::string& notes,
-                    const std::string& darkvision, const std::string& max_hp,
-                    const std::string& auto_hp,
-                    const std::string& hit_dice_count, const std::string& skill,
-                    const std::string& proficiencies, bool read_only) -> void;
+                    const SheetText& fields, bool read_only) -> void;
 
 // Модальный список бестиария. warning — проблема файла контента: строкой в
 // шапке панели, пустая строка — всё прочитано. first_row — первая строка

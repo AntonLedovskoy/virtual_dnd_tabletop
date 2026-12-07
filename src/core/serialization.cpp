@@ -113,6 +113,11 @@ auto WriteToken(ByteWriter& writer, const Token& token,
     if (format.has_condition_source) {
       writer.U32(condition.source_id);
     }
+    // Характеристика спасброска состояния появилась в сохранении 36; старые
+    // файлы читаются как Телосложение.
+    if (format.has_abilities) {
+      writer.U8(static_cast<std::uint8_t>(condition.save_ability));
+    }
   }
   writer.I32(token.movement_used);
   writer.I32(token.diagonal_parity);
@@ -163,6 +168,16 @@ auto WriteToken(ByteWriter& writer, const Token& token,
     writer.U8(token.readied ? 1 : 0);
     writer.U8(token.hidden ? 1 : 0);
     writer.I32(token.stealth_total);
+  }
+  if (format.has_abilities) {
+    writer.I32(token.abilities.strength);
+    writer.I32(token.abilities.dexterity);
+    writer.I32(token.abilities.constitution);
+    writer.I32(token.abilities.intelligence);
+    writer.I32(token.abilities.wisdom);
+    writer.I32(token.abilities.charisma);
+    writer.U8(token.ability_mode ? 1 : 0);
+    writer.U32(token.save_proficiency);
   }
 }
 
@@ -222,6 +237,14 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
   std::uint8_t readied = 0;
   std::uint8_t hidden = 0;
   std::int32_t stealth_total = 0;
+  std::int32_t strength = kDefaultAbilityScore;
+  std::int32_t dexterity = kDefaultAbilityScore;
+  std::int32_t constitution = kDefaultAbilityScore;
+  std::int32_t intelligence = kDefaultAbilityScore;
+  std::int32_t wisdom = kDefaultAbilityScore;
+  std::int32_t charisma = kDefaultAbilityScore;
+  std::uint8_t ability_mode = 0;
+  std::uint32_t save_proficiency = 0;
   if (!reader.U32(id) || !reader.String(name, kMaxNameLength) ||
       !reader.String(owner, kMaxNameLength) || !reader.I32(hp) ||
       !reader.I32(max_hp) || !reader.I32(temp_hp) || !reader.I32(initiative) ||
@@ -239,6 +262,7 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
     std::int32_t seconds = 0;
     std::int32_t save_dc = 0;
     std::uint32_t source_id = 0;
+    auto save_ability = static_cast<std::uint8_t>(Ability::kConstitution);
     if (!reader.String(condition_name, kMaxConditionLength) ||
         !reader.I32(seconds) || seconds < 0 || seconds > kMaxConditionSeconds ||
         !reader.I32(save_dc) || save_dc < 0 || save_dc > kMaxSaveDc) {
@@ -247,8 +271,12 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
     if (format.has_condition_source && !reader.U32(source_id)) {
       return false;
     }
+    if (format.has_abilities &&
+        (!reader.U8(save_ability) || save_ability >= kAbilityCount)) {
+      return false;
+    }
     conditions.emplace_back(std::move(condition_name), seconds, save_dc,
-                            source_id);
+                            source_id, static_cast<Ability>(save_ability));
   }
   if (!reader.I32(movement_used) || !reader.I32(diagonal_parity) ||
       !reader.I32(death_successes) || !reader.I32(death_failures) ||
@@ -299,6 +327,13 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
        !reader.I32(stealth_total))) {
     return false;
   }
+  if (format.has_abilities &&
+      (!reader.I32(strength) || !reader.I32(dexterity) ||
+       !reader.I32(constitution) || !reader.I32(intelligence) ||
+       !reader.I32(wisdom) || !reader.I32(charisma) ||
+       !reader.U8(ability_mode) || !reader.U32(save_proficiency))) {
+    return false;
+  }
   if (max_hp < 0 || max_hp > 1000000 || temp_hp < 0 || temp_hp > 1000 ||
       initiative < -1000000 || initiative > 1000000 || ac <= 0 || ac > 1000 ||
       speed < 0 || speed > 1000 || attack_bonus < -100 || attack_bonus > 100 ||
@@ -322,7 +357,12 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       light_dim_cells < light_bright_cells || auto_hp > 1 ||
       hit_dice_count < 0 || hit_dice_count > 1000 || skill_bonus < -100 ||
       skill_bonus > 100 || !IsValidSkillMask(skill_proficiency) || helped > 1 ||
-      readied > 1 || hidden > 1 || stealth_total < 0 || stealth_total > 1000) {
+      readied > 1 || hidden > 1 || stealth_total < 0 || stealth_total > 1000 ||
+      !IsValidAbilityScore(strength) || !IsValidAbilityScore(dexterity) ||
+      !IsValidAbilityScore(constitution) ||
+      !IsValidAbilityScore(intelligence) || !IsValidAbilityScore(wisdom) ||
+      !IsValidAbilityScore(charisma) || ability_mode > 1 ||
+      !IsValidSaveMask(save_proficiency)) {
     return false;
   }
   if (!std::ranges::is_sorted(hazards_done) ||
@@ -381,6 +421,14 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       .hidden = hidden != 0,
       .stealth_total = stealth_total,
       .hazards_done = std::move(hazards_done),
+      .abilities = AbilityScores{.strength = strength,
+                                 .dexterity = dexterity,
+                                 .constitution = constitution,
+                                 .intelligence = intelligence,
+                                 .wisdom = wisdom,
+                                 .charisma = charisma},
+      .save_proficiency = save_proficiency,
+      .ability_mode = ability_mode != 0,
   };
   return true;
 }
@@ -956,6 +1004,14 @@ auto DecodeUpdateTokenSheetCommand(ByteReader& reader)
   std::int32_t hit_dice_count = 0;
   std::int32_t skill_bonus = 0;
   std::uint32_t skill_proficiency = 0;
+  std::int32_t strength = kDefaultAbilityScore;
+  std::int32_t dexterity = kDefaultAbilityScore;
+  std::int32_t constitution = kDefaultAbilityScore;
+  std::int32_t intelligence = kDefaultAbilityScore;
+  std::int32_t wisdom = kDefaultAbilityScore;
+  std::int32_t charisma = kDefaultAbilityScore;
+  std::uint8_t ability_mode = 0;
+  std::uint32_t save_proficiency = 0;
   if (!reader.U32(id) || !reader.I32(ac) || !reader.I32(speed) ||
       !reader.String(notes, kMaxNotes) || !reader.I32(attack_bonus) ||
       !reader.I32(save_bonus) || !reader.I32(initiative_bonus) ||
@@ -967,6 +1023,10 @@ auto DecodeUpdateTokenSheetCommand(ByteReader& reader)
       !reader.I32(darkvision_cells) || !reader.I32(max_hp) ||
       !reader.U8(auto_hp) || !reader.I32(hit_dice_count) ||
       !reader.I32(skill_bonus) || !reader.U32(skill_proficiency) ||
+      !reader.I32(strength) || !reader.I32(dexterity) ||
+      !reader.I32(constitution) || !reader.I32(intelligence) ||
+      !reader.I32(wisdom) || !reader.I32(charisma) ||
+      !reader.U8(ability_mode) || !reader.U32(save_proficiency) ||
       !reader.Done() || !IsValidHitDie(hit_die) ||
       con_modifier < -kMaxConModifier || con_modifier > kMaxConModifier ||
       attack_range < 0 || attack_range > 1000 || swim_speed < 0 ||
@@ -975,32 +1035,46 @@ auto DecodeUpdateTokenSheetCommand(ByteReader& reader)
       max_hp <= 0 || max_hp > 1000000 || auto_hp > 1 || hit_dice_count < 0 ||
       hit_dice_count > 1000 || skill_bonus < -100 || skill_bonus > 100 ||
       !IsValidSkillMask(skill_proficiency) || !IsValidDamageTypeBit(resist) ||
-      !IsValidDamageTypeBit(vulnerable) || !IsValidDamageTypeBit(immune)) {
+      !IsValidDamageTypeBit(vulnerable) || !IsValidDamageTypeBit(immune) ||
+      !IsValidAbilityScore(strength) || !IsValidAbilityScore(dexterity) ||
+      !IsValidAbilityScore(constitution) ||
+      !IsValidAbilityScore(intelligence) || !IsValidAbilityScore(wisdom) ||
+      !IsValidAbilityScore(charisma) || ability_mode > 1 ||
+      !IsValidSaveMask(save_proficiency)) {
     return std::nullopt;
   }
-  return Command{UpdateTokenSheet{.id = id,
-                                  .ac = ac,
-                                  .speed = speed,
-                                  .notes = std::move(notes),
-                                  .attack_bonus = attack_bonus,
-                                  .save_bonus = save_bonus,
-                                  .initiative_bonus = initiative_bonus,
-                                  .damage = std::move(damage),
-                                  .temp_hp = temp_hp,
-                                  .hit_die = hit_die,
-                                  .con_modifier = con_modifier,
-                                  .max_hp = max_hp,
-                                  .auto_hp = auto_hp != 0,
-                                  .hit_dice_count = hit_dice_count,
-                                  .attack_range = attack_range,
-                                  .resist = resist,
-                                  .vulnerable = vulnerable,
-                                  .immune = immune,
-                                  .swim_speed = swim_speed,
-                                  .climb_speed = climb_speed,
-                                  .darkvision_cells = darkvision_cells,
-                                  .skill_bonus = skill_bonus,
-                                  .skill_proficiency = skill_proficiency}};
+  return Command{
+      UpdateTokenSheet{.id = id,
+                       .ac = ac,
+                       .speed = speed,
+                       .notes = std::move(notes),
+                       .attack_bonus = attack_bonus,
+                       .save_bonus = save_bonus,
+                       .initiative_bonus = initiative_bonus,
+                       .damage = std::move(damage),
+                       .temp_hp = temp_hp,
+                       .hit_die = hit_die,
+                       .con_modifier = con_modifier,
+                       .max_hp = max_hp,
+                       .auto_hp = auto_hp != 0,
+                       .hit_dice_count = hit_dice_count,
+                       .attack_range = attack_range,
+                       .resist = resist,
+                       .vulnerable = vulnerable,
+                       .immune = immune,
+                       .swim_speed = swim_speed,
+                       .climb_speed = climb_speed,
+                       .darkvision_cells = darkvision_cells,
+                       .skill_bonus = skill_bonus,
+                       .skill_proficiency = skill_proficiency,
+                       .abilities = AbilityScores{.strength = strength,
+                                                  .dexterity = dexterity,
+                                                  .constitution = constitution,
+                                                  .intelligence = intelligence,
+                                                  .wisdom = wisdom,
+                                                  .charisma = charisma},
+                       .ability_mode = ability_mode != 0,
+                       .save_proficiency = save_proficiency}};
 }
 
 auto DecodeSetTokenLightCommand(ByteReader& reader) -> std::optional<Command> {
@@ -1030,14 +1104,16 @@ auto DecodeUpdateTokenCombatCommand(ByteReader& reader)
     std::int32_t seconds = 0;
     std::int32_t save_dc = 0;
     std::uint32_t source_id = 0;
+    auto save_ability = static_cast<std::uint8_t>(Ability::kConstitution);
     if (!reader.String(condition_name, kMaxConditionLength) ||
         !reader.I32(seconds) || seconds < 0 || seconds > kMaxConditionSeconds ||
         !reader.I32(save_dc) || save_dc < 0 || save_dc > kMaxSaveDc ||
-        !reader.U32(source_id)) {
+        !reader.U32(source_id) || !reader.U8(save_ability) ||
+        save_ability >= kAbilityCount) {
       return std::nullopt;
     }
     conditions.emplace_back(std::move(condition_name), seconds, save_dc,
-                            source_id);
+                            source_id, static_cast<Ability>(save_ability));
   }
   if (!reader.Done()) {
     return std::nullopt;
@@ -1674,6 +1750,14 @@ auto EncodeCommand(const Command& command) -> std::vector<std::uint8_t> {
           writer.I32(cmd.hit_dice_count);
           writer.I32(cmd.skill_bonus);
           writer.U32(cmd.skill_proficiency);
+          writer.I32(cmd.abilities.strength);
+          writer.I32(cmd.abilities.dexterity);
+          writer.I32(cmd.abilities.constitution);
+          writer.I32(cmd.abilities.intelligence);
+          writer.I32(cmd.abilities.wisdom);
+          writer.I32(cmd.abilities.charisma);
+          writer.U8(cmd.ability_mode ? 1 : 0);
+          writer.U32(cmd.save_proficiency);
         } else if constexpr (std::is_same_v<T, SetTokenLight>) {
           writer.U8(kCommandSetTokenLight);
           writer.U32(cmd.id);
@@ -1688,6 +1772,7 @@ auto EncodeCommand(const Command& command) -> std::vector<std::uint8_t> {
             writer.I32(condition.seconds);
             writer.I32(condition.save_dc);
             writer.U32(condition.source_id);
+            writer.U8(static_cast<std::uint8_t>(condition.save_ability));
           }
         } else if constexpr (std::is_same_v<T, StartEncounter>) {
           writer.U8(kCommandStartEncounter);

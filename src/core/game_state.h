@@ -121,7 +121,9 @@ class GameState {
       std::uint32_t immune = 0, int swim_speed = 0, int climb_speed = 0,
       int darkvision_cells = 0, int max_hp = 10, bool auto_hp = false,
       int hit_dice_count = 0, int skill_bonus = 0,
-      std::uint32_t skill_proficiency = 0) -> std::optional<Token>;
+      std::uint32_t skill_proficiency = 0, AbilityScores abilities = {},
+      bool ability_mode = false, std::uint32_t save_proficiency = 0)
+      -> std::optional<Token>;
   // Свет, который носит токен: радиусы в клетках, 0 — выключить.
   [[nodiscard]] auto SetTokenLight(TokenId id, int bright_cells, int dim_cells)
       -> std::optional<Token>;
