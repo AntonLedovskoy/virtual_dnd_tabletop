@@ -14,6 +14,7 @@
 #include "core/movement.h"
 #include "core/player_name.h"
 #include "core/skills.h"
+#include "core/spell.h"
 #include "core/units.h"
 
 namespace dnd {
@@ -91,10 +92,10 @@ auto KillToken(Token& token) -> void {
 // Длинный отдых снимает ровно один уровень истощения; уровни хранятся
 // отдельными записями состояния.
 auto RemoveExhaustionLevel(Token& token) -> bool {
-  const auto it = std::ranges::find_if(token.conditions,
-                                       [](const Condition& condition) -> bool {
-                                         return condition.name == kExhaustion;
-                                       });
+  const auto it = std::find_if(token.conditions.begin(), token.conditions.end(),  // NOLINT(modernize-use-ranges)
+                               [](const Condition& condition) -> bool {
+                                 return condition.name == kExhaustion;
+                               });
   if (it == token.conditions.end()) {
     return false;
   }
@@ -227,6 +228,7 @@ auto GameState::Snapshot() const -> GameSnapshot {
       .revealed = revealed_,
       .game_time_seconds = game_time_seconds_,
       .last_long_rest_seconds = last_long_rest_seconds_,
+      .effects = effects_,
   };
 }
 
@@ -300,8 +302,9 @@ auto GameState::FindToken(TokenId id) const -> const Token* {
 }
 
 auto GameState::RemoveToken(TokenId id) -> bool {
-  const auto it = std::ranges::find_if(
-      tokens_, [id](const Token& token) -> bool { return token.id == id; });
+  const auto it =
+      std::find_if(tokens_.begin(), tokens_.end(),  // NOLINT(modernize-use-ranges)
+                   [id](const Token& token) -> bool { return token.id == id; });
   if (it == tokens_.end()) {
     return false;
   }
@@ -695,6 +698,91 @@ auto GameState::SetTokenLight(TokenId id, int bright_cells, int dim_cells)
   token->light_dim_cells = std::max(token->light_bright_cells, dim_cells);
   return *token;
 }
+
+auto GameState::SetTokenSpells(TokenId id,
+                               const std::vector<SpellProfile>& spells)
+    -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  if (static_cast<int>(spells.size()) > kMaxSpellsPerToken) {
+    return std::nullopt;
+  }
+  // Дубликат по имени профиля не добавляется: книга — множество известных.
+  for (const SpellProfile& candidate : spells) {
+    if (const auto existing =
+            std::find_if(token->spells.begin(),  // NOLINT(modernize-use-ranges)
+                         token->spells.end(),  // NOLINT(modernize-use-ranges)
+                         [&candidate](const SpellProfile& known) -> bool {
+                           return known.name == candidate.name;
+                         });
+        existing != token->spells.end()) {
+      continue;
+    }
+    token->spells.push_back(candidate);
+  }
+  return *token;
+}
+
+auto GameState::SetTokenSlots(TokenId id,
+                              std::array<int, kMaxSpellSlots> slots_max,
+                              std::array<int, kMaxSpellSlots> slots_used)
+    -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  for (int slot = 0; slot < kMaxSpellSlots; ++slot) {
+    const int max = slots_max[static_cast<std::size_t>(slot)];
+    const int used = slots_used[static_cast<std::size_t>(slot)];
+    if (max < 0 || max > 99 || used < 0 || used > max) {
+      return std::nullopt;
+    }
+    token->slots_max[static_cast<std::size_t>(slot)] = max;
+    token->slots_used[static_cast<std::size_t>(slot)] = used;
+  }
+  return *token;
+}
+
+auto GameState::AddActiveEffect(ActiveEffect effect) -> bool {
+  if (static_cast<int>(effects_.size()) >= kMaxActiveEffects) {
+    return false;
+  }
+  // Концентрация и постоянный эффект заменяют прежний того же имени и
+  // заклинателя (одна концентрация на заклинателя — сервер снимает её сам).
+  for (ActiveEffect& existing : effects_) {
+    if (existing.name == effect.name && existing.caster == effect.caster) {
+      existing = std::move(effect);
+      return true;
+    }
+  }
+  effects_.push_back(std::move(effect));
+  return true;
+}
+
+auto GameState::RemoveActiveEffectsByCaster(TokenId caster) -> int {
+  const auto removed =
+      std::erase_if(effects_, [caster](const ActiveEffect& effect) -> bool {
+        return effect.caster == caster;
+      });
+  return static_cast<int>(removed);
+}
+
+auto GameState::RemoveActiveEffectsExpired(int seconds) -> void {
+  for (ActiveEffect& effect : effects_) {
+    effect.seconds = std::max(0, effect.seconds - seconds);
+  }
+  std::erase_if(effects_, [](const ActiveEffect& effect) -> bool {
+    return effect.seconds <= 0;
+  });
+}
+
+auto GameState::ActiveEffects() const -> const std::vector<ActiveEffect>& {
+  return effects_;
+}
+
+auto GameState::ClearActiveEffects() -> void { effects_.clear(); }
 
 auto GameState::UpdateTokenCombat(TokenId id, std::vector<Condition> conditions)
     -> std::optional<Token> {

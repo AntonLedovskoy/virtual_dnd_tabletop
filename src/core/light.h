@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "core/cell.h"
@@ -52,12 +53,20 @@ struct LightField {
 };
 
 class GridMap;
+// Длительный эффект на сцене (область урона, туман, свет) — из snapshot.h;
+// световой override участвует в поле света (см. ComputeLightField ниже).
+struct ActiveEffect;
 
 // Свет сцены: освещённость клеток из свойств карты и источников токенов.
 // Клетка свойства light == kAmbientLight берёт ambient-свет сцены; источник
-// светит по линии взгляда, стены его режут, затемнение — нет.
+// светит по линии взгляда, стены его режут, затемнение — нет. Перегрузка с
+// effects применяет ActiveEffect::light_override (1 — тусклый, 2 — яркий) на
+// клетке эффекта и по его площади; стены не режут свет эффекта (упрощение).
 auto ComputeLightField(const GridMap& map,
                        const std::vector<LightSource>& sources) -> LightField;
+auto ComputeLightField(const GridMap& map,
+                       const std::vector<LightSource>& sources,
+                       std::span<const ActiveEffect> effects) -> LightField;
 
 // Метры из интерфейса (тёмное зрение, свет факела) в клетки: 1 клетка = 1,5 м.
 [[nodiscard]] auto LightCellsFromMeters(int meters) -> int;

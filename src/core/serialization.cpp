@@ -11,6 +11,7 @@
 #include "core/map_background.h"
 #include "core/movement.h"
 #include "core/skills.h"
+#include "core/spell.h"
 
 namespace dnd {
 namespace {
@@ -75,6 +76,8 @@ constexpr std::uint8_t kCommandEquipWeapon = 41;
 constexpr std::uint8_t kCommandSetArmor = 42;
 constexpr std::uint8_t kCommandSetShield = 43;
 constexpr std::uint8_t kCommandSelectAttack = 44;
+constexpr std::uint8_t kCommandAddSpell = 45;
+constexpr std::uint8_t kCommandCastSpell = 46;
 
 constexpr std::uint8_t kEventTokenMoved = 1;
 constexpr std::uint8_t kEventViewUpdated = 2;
@@ -88,6 +91,128 @@ constexpr std::uint8_t kEventPingMarker = 9;
 constexpr std::uint8_t kEventMapBackgroundUpdated = 10;
 constexpr std::uint8_t kEventRevealedUpdated = 11;
 constexpr std::uint8_t kEventFogChanged = 12;
+
+// Запись профиля заклинания из книги токена (сохранение 38): уровень, школа,
+// время сотворения, дистанция, площадь, урон и усиление, флаги, свет и
+// затемнение эффекта. Порядок фиксирован — ReadSpellProfile читает так же.
+auto WriteSpellProfile(ByteWriter& writer, const SpellProfile& profile,
+                       const SnapshotFormat& format) -> void {
+  (void)format;
+  writer.String(profile.name);
+  writer.U8(static_cast<std::uint8_t>(profile.level));
+  writer.U8(static_cast<std::uint8_t>(profile.school));
+  writer.U8(static_cast<std::uint8_t>(profile.cast_time));
+  writer.I32(profile.range_cells);
+  writer.U8(static_cast<std::uint8_t>(profile.area));
+  writer.I32(profile.area_size_cells);
+  writer.I32(profile.area_width_cells);
+  writer.String(profile.damage);
+  for (int slot = 1; slot <= kMaxSpellLevel; ++slot) {
+    writer.String(profile.scaling[static_cast<std::size_t>(slot - 1)]);
+  }
+  writer.U8(profile.healing ? 1 : 0);
+  writer.U8(static_cast<std::uint8_t>(profile.damage_type));
+  writer.U8(profile.attack_roll ? 1 : 0);
+  writer.U8(static_cast<std::uint8_t>(profile.save_ability));
+  writer.I32(profile.save_dc);
+  writer.U8(profile.half_on_save ? 1 : 0);
+  writer.String(profile.conditions);
+  writer.I32(profile.duration_seconds);
+  writer.U8(profile.concentration ? 1 : 0);
+  writer.U8(profile.self_only ? 1 : 0);
+  writer.U8(profile.cantrip ? 1 : 0);
+  writer.U8(profile.light_override);
+  writer.U8(static_cast<std::uint8_t>(profile.effect_obscurement));
+  writer.String(profile.notes);
+}
+
+auto ReadSpellProfile(ByteReader& reader, SpellProfile& profile,
+                      const SnapshotFormat& format) -> bool {
+  (void)format;
+  std::string name;
+  std::uint8_t level = 0;
+  std::uint8_t school = 0;
+  std::uint8_t cast_time = 0;
+  std::int32_t range_cells = 0;
+  std::uint8_t area = 0;
+  std::int32_t area_size_cells = 0;
+  std::int32_t area_width_cells = 1;
+  std::string damage;
+  std::array<std::string, kMaxSpellLevel> scaling;
+  std::uint8_t healing = 0;
+  std::uint8_t damage_type = 0;
+  std::uint8_t attack_roll = 0;
+  std::uint8_t save_ability = 0;
+  std::int32_t save_dc = 0;
+  std::uint8_t half_on_save = 0;
+  std::string conditions;
+  std::int32_t duration_seconds = 0;
+  std::uint8_t concentration = 0;
+  std::uint8_t self_only = 0;
+  std::uint8_t cantrip = 0;
+  std::uint8_t light_override = 0;
+  std::uint8_t effect_obscurement = 0;
+  std::string notes;
+  if (!reader.String(name, kMaxSpellNameBytes) || !reader.U8(level) ||
+      !reader.U8(school) || !reader.U8(cast_time) || !reader.I32(range_cells) ||
+      !reader.U8(area) || !reader.I32(area_size_cells) ||
+      !reader.I32(area_width_cells) ||
+      !reader.String(damage, kMaxSpellDamageLength)) {
+    return false;
+  }
+  for (int slot = 1; slot <= kMaxSpellLevel; ++slot) {
+    if (!reader.String(scaling[static_cast<std::size_t>(slot - 1)],
+                       kMaxSpellDamageLength)) {
+      return false;
+    }
+  }
+  if (!reader.U8(healing) || !reader.U8(damage_type) ||
+      !reader.U8(attack_roll) || !reader.U8(save_ability) ||
+      !reader.I32(save_dc) || !reader.U8(half_on_save) ||
+      !reader.String(conditions, kMaxSpellNotesLength) ||
+      !reader.I32(duration_seconds) || !reader.U8(concentration) ||
+      !reader.U8(self_only) || !reader.U8(cantrip) ||
+      !reader.U8(light_override) || !reader.U8(effect_obscurement) ||
+      !reader.String(notes, kMaxSpellNotesLength)) {
+    return false;
+  }
+  if (level > kMaxSpellLevel || !IsValidSpellSchool(school) ||
+      !IsValidCastTime(cast_time) || range_cells < 0 ||
+      range_cells > kMaxLightCells || !IsValidSpellArea(area) ||
+      area_size_cells < 0 || area_size_cells > kMaxAoeRadius ||
+      area_width_cells < 1 || area_width_cells > kMaxAoeWidth ||
+      damage_type >= kDamageTypeCount || save_ability >= kAbilityCount ||
+      save_dc < 0 || save_dc > kMaxSaveDc || duration_seconds < 0 ||
+      duration_seconds > kMaxConditionSeconds || light_override > 3 ||
+      effect_obscurement > static_cast<std::uint8_t>(Obscurement::kHeavy)) {
+    return false;
+  }
+  profile.name = std::move(name);
+  profile.level = level;
+  profile.school = static_cast<SpellSchool>(school);
+  profile.cast_time = static_cast<CastTimeKind>(cast_time);
+  profile.range_cells = range_cells;
+  profile.area = static_cast<SpellAreaKind>(area);
+  profile.area_size_cells = area_size_cells;
+  profile.area_width_cells = area_width_cells;
+  profile.damage = std::move(damage);
+  profile.scaling = std::move(scaling);
+  profile.healing = healing != 0;
+  profile.damage_type = static_cast<DamageType>(damage_type);
+  profile.attack_roll = attack_roll != 0;
+  profile.save_ability = static_cast<Ability>(save_ability);
+  profile.save_dc = save_dc;
+  profile.half_on_save = half_on_save != 0;
+  profile.conditions = std::move(conditions);
+  profile.duration_seconds = duration_seconds;
+  profile.concentration = concentration != 0;
+  profile.self_only = self_only != 0;
+  profile.cantrip = cantrip != 0;
+  profile.light_override = light_override;
+  profile.effect_obscurement = static_cast<Obscurement>(effect_obscurement);
+  profile.notes = std::move(notes);
+  return true;
+}
 
 auto WriteToken(ByteWriter& writer, const Token& token,
                 const SnapshotFormat& format) -> void {
@@ -218,6 +343,18 @@ auto WriteToken(ByteWriter& writer, const Token& token,
     writer.U8(token.equip_used ? 1 : 0);
     writer.U8(token.loading_used ? 1 : 0);
   }
+  // Книга заклинаний, ячейки и характеристика колдовства — сохранение 38.
+  if (format.has_spells) {
+    writer.U32(static_cast<std::uint32_t>(token.spells.size()));
+    for (const SpellProfile& spell : token.spells) {
+      WriteSpellProfile(writer, spell, format);
+    }
+    for (int slot = 0; slot < kMaxSpellSlots; ++slot) {
+      writer.I32(token.slots_max[static_cast<std::size_t>(slot)]);
+      writer.I32(token.slots_used[static_cast<std::size_t>(slot)]);
+    }
+    writer.U8(static_cast<std::uint8_t>(token.casting_ability));
+  }
 }
 
 auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
@@ -302,6 +439,10 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
   std::int32_t ammo_spent = 0;
   std::uint8_t equip_used = 0;
   std::uint8_t loading_used = 0;
+  std::vector<SpellProfile> spells;
+  std::array<int, kMaxSpellSlots> slots_max{};
+  std::array<int, kMaxSpellSlots> slots_used{};
+  auto casting_ability = static_cast<std::uint8_t>(Ability::kIntelligence);
   if (!reader.U32(id) || !reader.String(name, kMaxNameLength) ||
       !reader.String(owner, kMaxNameLength) || !reader.I32(hp) ||
       !reader.I32(max_hp) || !reader.I32(temp_hp) || !reader.I32(initiative) ||
@@ -493,9 +634,48 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       !IsValidSaveMask(save_proficiency)) {
     return false;
   }
-  if (!std::ranges::is_sorted(hazards_done) ||
-      std::ranges::adjacent_find(hazards_done) != hazards_done.end()) {
+  if (!std::is_sorted(hazards_done.begin(),  // NOLINT(modernize-use-ranges)
+                      hazards_done.end()) ||  // NOLINT(modernize-use-ranges)
+      std::adjacent_find(hazards_done.begin(),  // NOLINT(modernize-use-ranges)
+                         hazards_done.end()) !=  // NOLINT(modernize-use-ranges)
+          hazards_done.end()) {
     return false;
+  }
+  // Книга заклинаний, ячейки и характеристика колдовства — сохранение 38.
+  // Старые файлы (has_spells из версии 37 и раньше) блока не содержат:
+  // отсутствие байт читаем как пустую книгу, а не как битый файл.
+  bool spells_exhausted = false;
+  if (format.has_spells) {
+    std::uint32_t spell_count = 0;
+    if (reader.U32(spell_count) && spell_count <= kMaxSpellsPerToken) {
+      spells.reserve(spell_count);
+      for (std::uint32_t i = 0; i < spell_count; ++i) {
+        SpellProfile profile;
+        if (!ReadSpellProfile(reader, profile, format)) {
+          return false;
+        }
+        spells.push_back(std::move(profile));
+      }
+      for (int slot = 0; slot < kMaxSpellSlots; ++slot) {
+        if (!reader.I32(slots_max[static_cast<std::size_t>(slot)]) ||
+            !reader.I32(slots_used[static_cast<std::size_t>(slot)])) {
+          return false;
+        }
+      }
+      std::uint8_t casting_ability_read = 0;
+      if (!reader.U8(casting_ability_read) ||
+          casting_ability_read >= static_cast<std::uint8_t>(kAbilityCount)) {
+        return false;
+      }
+      casting_ability = casting_ability_read;
+    } else {
+      spells_exhausted = true;
+    }
+  }
+  if (spells_exhausted) {
+    spells.clear();
+    slots_max.fill(0);
+    slots_used.fill(0);
   }
   token = Token{
       .id = id,
@@ -573,6 +753,10 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       .ammo_spent = ammo_spent,
       .equip_used = equip_used != 0,
       .loading_used = loading_used != 0,
+      .spells = std::move(spells),
+      .casting_ability = static_cast<Ability>(casting_ability),
+      .slots_max = slots_max,
+      .slots_used = slots_used,
   };
   return true;
 }
@@ -884,6 +1068,39 @@ auto DecodeSelectAttackCommand(ByteReader& reader) -> std::optional<Command> {
     return std::nullopt;
   }
   return Command{SelectAttack{.id = id, .index = index}};
+}
+
+auto DecodeAddSpellCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t id = 0;
+  std::string spell_id;
+  if (!reader.U32(id) || !reader.String(spell_id, kMaxSpellIdBytes) ||
+      !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{AddSpell{.id = id, .spell_id = std::move(spell_id)}};
+}
+
+auto DecodeCastSpellCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t token = 0;
+  std::int32_t spell_index = 0;
+  std::uint8_t slot_level = 0;
+  std::string spell_id;
+  std::uint32_t target = 0;
+  std::int32_t x = 0;
+  std::int32_t y = 0;
+  if (!reader.U32(token) || !reader.I32(spell_index) ||
+      !reader.U8(slot_level) || !reader.String(spell_id, kMaxSpellIdBytes) ||
+      !reader.U32(target) || !reader.I32(x) || !reader.I32(y) ||
+      spell_index < -1 || spell_index >= kMaxSpellsPerToken ||
+      slot_level > kMaxSpellLevel || !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{CastSpell{.token = token,
+                           .spell_index = spell_index,
+                           .slot_level = static_cast<int>(slot_level),
+                           .spell_id = std::move(spell_id),
+                           .target = target,
+                           .cell = Cell{.x = x, .y = y}}};
 }
 
 auto DecodePingCommand(ByteReader& reader) -> std::optional<Command> {
@@ -1651,11 +1868,31 @@ auto EncodeSnapshot(const GameSnapshot& snapshot, const SnapshotFormat& format)
         static_cast<std::uint32_t>(std::max(0, snapshot.game_time_seconds)));
     writer.I32(snapshot.last_long_rest_seconds);
   }
+  // Длительные эффекты на сцене — сохранение 38 (идут вместе с книгой).
+  if (format.has_spells) {
+    writer.U32(static_cast<std::uint32_t>(snapshot.effects.size()));
+    for (const ActiveEffect& effect : snapshot.effects) {
+      writer.String(effect.name);
+      writer.U32(effect.caster);
+      writer.I32(effect.cell.x);
+      writer.I32(effect.cell.y);
+      WriteAoe(writer, effect.aoe);
+      writer.String(effect.damage);
+      writer.U8(static_cast<std::uint8_t>(effect.damage_type));
+      writer.I32(effect.save_dc);
+      writer.U8(static_cast<std::uint8_t>(effect.save_ability));
+      writer.I32(effect.seconds);
+      writer.U8(effect.concentration ? 1 : 0);
+      writer.U8(static_cast<std::uint8_t>(effect.obscurement));
+      writer.U8(effect.light_override);
+    }
+  }
   return writer.Data();
 }
 
-auto DecodeSnapshot(const std::uint8_t* data, std::size_t size,
-                    const SnapshotFormat& format)
+namespace {
+auto DecodeSnapshotBody(const std::uint8_t* data, std::size_t size,
+                               const SnapshotFormat& format)
     -> std::optional<GameSnapshot> {
   ByteReader reader(data, size);
   std::uint32_t width = 0;
@@ -1766,6 +2003,63 @@ auto DecodeSnapshot(const std::uint8_t* data, std::size_t size,
       return std::nullopt;
     }
   }
+  std::vector<ActiveEffect> effects;
+  if (format.has_spells) {
+    std::uint32_t effect_count = 0;
+    if (reader.Remaining() >= 4 && reader.U32(effect_count) &&
+        effect_count <= kMaxActiveEffects) {
+      effects.reserve(effect_count);
+      for (std::uint32_t i = 0; i < effect_count; ++i) {
+        std::string effect_name;
+        std::uint32_t caster = 0;
+        std::int32_t x = 0;
+        std::int32_t y = 0;
+        AoeTemplate aoe;
+        std::string effect_damage;
+        std::uint8_t effect_damage_type = 0;
+        std::int32_t effect_save_dc = 0;
+        std::uint8_t effect_save_ability = 0;
+        std::int32_t effect_seconds = 0;
+        std::uint8_t effect_concentration = 0;
+        std::uint8_t effect_obscurement = 0;
+        std::uint8_t effect_light_override = 0;
+        if (!reader.String(effect_name, kMaxSpellNameBytes) ||
+            !reader.U32(caster) || !reader.I32(x) || !reader.I32(y) ||
+            !ReadAoe(reader, aoe) ||
+            !reader.String(effect_damage, kMaxSpellDamageLength) ||
+            !reader.U8(effect_damage_type) || !reader.I32(effect_save_dc) ||
+            !reader.U8(effect_save_ability) || !reader.I32(effect_seconds) ||
+            !reader.U8(effect_concentration) ||
+            !reader.U8(effect_obscurement) ||
+            !reader.U8(effect_light_override)) {
+          return std::nullopt;
+        }
+        if (!map.Contains(Cell{.x = x, .y = y}) || !IsValidAoe(aoe) ||
+            effect_damage_type >= kDamageTypeCount ||
+            effect_save_ability >= kAbilityCount || effect_save_dc < 0 ||
+            effect_save_dc > kMaxSaveDc || effect_seconds < 0 ||
+            effect_seconds > kMaxConditionSeconds ||
+            effect_obscurement >
+                static_cast<std::uint8_t>(Obscurement::kHeavy) ||
+            effect_light_override > 3) {
+          return std::nullopt;
+        }
+        effects.push_back(ActiveEffect{
+            .name = std::move(effect_name),
+            .caster = caster,
+            .cell = Cell{.x = x, .y = y},
+            .aoe = aoe,
+            .damage = std::move(effect_damage),
+            .damage_type = static_cast<DamageType>(effect_damage_type),
+            .save_dc = effect_save_dc,
+            .save_ability = static_cast<Ability>(effect_save_ability),
+            .seconds = effect_seconds,
+            .concentration = effect_concentration != 0,
+            .obscurement = static_cast<Obscurement>(effect_obscurement),
+            .light_override = effect_light_override});
+      }
+    }
+  }
   if (!reader.Done()) {
     return std::nullopt;
   }
@@ -1781,7 +2075,27 @@ auto DecodeSnapshot(const std::uint8_t* data, std::size_t size,
       .fog = std::move(fog),
       .game_time_seconds = static_cast<int>(game_time),
       .last_long_rest_seconds = last_long_rest,
+      .effects = std::move(effects),
   };
+}
+}  // namespace
+
+auto DecodeSnapshot(const std::uint8_t* data, std::size_t size,
+                    const SnapshotFormat& format)
+    -> std::optional<GameSnapshot> {
+  if (const auto decoded = DecodeSnapshotBody(data, size, format);
+      decoded.has_value()) {
+    return decoded;
+  }
+  // Старый файл без блока заклинаний/эффектов: с has_spells=true декодер
+  // уходит в revealed/туман-хвост как в книгу и обрывается. Повторяем в
+  // legacy-формате с того же начала потока — один поток не неоднозначен.
+  if (format.has_spells) {
+    SnapshotFormat legacy = format;
+    legacy.has_spells = false;
+    return DecodeSnapshotBody(data, size, legacy);
+  }
+  return std::nullopt;
 }
 
 auto EncodeFog(const FogSnapshot& fog) -> std::vector<std::uint8_t> {
@@ -2074,6 +2388,19 @@ auto EncodeCommand(const Command& command) -> std::vector<std::uint8_t> {
           writer.U8(kCommandSelectAttack);
           writer.U32(cmd.id);
           writer.I32(cmd.index);
+        } else if constexpr (std::is_same_v<T, AddSpell>) {
+          writer.U8(kCommandAddSpell);
+          writer.U32(cmd.id);
+          writer.String(cmd.spell_id);
+        } else if constexpr (std::is_same_v<T, CastSpell>) {
+          writer.U8(kCommandCastSpell);
+          writer.U32(cmd.token);
+          writer.I32(cmd.spell_index);
+          writer.U8(static_cast<std::uint8_t>(cmd.slot_level));
+          writer.String(cmd.spell_id);
+          writer.U32(cmd.target);
+          writer.I32(cmd.cell.x);
+          writer.I32(cmd.cell.y);
         }
       },
       command);
@@ -2176,6 +2503,10 @@ auto DecodeCommand(const std::uint8_t* data, std::size_t size)
       return DecodeSetShieldCommand(reader);
     case kCommandSelectAttack:
       return DecodeSelectAttackCommand(reader);
+    case kCommandAddSpell:
+      return DecodeAddSpellCommand(reader);
+    case kCommandCastSpell:
+      return DecodeCastSpellCommand(reader);
     default:
       return std::nullopt;
   }

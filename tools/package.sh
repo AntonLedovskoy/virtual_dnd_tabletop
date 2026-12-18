@@ -282,7 +282,7 @@ fi
 # Бестиарий и снаряжение — ассеты рядом с exe. Без них игра работает на
 # встроенном наборе, но релиз обязан везти файлы: иначе правки контента не
 # доедут до игроков.
-CONTENT_FILES=(monsters.dndcontent equipment.dndcontent)
+CONTENT_FILES=(monsters.dndcontent equipment.dndcontent spells.dndcontent)
 for content in "${CONTENT_FILES[@]}"; do
   CONTENT_PATH="$ROOT_DIR/assets/content/$content"
   [[ -f "$CONTENT_PATH" ]] || {
@@ -308,6 +308,7 @@ ASSET_PATHS=(
   assets/fonts/LICENSE-DejaVu.txt
   assets/content/monsters.dndcontent
   assets/content/equipment.dndcontent
+  assets/content/spells.dndcontent
 )
 UPLOAD_DIR="$DIST_DIR/upload"
 mkdir -p "$UPLOAD_DIR"

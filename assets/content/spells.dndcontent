@@ -1,0 +1,126 @@
+format = 1
+
+# Этап 10.3: встроенный набор заклинаний (shipped). Перекрывает встроенные
+# записи библиотеки по id; формат общий с монстрами и снаряжением (10.1/10.2).
+
+[spell fire_bolt]
+name = Огненный снаряд
+level = 0
+school = evocation
+cast = action
+range_cells = 6
+attack = 1
+save = intelligence
+damage = 1d10
+damage_type = fire
+cantrip = 1
+notes = Заговор. Атака заклинанием: d20 + мастерство + мод Инт против КД.
+
+[spell ray_of_frost]
+name = Луч холода
+level = 0
+school = evocation
+cast = action
+range_cells = 3
+attack = 1
+save = intelligence
+damage = 1d8
+damage_type = cold
+cantrip = 1
+notes = Заговор. Атака заклинанием.
+
+[spell mage_hand]
+name = Рука мага
+level = 0
+school = conjuration
+cast = action
+range_cells = 6
+save = intelligence
+cantrip = 1
+notes = Заговор без урона: эффект на клетке в дистанции.
+
+[spell light]
+name = Свет
+level = 0
+school = evocation
+cast = action
+range_cells = 6
+save = intelligence
+cantrip = 1
+light = bright
+notes = Заговор: яркий свет клетки эффекта (участвует в тумане).
+
+[spell magic_missile]
+name = Магический снаряд
+level = 1
+school = evocation
+cast = action
+range_cells = 6
+save = intelligence
+damage = 1d4+1
+damage_type = force
+notes = 1-й уровень: 3×1d4+1 силой, без атаки и спасброска — всегда попадает.
+
+[spell cure_wounds]
+name = Лечение ран
+level = 1
+school = evocation
+cast = action
+range_cells = 1
+heal = 1
+self = 1
+damage = 1d8
+save = intelligence
+notes = 1-й уровень: лечение 1d8 + мод характеристики колдовства.
+
+[spell burning_hands]
+name = Горящие руки
+level = 1
+school = evocation
+cast = action
+range_cells = 1
+area = cone
+area_size = 2
+save = dexterity
+half_on_save = 1
+damage = 3d6
+damage_type = fire
+notes = 1-й уровень: конус 2 клетки, 3d6 огонь, спас Ловкости — половина.
+
+[spell fireball]
+name = Огненный шар
+level = 3
+school = evocation
+cast = action
+range_cells = 6
+area = circle
+area_size = 4
+save = dexterity
+half_on_save = 1
+damage = 8d6
+damage_type = fire
+notes = 3-й уровень: сфера радиусом 4 клетки, 8d6 огонь, спас Ловкости.
+
+[spell haste]
+name = Ускорение
+level = 3
+school = transmutation
+cast = action
+range_cells = 0
+self = 1
+concentration = 1
+duration_seconds = 60
+save = intelligence
+notes = 3-й уровень: концентрация, «себя», 60 секунд (10 раундов).
+
+[spell finger_of_death]
+name = Палец смерти
+level = 7
+school = necromancy
+cast = action
+range_cells = 6
+save = constitution
+half_on_save = 1
+damage = 7d8+30
+damage_type = necrotic
+notes = 7-й уровень: 7d8+30 некротика, спас Телосложения — половина.

@@ -128,6 +128,7 @@ add_library(dnd_core STATIC
   src/core/conditions.cpp
   src/core/content_library.cpp
   src/core/content_parser.cpp
+  src/core/spell_catalog.cpp
   src/core/damage.cpp
   src/core/delete_confirm.cpp
   src/core/dice.cpp

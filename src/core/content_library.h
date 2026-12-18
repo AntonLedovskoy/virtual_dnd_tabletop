@@ -7,6 +7,7 @@
 
 #include "core/bestiary.h"
 #include "core/equipment.h"
+#include "core/spell_catalog.h"
 
 namespace dnd {
 
@@ -19,12 +20,17 @@ inline constexpr std::string_view kShippedEquipmentContent =
     "assets/content/equipment.dndcontent";
 inline constexpr std::string_view kLocalEquipmentContent =
     "assets/content/local/equipment.dndcontent";
+inline constexpr std::string_view kShippedSpellContent =
+    "assets/content/spells.dndcontent";
+inline constexpr std::string_view kLocalSpellContent =
+    "assets/content/local/spells.dndcontent";
 
 struct ContentLibrary {
   // Встроенный набор, перекрытый записями файлов по `id`.
   std::vector<MonsterTemplate> monsters;
   std::vector<WeaponTemplate> weapons;
   std::vector<ArmorTemplate> armors;
+  std::vector<SpellTemplate> spells;
   // Пусто — всё прочитано. Иначе предупреждение для шапки панели `B` и
   // технического журнала: стол работает на встроенном наборе.
   std::string warning;

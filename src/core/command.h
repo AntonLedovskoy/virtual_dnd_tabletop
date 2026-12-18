@@ -371,6 +371,28 @@ struct SelectAttack {
   int index = 0;
 };
 
+// Владелец или DM: добавить заклинание из библиотеки в книгу токена по id
+// (пусто — снять не даёт; дубликат по имени профиля не добавляется).
+// Панель `Z` и страница листа вызывают ту же команду.
+struct AddSpell {
+  TokenId id = 0;
+  std::string spell_id;
+};
+
+// Сотворить заклинание из книги токена: spell_index — индекс в списке
+// известных (−1 — найти/добавить по spell_id из каталога), slot_level —
+// уровень ячейки (0 — заговор без траты), target — цель (0 — клетка cell
+// или «себя» для self_only), cell — клетка сотворения/начала площади.
+struct CastSpell {
+  TokenId token = 0;
+  int spell_index = -1;
+  int slot_level = 0;
+  // Пусто при spell_index >= 0; при −1 — найти/добавить по id из каталога.
+  std::string spell_id;
+  TokenId target = 0;
+  Cell cell{};
+};
+
 using Command = std::variant<
     MoveToken, Say, RollDice, RollExpression, AddToken, RemoveToken, SetTokenHp,
     SetInitiative, ClaimToken, ReleaseToken, SetTokenOwner, RenameToken,
@@ -379,6 +401,7 @@ using Command = std::variant<
     AttackToken, DamageToken, HealToken, RestParty, FallToken, AdvanceTime,
     AoeDamage, DeathSave, Stabilize, PingAt, SetMapBackground, SetTokenPortrait,
     RevealArea, HideArea, ClearRevealed, AwardXp, UseTurnAction, SetTokenLight,
-    SkillCheck, EquipWeapon, SetArmor, SetShield, SelectAttack>;
+    SkillCheck, EquipWeapon, SetArmor, SetShield, SelectAttack, AddSpell,
+    CastSpell>;
 
 }  // namespace dnd

@@ -272,6 +272,14 @@ class App {
   auto HandleBestiaryKeyDown(const SDL_KeyboardEvent& key) -> void;
   // Сдвигает окно списка бестиария на delta строк.
   auto ScrollBestiary(int delta) -> void;
+  // Модальная книга заклинаний выбранного токена (10.3): Z открывает, Esc/Z
+  // закрывает, стрелки листают известные заклинания, 0–9 задают уровень
+  // ячейки (0 — заговор), Enter сотворяет выбранное. DM на хосте.
+  auto OpenSpellbook() -> void;
+  auto HandleSpellbookKeyDown(const SDL_KeyboardEvent& key) -> void;
+  auto ScrollSpellbook(int delta) -> void;
+  // Известные заклинания выбранного токена (книга токена из контента).
+  [[nodiscard]] auto SpellbookEntries() const -> std::vector<SpellProfile>;
   // Ставит одного монстра или группу из 3–5 под курсором. index — строка
   // файла контента, а не номер в окне.
   auto SpawnBestiary(int index, bool group) -> void;
@@ -475,6 +483,9 @@ class App {
   // id, лист показывает список.
   std::vector<WeaponTemplate> weapons_;
   std::vector<ArmorTemplate> armors_;
+  // Книга заклинаний из контента (10.3): сервер ищет по id и копирует профиль
+  // в токен; панель Z показывает известные токену заклинания.
+  std::vector<SpellTemplate> spells_;
   // Первая строка окна списка: файл контента может быть длиннее панели.
   std::size_t bestiary_first_row_ = 0;
   bool conditions_active_ = false;
@@ -498,6 +509,14 @@ class App {
 
   bool scenes_active_ = false;
   std::size_t scenes_selected_ = 0;
+
+  // Модальная книга заклинаний выбранного токена (10.3): Z открывает, лист
+  // известных заклинаний — из книги токена; 1–9 уровень ячейки, 0 заговор,
+  // Enter сотворяет выбранное. Только DM и владелец с листом и вне боя.
+  bool spellbook_active_ = false;
+  std::size_t spellbook_selected_ = 0;
+  std::size_t spellbook_first_row_ = 0;
+  int spellbook_slot_level_ = 0;
 
   bool show_movement_range_ = false;
   bool aoe_mode_ = false;

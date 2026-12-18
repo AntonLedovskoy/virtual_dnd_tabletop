@@ -141,6 +141,16 @@ class GameState {
   // половину потраченного.
   [[nodiscard]] auto SetTokenAmmo(TokenId id, int ammo, int ammo_spent)
       -> std::optional<Token>;
+  // Книга заклинаний токена: копии профилей из библиотеки (как снаряжение).
+  // Дубликат по имени профиля не добавляется; пустой список не очищает книгу.
+  [[nodiscard]] auto SetTokenSpells(TokenId id,
+                                    const std::vector<SpellProfile>& spells)
+      -> std::optional<Token>;
+  // Ячейки заклинаний: 9 уровней (индексы 0..8), валидация used <= max.
+  [[nodiscard]] auto SetTokenSlots(TokenId id,
+                                   std::array<int, kMaxSpellSlots> slots_max,
+                                   std::array<int, kMaxSpellSlots> slots_used)
+      -> std::optional<Token>;
   // Свет, который носит токен: радиусы в клетках, 0 — выключить.
   [[nodiscard]] auto SetTokenLight(TokenId id, int bright_cells, int dim_cells)
       -> std::optional<Token>;
@@ -204,6 +214,15 @@ class GameState {
   [[nodiscard]] auto Aoe() const -> const AoeTemplate& { return aoe_; }
   auto SetAoe(AoeTemplate aoe) -> bool;
 
+  // Длительные эффекты на сцене: добавление (false — лимит), снятие всех
+  // эффектов заклинателя (концентрация/недееспособность), тик секунд, чтение
+  // списка. Входят в снимок и сериализуются с has_spells (сохранение 38).
+  [[nodiscard]] auto AddActiveEffect(ActiveEffect effect) -> bool;
+  auto RemoveActiveEffectsByCaster(TokenId caster) -> int;
+  auto RemoveActiveEffectsExpired(int seconds) -> void;
+  [[nodiscard]] auto ActiveEffects() const -> const std::vector<ActiveEffect>&;
+  auto ClearActiveEffects() -> void;
+
   // Подложка карты: имя файла и параметры отображения.
   [[nodiscard]] auto Background() const -> const MapBackground& {
     return background_;
@@ -239,6 +258,9 @@ class GameState {
   std::vector<Cell> revealed_;
   int game_time_seconds_ = 0;
   int last_long_rest_seconds_ = -1;
+  // Длительные эффекты сцены (10.3): тик по игровому времени, входу в клетку
+  // и началу хода; входят в снимок. Ограничение — kMaxActiveEffects.
+  std::vector<ActiveEffect> effects_;
 };
 
 }  // namespace dnd

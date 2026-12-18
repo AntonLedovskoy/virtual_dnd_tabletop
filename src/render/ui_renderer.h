@@ -27,6 +27,9 @@ inline constexpr int kLogHistoryVisibleRows = 16;
 // Сколько строк бестиария видно одновременно. Клавиши 1–9 бьют по строкам
 // окна, а не по всему файлу.
 inline constexpr std::size_t kBestiaryVisibleRows = 9;
+// Сколько строк книги заклинаний видно одновременно (10.3). Клавиши 1–9 в
+// панели выбирают уровень ячейки, а не строку файла: список короче бестиария.
+inline constexpr std::size_t kSpellbookVisibleRows = 9;
 
 // Размер области рисования в координатах интерфейса: при включённом
 // логическом масштабе это его логические размеры, иначе — размер вывода.
@@ -80,10 +83,13 @@ enum class MovementInfo : std::uint8_t {
 
 // Сведения о выбранном токене слева сверху, включая подсказки о владельце.
 // Возвращает нижнюю границу панели или 0, если ничего не нарисовано.
+struct ActiveEffect;
 auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token* token, const std::string& player_name,
                     bool is_client, bool can_claim, MovementInfo movement,
-                    bool in_combat) -> float;
+                    bool in_combat,
+                    const std::vector<ActiveEffect>& active_effects = {})
+    -> float;
 
 // Список игроков слева из ростера хоста, размещается на заданной координате y.
 auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
@@ -121,6 +127,13 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                        const std::vector<MonsterTemplate>& bestiary,
                        const std::string& warning, std::size_t first_row)
     -> void;
+
+// Модальная книга заклинаний выбранного токена (10.3): известные заклинания
+// из каталога контента, уровень ячейки для сотворения и выбор. slot_level —
+// 0 для заговора, 1..9 для ячейки; selected — строка в полном списке.
+auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
+                        const std::vector<SpellProfile>& spells, int slot_level,
+                        std::size_t selected, std::size_t first_row) -> void;
 
 // Модальный список состояний выбранного токена. read_only — игрок только
 // смотрит, состояния и КС задаёт DM.

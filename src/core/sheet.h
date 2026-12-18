@@ -1,12 +1,15 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/ability.h"
+#include "core/spell.h"
 #include "core/token.h"
 
 namespace dnd {
@@ -48,15 +51,20 @@ enum class SheetField : std::uint8_t {
   // Страница «Снаряжение»: списки каталога, выбор строки — стрелками.
   kEquipWeapon = 30,
   kEquipArmor = 31,
+  // Страница «Заклинания» (10.3): текст ячеек и список известных (выбор из
+  // библиотеки — панель Z и /cast; лист не ищет в каталоге — упрощение).
+  kSpellSlots = 32,
+  kSpellList = 33,
 };
-inline constexpr int kSheetFieldCount = 32;
+inline constexpr int kSheetFieldCount = 34;
 
 enum class SheetPage : std::uint8_t {
   kMain = 0,
   kAbilities = 1,
   kEquipment = 2,
+  kSpells = 3,
 };
-inline constexpr int kSheetPageCount = 3;
+inline constexpr int kSheetPageCount = 4;
 
 // Текстовые поля листа в том виде, как они введены в панели. Разбор не знает
 // про SDL, поэтому лист тестируется без окна.
@@ -91,6 +99,11 @@ struct SheetText {
   std::string charisma;
   std::string ability_mode;
   std::string save_proficiencies;
+  // Текст поля «Ячейки» листа: «1:4 2:3» — максимум и расход на уровень.
+  std::string spell_slots_raw;
+  // Текст поля «Заклинания» листа: id заклинания для добавления в книгу по
+  // Enter (список известных показывает панель U; лист — только ввод id).
+  std::string spell_list_raw;
 };
 
 // Разобранные и проверенные поля: одна проверка для стола и редактора.
@@ -124,7 +137,24 @@ struct SheetValues {
   AbilityScores abilities{};
   bool ability_mode = false;
   std::uint32_t save_proficiencies = 0;
+  // Ячейки заклинаний (10.3): текст «1:4 2:3» из поля листа; разбор опционален
+  // (пустое поле — нули, валидация used <= max в ParseSheetValues).
+  std::array<int, kMaxSpellSlots> slot_max{};
+  std::array<int, kMaxSpellSlots> slot_used{};
+  bool slots_parsed = false;
 };
+
+// Разбор текста ячеек «1:4 2:3»: пусто — нули; уровень 1..9, used <= max.
+// Возвращает nullopt при некорректной паре (отрицательные, used > max).
+[[nodiscard]] auto ParseSpellSlots(std::string_view text,
+                                   std::array<int, kMaxSpellSlots>& slots_max,
+                                   std::array<int, kMaxSpellSlots>& slots_used)
+    -> bool;
+// Текст для карточки токена и панели Z: «1:4 2:3» для уровней с max > 0,
+// иначе «нет ячеек».
+[[nodiscard]] auto FormatSpellSlots(const std::array<int, kMaxSpellSlots>& max,
+                                    const std::array<int, kMaxSpellSlots>& used)
+    -> std::string;
 
 // Причина отказа разбора: текст показывает слой интерфейса.
 enum class SheetError : std::uint8_t {
@@ -144,6 +174,7 @@ enum class SheetError : std::uint8_t {
   kAbilityScore,
   kAbilityMode,
   kSaveProficiency,
+  kSpellSlots,
 };
 
 // Заполняет текстовые поля из токена: лист открывается с текущими числами.

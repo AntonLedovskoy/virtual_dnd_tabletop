@@ -10,6 +10,8 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
       return {context.is_dm ? Hint::kSheetKeys : Hint::kSheetViewKeys};
     case HintMode::kBestiary:
       return {Hint::kBestiaryKeys};
+    case HintMode::kSpellbook:
+      return {Hint::kSpellbookKeys};
     case HintMode::kScenes:
       return {Hint::kScenesKeys};
     case HintMode::kConditions:
@@ -61,8 +63,8 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
   }
   if (context.is_dm) {
     hints.insert(hints.end(),
-                 {Hint::kDmSpawn, Hint::kAoe, Hint::kBestiary, Hint::kScenes,
-                  Hint::kDmComposition, Hint::kDmUndo});
+                 {Hint::kDmSpawn, Hint::kAoe, Hint::kBestiary, Hint::kSpellbook,
+                  Hint::kScenes, Hint::kDmComposition, Hint::kDmUndo});
   }
   return hints;
 }

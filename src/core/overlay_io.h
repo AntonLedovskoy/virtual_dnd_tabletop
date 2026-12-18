@@ -14,7 +14,7 @@ namespace dnd {
 // кодируются форматом сохранения той эпохи: версия 1 — сохранение 30, дальше
 // по одной на версию (8 — 37). Поэтому смена формата снимка поднимает и
 // kOverlayVersion.
-inline constexpr auto kOverlayVersion = 8U;
+inline constexpr auto kOverlayVersion = 9U;
 inline constexpr auto kMinOverlayVersion = 1U;
 // Предел payload: снимков до kMaxOverlayScenes сцен.
 inline constexpr std::size_t kMaxOverlayBytes =

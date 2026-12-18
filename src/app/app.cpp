@@ -239,6 +239,8 @@ auto ChatUsageText(ChatCommandError error) -> std::string_view {
       return strings::kArmorUsage;
     case ChatCommandError::kBadShield:
       return strings::kShieldUsage;
+    case ChatCommandError::kBadCast:
+      return strings::kCastUsage;
     case ChatCommandError::kNone:
       break;
   }
@@ -422,8 +424,10 @@ auto App::Initialize() -> bool {
   bestiary_ = std::move(content.monsters);
   weapons_ = std::move(content.weapons);
   armors_ = std::move(content.armors);
+  spells_ = std::move(content.spells);
   bestiary_warning_ = std::move(content.warning);
   server_.SetEquipmentCatalog(weapons_, armors_);
+  server_.SetSpellCatalog(spells_);
   if (!bestiary_warning_.empty()) {
     SDL_Log("content library: %s", bestiary_warning_.c_str());
   }
@@ -2674,6 +2678,27 @@ auto App::HandleEvent(SDL_Event event) -> void {
     return;
   }
 
+  if (spellbook_active_) {
+    switch (event.type) {
+      case SDL_EVENT_MOUSE_MOTION:
+        mouse_x_ = event.motion.x;
+        mouse_y_ = event.motion.y;
+        break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.y != 0.0F) {
+          // Колесо вверх листает к началу списка, как в логе.
+          ScrollSpellbook(event.wheel.y > 0.0F ? -1 : 1);
+        }
+        break;
+      case SDL_EVENT_KEY_DOWN:
+        HandleSpellbookKeyDown(event.key);
+        break;
+      default:
+        break;
+    }
+    return;
+  }
+
   if (bestiary_active_) {
     switch (event.type) {
       case SDL_EVENT_MOUSE_MOTION:
@@ -2966,6 +2991,9 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     case SDLK_A:
       AttackTarget((key.mod & SDL_KMOD_SHIFT) != 0,
                    (key.mod & SDL_KMOD_CTRL) != 0);
+      break;
+    case SDLK_U:
+      OpenSpellbook();
       break;
     case SDLK_Z:
       CycleAttackProfile((key.mod & SDL_KMOD_SHIFT) != 0 ? -1 : 1);
@@ -3316,6 +3344,8 @@ auto App::BottomHintText() const -> std::string {
     context.mode = HintMode::kSheet;
   } else if (bestiary_active_) {
     context.mode = HintMode::kBestiary;
+  } else if (spellbook_active_) {
+    context.mode = HintMode::kSpellbook;
   } else if (scenes_active_) {
     context.mode = HintMode::kScenes;
   } else if (conditions_active_) {
@@ -3609,6 +3639,9 @@ auto App::ReadSheetValues(SheetValues& values) -> bool {
     case SheetError::kSaveProficiency:
       ShowStatus(std::string(strings::kSheetBadSaveProficiency));
       return false;
+    case SheetError::kSpellSlots:
+      ShowStatus(std::string(strings::kSheetBadSpellSlots));
+      return false;
   }
   return false;
 }
@@ -3786,6 +3819,20 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
     return;
   }
   if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+    if (sheet_field_ == SheetField::kSpellList) {
+      const Token* token = FindSelectedToken();
+      if (token == nullptr) {
+        view_.AddLocalLine(std::string(strings::kSelectToken));
+        return;
+      }
+      if (!sheet_text_.spell_list_raw.empty()) {
+        SendCommand(
+            AddSpell{.id = token->id,
+                     .spell_id = std::move(sheet_text_.spell_list_raw)});
+        sheet_text_.spell_list_raw.clear();
+      }
+      return;
+    }
     SaveSheet();
     return;
   }
@@ -3954,6 +4001,93 @@ auto App::HandleBestiaryKeyDown(const SDL_KeyboardEvent& key) -> void {
     // запись, а не первую в файле.
     const auto offset = static_cast<int>(key.key - SDLK_1);
     SpawnBestiary(static_cast<int>(bestiary_first_row_) + offset, group);
+  }
+}
+
+auto App::ScrollSpellbook(int delta) -> void {
+  const std::size_t total = SpellbookEntries().size();
+  spellbook_first_row_ =
+      ScrollWindow(spellbook_first_row_, delta, total, kSpellbookVisibleRows);
+}
+
+auto App::SpellbookEntries() const -> std::vector<SpellProfile> {
+  const Token* token = FindSelectedToken();
+  if (token == nullptr) {
+    return {};
+  }
+  return token->spells;
+}
+
+auto App::OpenSpellbook() -> void {
+  if (options_.mode != AppMode::kHost) {
+    view_.AddLocalLine(std::string(strings::kBestiaryDmOnly));
+    return;
+  }
+  if (FindSelectedToken() == nullptr) {
+    view_.AddLocalLine(std::string(strings::kSelectToken));
+    return;
+  }
+  spellbook_active_ = true;
+  spellbook_selected_ = 0;
+  spellbook_first_row_ = 0;
+  spellbook_slot_level_ = 0;
+  sheet_active_ = false;
+  sheet_read_only_ = false;
+  conditions_active_ = false;
+  conditions_read_only_ = false;
+  actions_active_ = false;
+  combat_active_ = false;
+}
+
+auto App::HandleSpellbookKeyDown(const SDL_KeyboardEvent& key) -> void {
+  if (key.key == SDLK_ESCAPE || key.key == SDLK_U) {
+    spellbook_active_ = false;
+    return;
+  }
+  const std::vector<SpellProfile> spells = SpellbookEntries();
+  const auto total = static_cast<int>(spells.size());
+  constexpr int page = kSpellbookVisibleRows;
+  switch (key.key) {
+    case SDLK_UP:
+      if (spellbook_selected_ > 0) {
+        --spellbook_selected_;
+      }
+      return;
+    case SDLK_DOWN:
+      if (total > 0 &&
+          spellbook_selected_ < static_cast<std::size_t>(total) - 1) {
+        ++spellbook_selected_;
+      }
+      return;
+    case SDLK_PAGEUP:
+      ScrollSpellbook(-page);
+      return;
+    case SDLK_PAGEDOWN:
+      ScrollSpellbook(page);
+      return;
+    default:
+      break;
+  }
+  if (key.key >= SDLK_0 && key.key <= SDLK_9) {
+    spellbook_slot_level_ = static_cast<int>(key.key - SDLK_0);
+    return;
+  }
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+    const Token* token = FindSelectedToken();
+    if (token == nullptr || total == 0) {
+      view_.AddLocalLine(std::string(strings::kSelectToken));
+      return;
+    }
+    const SpellProfile& spell =
+        spells[static_cast<std::size_t>(spellbook_selected_)];
+    const int slot_level = spell.cantrip ? 0 : spellbook_slot_level_;
+    const bool self_only = spell.self_only;
+    SendCommand(CastSpell{.token = token->id,
+                          .spell_index = static_cast<int>(spellbook_selected_),
+                          .slot_level = slot_level,
+                          .spell_id = std::string{},
+                          .target = self_only ? token->id : TokenId{0},
+                          .cell = CellFromPixel(mouse_x_, mouse_y_)});
   }
 }
 
@@ -4814,6 +4948,18 @@ auto App::SubmitChat() -> void {
         return;
       }
       SendCommand(SetShield{.id = token->id, .on = command.shield});
+      return;
+    case ChatCommandKind::kCast:
+      if (token == nullptr) {
+        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
+        return;
+      }
+      SendCommand(CastSpell{.token = token->id,
+                            .spell_index = -1,
+                            .slot_level = command.cast_slot_level,
+                            .spell_id = command.cast_spell_id,
+                            .target = 0,
+                            .cell = CellFromPixel(mouse_x_, mouse_y_)});
       return;
   }
 }
@@ -6123,9 +6269,9 @@ auto App::Iterate() -> void {
   } else if (encounter.active) {
     movement = MovementInfo::kBudget;
   }
-  const float token_bottom =
-      DrawTokenPanel(renderer_, text_.get(), selected, options_.player_name,
-                     is_client, can_claim, movement, encounter.active);
+  const float token_bottom = DrawTokenPanel(
+      renderer_, text_.get(), selected, options_.player_name, is_client,
+      can_claim, movement, encounter.active, server_.State().ActiveEffects());
   const float players_y = token_bottom > 0.0F ? token_bottom + 12.0F : 280.0F;
   players_top_ = players_y;
   DrawPlayersPanel(renderer_, text_.get(), players_, players_y);
@@ -6137,6 +6283,11 @@ auto App::Iterate() -> void {
                           std::string(chat_.Text()), BottomHintText(),
                           log_scroll_.Offset());
   DrawActiveSheet();
+  if (spellbook_active_) {
+    DrawSpellbookPanel(renderer_, text_.get(), SpellbookEntries(),
+                       spellbook_slot_level_, spellbook_selected_,
+                       spellbook_first_row_);
+  }
   if (bestiary_active_) {
     DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
                       bestiary_first_row_);

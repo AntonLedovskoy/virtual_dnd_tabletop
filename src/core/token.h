@@ -9,6 +9,7 @@
 #include "core/equipment_types.h"
 #include "core/grid_map.h"
 #include "core/image_name.h"
+#include "core/spell.h"
 
 namespace dnd {
 
@@ -168,6 +169,17 @@ struct Token {
   // Смена оружия — раз за ход; Loading — один выстрел за ход.
   bool equip_used = false;
   bool loading_used = false;
+  // Книга заклинаний (10.3): копии профилей из библиотеки по id. Порядок
+  // известных токену заклинаний; попадание в книгу — AddSpell/встроенный
+  // набор при спавне из контента (по имени профиля не дублируются).
+  std::vector<SpellProfile> spells;
+  // Характеристика колдовства: модификатор и мастерство идут в атаку, спас
+  // и КС заклинаний токена (по умолчанию Интеллект).
+  Ability casting_ability = Ability::kIntelligence;
+  // Ячейки заклинаний: индексы 0..8 — уровни 1..9. Отдельно от использованных
+  // хранит сам токен (снимок и протокол несут оба массива).
+  std::array<int, kMaxSpellSlots> slots_max{};
+  std::array<int, kMaxSpellSlots> slots_used{};
 };
 
 }  // namespace dnd

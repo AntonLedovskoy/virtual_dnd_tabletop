@@ -8,6 +8,7 @@
 
 #include "core/equipment_catalog.h"
 #include "core/monster_catalog.h"
+#include "core/spell_catalog.h"
 
 namespace dnd {
 namespace {
@@ -30,8 +31,8 @@ auto ReadFile(const std::filesystem::path& path, std::string& text) -> bool {
 template <typename T>
 auto MergeById(std::vector<T>& target, std::vector<T> source) -> void {
   for (T& entry : source) {
-    const auto existing = std::ranges::find_if(
-        target,
+    const auto existing = std::find_if(
+        target.begin(), target.end(),
         [&entry](const T& other) -> bool { return other.id == entry.id; });
     if (existing != target.end()) {
       *existing = std::move(entry);
@@ -89,6 +90,39 @@ auto LoadEquipment(ContentLibrary& library, const std::filesystem::path& base,
   MergeById(library.armors, std::move(catalog->armors));
 }
 
+auto LoadSpells(ContentLibrary& library, const std::filesystem::path& base,
+                const ContentFileSpec& spec) -> void {
+  const std::filesystem::path path = base / std::string(spec.path);
+  std::string text;
+  if (!ReadFile(path, text)) {
+    if (spec.required && library.warning.empty()) {
+      library.warning =
+          std::string(spec.path) + " не найден — встроенные заклинания";
+    }
+    return;
+  }
+  std::string error;
+  auto catalog = ParseSpellContent(text, error);
+  if (!catalog.has_value()) {
+    AppendMergeError(library, spec, error);
+    return;
+  }
+  MergeById(library.spells, std::move(catalog->spells));
+}
+
+// Тип файла контента определяется по имени спецификации: монстры, снаряжение
+// и заклинания лежат в отдельных файлах с одним ключом секции — незнакомый
+// тип секции внутри файла отсекает парсер по его схеме.
+auto ContentKind(std::string_view path) -> std::string_view {
+  if (path == kShippedSpellContent || path == kLocalSpellContent) {
+    return "spell";
+  }
+  if (path == kShippedEquipmentContent || path == kLocalEquipmentContent) {
+    return "equipment";
+  }
+  return "monster";
+}
+
 }  // namespace
 
 auto LoadContentLibrary(const std::filesystem::path& base) -> ContentLibrary {
@@ -96,16 +130,21 @@ auto LoadContentLibrary(const std::filesystem::path& base) -> ContentLibrary {
   library.monsters = DefaultBestiary();
   library.weapons = DefaultWeapons();
   library.armors = DefaultArmors();
-  constexpr std::array<ContentFileSpec, 4> files{{
+  library.spells = DefaultSpells();
+  constexpr std::array<ContentFileSpec, 6> files{{
       ContentFileSpec{.path = kShippedMonsterContent, .required = true},
       ContentFileSpec{.path = kLocalMonsterContent, .required = false},
       ContentFileSpec{.path = kShippedEquipmentContent, .required = true},
       ContentFileSpec{.path = kLocalEquipmentContent, .required = false},
+      ContentFileSpec{.path = kShippedSpellContent, .required = true},
+      ContentFileSpec{.path = kLocalSpellContent, .required = false},
   }};
   for (const ContentFileSpec& spec : files) {
-    if (spec.path == kShippedEquipmentContent ||
-        spec.path == kLocalEquipmentContent) {
+    const std::string_view kind = ContentKind(spec.path);
+    if (kind == "equipment") {
       LoadEquipment(library, base, spec);
+    } else if (kind == "spell") {
+      LoadSpells(library, base, spec);
     } else {
       LoadMonsters(library, base, spec);
     }

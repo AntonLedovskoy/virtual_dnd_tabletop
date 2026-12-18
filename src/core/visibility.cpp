@@ -2,6 +2,11 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <span>
+#include <vector>
+
+#include "core/aoe.h"
+#include "core/snapshot.h"
 
 namespace dnd {
 
@@ -228,6 +233,31 @@ auto FogOfWar::Restore(const FogSnapshot& snapshot) -> void {
 auto FogOfWar::Index(Cell cell) const -> std::size_t {
   return (static_cast<std::size_t>(cell.y) * static_cast<std::size_t>(width_)) +
          static_cast<std::size_t>(cell.x);
+}
+
+auto ObscurementAt(const GridMap& map, Cell cell,
+                   std::span<const ActiveEffect> effects) -> Obscurement {
+  Obscurement result = map.ObscurementAt(cell);
+  for (const ActiveEffect& effect : effects) {
+    if (effect.cell == cell) {
+      if (static_cast<std::uint8_t>(effect.obscurement) >
+          static_cast<std::uint8_t>(result)) {
+        result = effect.obscurement;
+      }
+      continue;
+    }
+    if (effect.aoe.shape == AoeShape::kNone) {
+      continue;
+    }
+    const std::vector<Cell> cells = AoeCells(map, effect.aoe);
+    if (std::find(cells.begin(), cells.end(), cell) != cells.end()) {  // NOLINT(modernize-use-ranges)
+      if (static_cast<std::uint8_t>(effect.obscurement) >
+          static_cast<std::uint8_t>(result)) {
+        result = effect.obscurement;
+      }
+    }
+  }
+  return result;
 }
 
 }  // namespace dnd

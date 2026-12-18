@@ -25,6 +25,14 @@ struct FogSnapshot {
 [[nodiscard]] auto HasLineOfSight(const GridMap& map, Cell from, Cell to)
     -> bool;
 
+// Максимальное затемнение клетки: свойства карты и эффекты на этой клетке или
+// покрывающие её площадью (ActiveEffect::obscurement). Затемнение эффекта не
+// участвует в тумане войны (упрощение 10.3) — только в свете и проверках
+// видимости, которые вызывают эту свободную функцию напрямую.
+[[nodiscard]] auto ObscurementAt(const GridMap& map, Cell cell,
+                                 std::span<const ActiveEffect> effects = {})
+    -> Obscurement;
+
 // Наблюдатель: своя клетка, радиус тёмного зрения и «ослеплён». Слепой
 // наблюдатель не видит ничего; слепота проверяется сервером по состояниям.
 struct Observer {

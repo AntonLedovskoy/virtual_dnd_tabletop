@@ -87,6 +87,7 @@ auto FormatSheetText(const Token& token) -> SheetText {
   text.charisma = std::to_string(token.abilities.charisma);
   text.ability_mode = token.ability_mode ? "да" : "нет";
   text.save_proficiencies = FormatSaveMask(token.save_proficiency);
+  text.spell_slots_raw = FormatSpellSlots(token.slots_max, token.slots_used);
   return text;
 }
 
@@ -177,6 +178,11 @@ auto ParseSheetValues(const SheetText& text, SheetValues& values)
     return SheetError::kSaveProficiency;
   }
   values.save_proficiencies = *save_proficiencies;
+  values.slots_parsed =
+      ParseSpellSlots(text.spell_slots_raw, values.slot_max, values.slot_used);
+  if (!values.slots_parsed) {
+    return SheetError::kSpellSlots;
+  }
   return SheetError::kNone;
 }
 
@@ -206,6 +212,8 @@ auto ApplySheetValues(Token& token, const SheetValues& values) -> void {
   token.abilities = values.abilities;
   token.ability_mode = values.ability_mode;
   token.save_proficiency = values.save_proficiencies & kAllAbilitySaves;
+  token.slots_max = values.slot_max;
+  token.slots_used = values.slot_used;
   if (values.auto_hp) {
     // Максимум HP выводится из костей: правка Телосложения меняет его сразу.
     RecomputeAutoHp(token);
@@ -278,6 +286,10 @@ auto SheetFieldText(SheetText& text, SheetField field) -> std::string* {
     case SheetField::kEquipWeapon:
     case SheetField::kEquipArmor:
       return nullptr;
+    case SheetField::kSpellList:
+      return &text.spell_list_raw;
+    case SheetField::kSpellSlots:
+      return &text.spell_slots_raw;
   }
   return nullptr;
 }
@@ -351,6 +363,8 @@ auto SheetFieldBounds(SheetField field) -> std::optional<SheetNumberBounds> {
     case SheetField::kSaveProficiencies:
     case SheetField::kEquipWeapon:
     case SheetField::kEquipArmor:
+    case SheetField::kSpellSlots:
+    case SheetField::kSpellList:
       return std::nullopt;
   }
   return std::nullopt;
@@ -364,6 +378,9 @@ auto SheetFieldLocked(const SheetText& text, SheetField field) -> bool {
 }
 
 auto SheetPageOf(SheetField field) -> SheetPage {
+  if (field >= SheetField::kSpellSlots) {
+    return SheetPage::kSpells;
+  }
   if (field >= SheetField::kEquipWeapon) {
     return SheetPage::kEquipment;
   }
@@ -377,6 +394,8 @@ auto FirstSheetField(SheetPage page) -> SheetField {
       return SheetField::kStrength;
     case SheetPage::kEquipment:
       return SheetField::kEquipWeapon;
+    case SheetPage::kSpells:
+      return SheetField::kSpellSlots;
     case SheetPage::kMain:
       break;
   }
@@ -394,6 +413,68 @@ auto NextSheetPage(SheetPage page, int delta) -> SheetPage {
   int index = static_cast<int>(page) + delta;
   index = ((index % kSheetPageCount) + kSheetPageCount) % kSheetPageCount;
   return static_cast<SheetPage>(index);
+}
+
+auto ParseSpellSlots(std::string_view text,
+                     std::array<int, kMaxSpellSlots>& slots_max,
+                     std::array<int, kMaxSpellSlots>& slots_used) -> bool {
+  slots_max.fill(0);
+  slots_used.fill(0);
+  if (text.empty()) {
+    return true;
+  }
+  std::string rest(text);
+  rest += ' ';
+  std::size_t cursor = 0;
+  while (cursor < rest.size()) {
+    while (
+        cursor < rest.size() &&
+        (rest[cursor] == ' ' || rest[cursor] == ',' || rest[cursor] == ';')) {
+      ++cursor;
+    }
+    if (cursor >= rest.size()) {
+      break;
+    }
+    std::size_t end = cursor;
+    while (end < rest.size() && rest[end] != ' ' && rest[end] != ',' &&
+           rest[end] != ';') {
+      ++end;
+    }
+    const std::string_view token =
+        std::string_view(rest).substr(cursor, end - cursor);
+    std::size_t colon = 0;
+    while (colon < token.size() && token[colon] != ':') {
+      ++colon;
+    }
+    int level = 0;
+    int maximum = 0;
+    if (colon >= token.size() ||
+        !ParseBounded(token.substr(0, colon), 1, kMaxSpellSlots, level) ||
+        !ParseBounded(token.substr(colon + 1), 0, 99, maximum)) {
+      return false;
+    }
+    slots_max[static_cast<std::size_t>(level - 1)] = maximum;
+    cursor = end;
+  }
+  return true;
+}
+
+[[nodiscard]] auto FormatSpellSlots(
+    const std::array<int, kMaxSpellSlots>& slots_max,
+    const std::array<int, kMaxSpellSlots>& slots_used) -> std::string {
+  (void)slots_used;
+  std::string text;
+  for (int level = 1; level <= kMaxSpellSlots; ++level) {
+    const int maximum = slots_max[static_cast<std::size_t>(level - 1)];
+    if (maximum <= 0) {
+      continue;
+    }
+    if (!text.empty()) {
+      text += ' ';
+    }
+    text += std::to_string(level) + ':' + std::to_string(maximum);
+  }
+  return text;
 }
 
 }  // namespace dnd

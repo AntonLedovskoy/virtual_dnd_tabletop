@@ -22,6 +22,8 @@
 #include "core/levels.h"
 #include "core/player_name.h"
 #include "core/skills.h"
+#include "core/snapshot.h"
+#include "core/spell.h"
 #include "core/units.h"
 #include "render/text_renderer.h"
 
@@ -472,7 +474,8 @@ auto DrawInitiativePanel(SDL_Renderer* renderer, TextRenderer* text,
 auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token* token, const std::string& player_name,
                     bool is_client, bool can_claim, MovementInfo movement,
-                    bool in_combat) -> float {
+                    bool in_combat,
+                    const std::vector<ActiveEffect>& active_effects) -> float {
   if (renderer == nullptr || text == nullptr || token == nullptr) {
     return 0.0F;
   }
@@ -528,6 +531,20 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
                      std::string(ArmorClassSource(*token)) + ")");
   lines.emplace_back(std::string(strings::kSheetSpeed) + ": " +
                      FormatMeters(EffectiveSpeedCells(*token)));
+  // Ячейки заклинаний (10.3): максимумы по уровню; пустая книга — «нет ячеек».
+  const std::string slots =
+      FormatSpellSlots(token->slots_max, token->slots_used);
+  lines.emplace_back(
+      std::string(strings::kSpellSlotsLabel) + ": " +
+      (slots.empty() ? std::string(strings::kSpellSlotsEmpty) : slots));
+  // Одна концентрация на заклинателя: имя эффекта в карточке.
+  for (const ActiveEffect& effect : active_effects) {
+    if (effect.caster == token->id && effect.concentration) {
+      lines.emplace_back(std::string(strings::kConcentrationLabel) + ": " +
+                         effect.name);
+      break;
+    }
+  }
   if (movement == MovementInfo::kBudget) {
     // Запас с учётом истощения и обездвиживающих состояний.
     const int budget = EffectiveSpeedCells(*token) + token->movement_bonus;
@@ -1083,6 +1100,61 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     return;
   }
 
+  // Страница «Заклинания» (10.3): текст ячеек, список известных и ввод id для
+  // добавления в книгу. Сотворение и уровень ячейки — панель Z и /cast.
+  if (page == SheetPage::kSpells) {
+    text->Draw(std::string(strings::kSpellbookTitle) + " — " + token.name, left,
+               cursor_y, kAuthorText, content_width);
+    cursor_y += text->LineHeight() + 10.0F;
+    const SDL_FRect slots_field{left, cursor_y, content_width, field_height};
+    DrawModalField(
+        renderer, text, slots_field, std::string(strings::kSpellSlotsLabel),
+        fields.spell_slots_raw, highlighted(SheetField::kSpellSlots));
+    cursor_y += field_height + row_step;
+    text->Draw("1:4 2:3 — максимумы ячеек по уровню", left, cursor_y, kHintText,
+               content_width);
+    cursor_y += text->LineHeight() + 10.0F;
+    text->Draw(std::string(strings::kSpellListLabel) + ":", left, cursor_y,
+               kHintText, content_width);
+    cursor_y += text->LineHeight() + 4.0F;
+    int shown = 0;
+    for (const SpellProfile& known : token.spells) {
+      if (shown >= 12) {
+        break;
+      }
+      const std::string line =
+          std::to_string(shown + 1) + ". " + known.name +
+          (known.cantrip
+               ? " (заговор)"
+               : " (ячейка " + std::to_string(static_cast<int>(known.level)) +
+                     ")");
+      text->Draw(line, left, cursor_y, kLogText, content_width);
+      cursor_y += text->LineHeight() + 2.0F;
+      ++shown;
+    }
+    if (token.spells.empty()) {
+      text->Draw("Известных заклинаний нет — добавьте по id ниже или /cast",
+                 left, cursor_y, kHintText, content_width);
+      cursor_y += text->LineHeight() + 2.0F;
+    }
+    cursor_y += 6.0F;
+    const SDL_FRect list_field{left, cursor_y, content_width, field_height};
+    DrawModalField(renderer, text, list_field,
+                   std::string(strings::kSpellListLabel) + " id",
+                   fields.spell_list_raw, highlighted(SheetField::kSpellList));
+    cursor_y += field_height + 10.0F;
+    if (read_only) {
+      text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
+                 kHintText, content_width);
+    } else {
+      text->Draw("Enter — добавить заклинание по id в книгу токена", left,
+                 y + height - 48.0F, kHintText, content_width);
+      text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
+                 kHintText, content_width);
+    }
+    return;
+  }
+
   // Страница «Снаряжение»: каталог оружия слева, доспехи и щит справа, ниже —
   // текущий КД с источником и груз. Строки выбираются стрелками.
   if (equipment_page) {
@@ -1388,6 +1460,83 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                hint_y - hint_step, kHintText, content_width);
   }
   text->Draw(std::string(strings::kBestiaryHint), left, hint_y, kHintText,
+             content_width);
+}
+
+// Модальная книга заклинаний выбранного токена (10.3). Показывает известные
+// заклинания по строкам, уровень ячейки для сотворения и подсказку клавиш.
+auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
+                        const std::vector<SpellProfile>& spells, int slot_level,
+                        std::size_t selected, std::size_t first_row) -> void {
+  if (renderer == nullptr || text == nullptr) {
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer, window_width, window_height)) {
+    return;
+  }
+  constexpr float width = 560.0F;
+  constexpr float content_padding = 30.0F;
+  constexpr float base_height = 320.0F;
+  const float content_width = width - 2.0F * content_padding;
+  const std::size_t total = spells.size();
+  const bool scrollable = total > kSpellbookVisibleRows;
+  const std::size_t visible = scrollable ? kSpellbookVisibleRows : total;
+  const std::size_t first =
+      scrollable ? std::min(first_row, total - kSpellbookVisibleRows) : 0;
+  const float hint_step = text->LineHeight() + 2.0F;
+  const float height = base_height + (scrollable ? hint_step : 0.0F);
+  const float x = (static_cast<float>(window_width) - width) / 2.0F;
+  const float y = (static_cast<float>(window_height) - height) / 2.0F;
+  const SDL_FRect panel{x, y, width, height};
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  SetDrawColor(renderer, kModalBackground);
+  SDL_RenderFillRect(renderer, &panel);
+  SetDrawColor(renderer, kPanelBorder);
+  SDL_RenderRect(renderer, &panel);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+  std::string title(strings::kSpellbookTitle);
+  if (scrollable) {
+    title += " (" + std::to_string(first + 1) + "–" +
+             std::to_string(first + visible) + " из " + std::to_string(total) +
+             ")";
+  }
+  const auto left = x + content_padding;
+  auto cursor_y = y + 18.0F;
+  text->Draw(title, left, cursor_y, kAuthorText, content_width);
+  cursor_y += text->LineHeight() + 6.0F;
+  const std::string slot_line =
+      std::string(strings::kSpellSlotsLabel) + ": " +
+      (slot_level == 0 ? "заговор" : "ячейка " + std::to_string(slot_level));
+  text->Draw(slot_line, left, cursor_y, kLogText, content_width);
+  cursor_y += text->LineHeight() + 8.0F;
+  if (total == 0) {
+    text->Draw(std::string(strings::kSpellNotFound), left, cursor_y, kLogText,
+               content_width);
+    cursor_y += text->LineHeight() + 4.0F;
+  }
+  for (std::size_t i = first; i < first + visible; ++i) {
+    const SpellProfile& spell = spells[i];
+    const std::string mark = i == selected ? "» " : "  ";
+    const std::string level =
+        spell.cantrip
+            ? "заговор"
+            : "ячейка " + std::to_string(static_cast<int>(spell.level));
+    std::string line = mark + std::to_string(i - first + 1) + ". " + spell.name;
+    line += " (";
+    line += level;
+    line += ")";
+    text->Draw(line, left, cursor_y, kLogText, content_width);
+    cursor_y += text->LineHeight() + 2.0F;
+  }
+  const float hint_y = y + height - 30.0F;
+  if (scrollable) {
+    text->Draw(std::string(strings::kBestiaryScrollHint), left,
+               hint_y - hint_step, kHintText, content_width);
+  }
+  text->Draw(std::string(strings::kSpellCastHint), left, hint_y, kHintText,
              content_width);
 }
 

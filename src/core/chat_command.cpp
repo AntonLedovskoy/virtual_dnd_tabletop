@@ -466,6 +466,32 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return reject(ChatCommandError::kBadShield);
   }
 
+  // /cast ID [ЯЧЕЙКА] — сотворить заклинание из книги выбранного токена.
+  // Без числа — заговор (ячейка не тратится); уровень ячейки 0..9.
+  if (MatchesCommand(text, "/cast")) {
+    command.kind = ChatCommandKind::kCast;
+    const std::string_view args = CommandArgs(text, "/cast");
+    if (args.empty()) {
+      return reject(ChatCommandError::kBadCast);
+    }
+    const std::size_t space = args.find(' ');
+    command.cast_spell_id = std::string(
+        space == std::string_view::npos ? args : args.substr(0, space));
+    if (command.cast_spell_id.empty() ||
+        command.cast_spell_id.size() > kMaxSpellIdBytes) {
+      return reject(ChatCommandError::kBadCast);
+    }
+    if (space != std::string_view::npos) {
+      const std::string_view slot_text = args.substr(space + 1);
+      int slot = 0;
+      if (!ParsePositiveNumber(slot_text, slot) || slot < 0 || slot > 9) {
+        return reject(ChatCommandError::kBadCast);
+      }
+      command.cast_slot_level = slot;
+    }
+    return command;
+  }
+
   // Неизвестная команда — обычное сообщение: стол может обсуждать «/что-то».
   return command;
 }

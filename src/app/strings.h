@@ -71,6 +71,9 @@ inline constexpr std::string_view kHintJump = "J — прыжок под кур�
 inline constexpr std::string_view kHintRuler = "Alt+ЛКМ — линейка";
 inline constexpr std::string_view kHintAoe = "F — шаблон области";
 inline constexpr std::string_view kHintBestiary = "B — бестиарий";
+inline constexpr std::string_view kHintSpellbook =
+    "U — книга заклинаний: ↑↓ выбор | 1-9 ячейка | 0 заговор | Enter — "
+    "сотворить | Esc";
 inline constexpr std::string_view kHintScenes = "Tab — сцены";
 inline constexpr std::string_view kHintSpawn = "P — персонаж";
 inline constexpr std::string_view kHintAdjust = "+/- — HP, [ ] — инициатива";
@@ -535,6 +538,9 @@ inline constexpr std::string_view kSheetBadAbilityMode =
     "Режим характеристик: впишите да или нет";
 inline constexpr std::string_view kSheetBadSaveProficiency =
     "Владения спасбросками: Телосложение, Мудрость…";
+inline constexpr std::string_view kSheetBadSpellSlots =
+    "Ячейки: неверный формат — «1:4 2:3», уровень 1-9, расход не больше "
+    "максимума";
 inline constexpr std::string_view kSheetNoAccess =
     "Лист этого токена показывает только DM";
 inline constexpr std::string_view kBestiaryTitle = "Бестиарий";
@@ -622,6 +628,26 @@ inline constexpr std::string_view kArmorUsage =
     "Использование: /armor кольчуга (id из файла снаряжения)";
 inline constexpr std::string_view kShieldUsage =
     "Использование: /shield on или /shield off";
+inline constexpr std::string_view kCastUsage =
+    "Использование: /cast fire_bolt [1] (id заклинания и уровень ячейки, 0 — "
+    "заговор)";
+inline constexpr std::string_view kSpellbookTitle = "Книга заклинаний";
+inline constexpr std::string_view kSpellSlotsLabel = "Ячейки";
+inline constexpr std::string_view kSpellSlotsEmpty = "нет ячеек";
+inline constexpr std::string_view kSpellListLabel = "Заклинания";
+inline constexpr std::string_view kSpellCastHint =
+    "↑↓ выбор | 1-9 ячейка | 0 заговор | Enter — сотворить | Esc";
+inline constexpr std::string_view kSpellNoTarget = "Нет цели для заклинания";
+inline constexpr std::string_view kSpellNotFound =
+    "Заклинание не найдено в каталоге";
+inline constexpr std::string_view kSpellNoSlot = "Нет ячейки этого уровня";
+inline constexpr std::string_view kSpellOutOfRange =
+    "Цель вне дистанции заклинания";
+inline constexpr std::string_view kSpellSelfOnly =
+    "Это заклинание только на себя";
+inline constexpr std::string_view kConcentrationBroken =
+    "Концентрация сорвана — эффект снят";
+inline constexpr std::string_view kConcentrationLabel = "Концентрация";
 
 // Текст одного действия нижней подсказки. Какие действия показывать и в каком
 // порядке, решает core/ui_hint, поэтому строки остаются здесь.
@@ -673,6 +699,10 @@ inline constexpr std::string_view kShieldUsage =
       return kHintAoe;
     case Hint::kBestiary:
       return kHintBestiary;
+    case Hint::kSpellbook:
+      [[fallthrough]];
+    case Hint::kSpellbookKeys:
+      return kHintSpellbook;
     case Hint::kScenes:
       return kHintScenes;
     case Hint::kDmSpawn:

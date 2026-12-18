@@ -13,6 +13,7 @@
 #include "core/event.h"
 #include "core/game_state.h"
 #include "core/snapshot.h"
+#include "core/spell_catalog.h"
 #include "core/token.h"
 #include "core/visibility.h"
 
@@ -248,6 +249,28 @@ class GameServer {
   [[nodiscard]] auto FindArmor(std::string_view id) const
       -> const ArmorTemplate*;
 
+ public:
+  // Каталог заклинаний: по id из /cast сервер находит профиль (и копирует его
+  // в книгу токена, если заклинания ещё нет). Список — из библиотеки контента.
+  auto SetSpellCatalog(std::vector<SpellTemplate> spells) -> void;
+  [[nodiscard]] auto FindSpell(std::string_view id) const
+      -> const SpellTemplate*;
+  [[nodiscard]] auto HandleAddSpell(const AddSpell& command,
+                                    const std::string& actor,
+                                    bool can_control_all) -> CommandOutcome;
+  // Сотворение: проверки хода/экономики/дистанции/видимости/концентрации,
+  // атака или спасбросок, урон или лечение, трата ячейки (заговор — без
+  // траты и с усилением по уровню), длительный эффект при длительности.
+  [[nodiscard]] auto HandleCastSpell(const CastSpell& command,
+                                     const std::string& actor,
+                                     bool can_control_all) -> CommandOutcome;
+  // Тик длительных эффектов: урон в начале хода токена и при входе в клетку
+  // эффекта; урон повторный в тот же ход не отмечается (упрощение 10.3).
+  auto ApplyActiveEffects(TokenId token_id, const std::string& actor,
+                          std::vector<Event>& events,
+                          ActiveEffectTrigger trigger) -> void;
+
+ private:
   [[nodiscard]] auto FindToken(TokenId id) const -> const Token*;
   // Виден ли стол клетке: общий обзор партии и ручные открытия DM.
   [[nodiscard]] auto IsPartyVisible(Cell cell) const -> bool;
@@ -282,6 +305,16 @@ class GameServer {
   // протокол попадают профили.
   std::vector<WeaponTemplate> weapons_;
   std::vector<ArmorTemplate> armors_;
+  // Каталог заклинаний (встроенный набор / контент), как каталог снаряжения.
+  std::vector<SpellTemplate> spells_;
+  [[nodiscard]] auto CastSpellLevel(const SpellProfile& profile) const -> int;
+  [[nodiscard]] auto ActiveEffectFromSpell(const SpellProfile& profile,
+                                           TokenId caster, Cell cell,
+                                           AoeTemplate aoe) const
+      -> ActiveEffect;
+  auto ApplyActiveEffectDamage(const ActiveEffect& effect, TokenId token_id,
+                               const std::string& actor,
+                               std::vector<Event>& events) -> void;
   // Туман на каждого владельца персонажа; ключ — PlayerNameKey игрока,
   // поэтому регистр в /owner и в имени подключившегося не важен.
   std::map<std::string, FogOfWar, std::less<>> fogs_;

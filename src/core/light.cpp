@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <span>
+#include <vector>
 
+#include "core/aoe.h"
 #include "core/grid_map.h"
+#include "core/snapshot.h"
 #include "core/units.h"
 
 namespace dnd {
@@ -97,7 +101,8 @@ auto ComputeLightField(const GridMap& map,
       }
     }
   }
-  const auto raise = [&field, &index](Cell cell, LightLevel level) -> void {
+  const auto raise = [&field, &index, &map](Cell cell,
+                                            LightLevel level) -> void {
     const auto value = static_cast<std::uint8_t>(level);
     field.levels[index(cell)] = std::max(field.levels[index(cell)], value);
   };
@@ -136,6 +141,43 @@ auto ComputeLightField(const GridMap& map,
           raise(cell, LightLevel::kDim);
         }
       }
+    }
+  }
+  return field;
+}
+
+// Перегрузка с эффектами: сначала поле из источников, затем каждый эффект с
+// light_override > 0 поднимает свет на своей клетке и по клеткам площади
+// (стены свет эффекта не режут — упрощение 10.3, записано в AGENTS.md).
+auto ComputeLightField(const GridMap& map,
+                       const std::vector<LightSource>& sources,
+                       std::span<const ActiveEffect> effects) -> LightField {
+  LightField field = ComputeLightField(map, sources);
+  const auto index = [&field](Cell cell) -> std::size_t {
+    return (static_cast<std::size_t>(cell.y) *
+            static_cast<std::size_t>(field.width)) +
+           static_cast<std::size_t>(cell.x);
+  };
+  const auto raise = [&field, &index, &map](Cell cell,
+                                            LightLevel level) -> void {
+    const auto value = static_cast<std::uint8_t>(level);
+    if (map.Contains(cell)) {
+      field.levels[index(cell)] = std::max(field.levels[index(cell)], value);
+    }
+  };
+  const std::vector<Cell> no_cells;
+  for (const ActiveEffect& effect : effects) {
+    if (effect.light_override == 0) {
+      continue;
+    }
+    const LightLevel level =
+        effect.light_override >= 2 ? LightLevel::kBright : LightLevel::kDim;
+    raise(effect.cell, level);
+    const std::vector<Cell> cells = effect.aoe.shape == AoeShape::kNone
+                                        ? no_cells
+                                        : AoeCells(map, effect.aoe);
+    for (const Cell& cell : cells) {
+      raise(cell, level);
     }
   }
   return field;

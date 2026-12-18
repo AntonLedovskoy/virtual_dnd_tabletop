@@ -6,6 +6,7 @@
 
 #include "core/damage.h"
 #include "core/skills.h"
+#include "core/spell.h"
 
 namespace dnd {
 
@@ -47,6 +48,7 @@ enum class ChatCommandKind : std::uint8_t {
   kUnequip,
   kArmor,
   kShield,
+  kCast,
 };
 
 // Причина отказа в разборе. Русские подсказки живут в src/app/strings.h:
@@ -71,6 +73,7 @@ enum class ChatCommandError : std::uint8_t {
   kBadEquip,
   kBadArmor,
   kBadShield,
+  kBadCast,
 };
 
 // Разобранная строка чата. При error != kNone команду отправлять нельзя,
@@ -98,6 +101,9 @@ struct ChatCommand {
   Skill skill = Skill::kPerception;
   // /shield on|off: 1 — надеть, 0 — снять.
   bool shield = false;
+  // /cast ID [ЯЧЕЙКА]: id заклинания из каталога/книги; 0 — заговор.
+  std::string cast_spell_id;
+  int cast_slot_level = 0;
 };
 
 // Разбирает строку чата, не обращаясь к миру: роль (DM или игрок), выбранный
