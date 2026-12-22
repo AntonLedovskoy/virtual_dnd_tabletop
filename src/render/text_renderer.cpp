@@ -1,6 +1,7 @@
 #include "render/text_renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "core/utf8.h"
@@ -117,7 +118,9 @@ auto TextRenderer::Draw(std::string_view text, float x, float y,
     }
   }
   if (slot.text != nullptr) {
-    TTF_DrawRendererText(slot.text, x, y);
+    // Дробная координата со сглаживанием NEAREST ставит центры пикселей на
+    // границы текселей: верхняя строка глифа дублируется, нижняя теряется.
+    TTF_DrawRendererText(slot.text, std::round(x), std::round(y));
   }
 }
 
@@ -132,7 +135,7 @@ auto TextRenderer::DrawWrapped(std::string_view text, float x, float y,
   Update(slot, text, wrap_width, color);
   const TextMetrics metrics = MeasureText(slot.text);
   if (slot.text != nullptr) {
-    TTF_DrawRendererText(slot.text, x, y);
+    TTF_DrawRendererText(slot.text, std::round(x), std::round(y));
   }
   return y + metrics.height;
 }
@@ -148,7 +151,7 @@ auto TextRenderer::DrawCentered(std::string_view text, const SDL_FRect& bounds,
   const float x = bounds.x + ((bounds.w - metrics.width) / 2.0F);
   const float y = bounds.y + ((bounds.h - metrics.height) / 2.0F);
   if (slot.text != nullptr) {
-    TTF_DrawRendererText(slot.text, x, y);
+    TTF_DrawRendererText(slot.text, std::round(x), std::round(y));
   }
 }
 
