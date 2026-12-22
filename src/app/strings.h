@@ -230,9 +230,10 @@ inline constexpr std::string_view kPartyMismatchInGame =
 inline constexpr std::string_view kPartyNeedsDecision =
     "Сначала примите партию (A) или начните новую (N)";
 inline constexpr std::string_view kNoAddress = "IP не определён";
+// Подсказка должна помещаться в одну строку панели меню шириной 560 px:
+// перенос на вторую строку выталкивал статус за нижнюю границу панели.
 inline constexpr std::string_view kFirewallHint =
-    "Откройте TCP-порт в Windows Firewall и на роутере. "
-    "Для интернета используйте публичный IP.";
+    "Порт: Windows Firewall и роутер; для интернета — публичный IP.";
 inline constexpr std::string_view kTabHint =
     "← → — вкладка | Tab — следующее поле | Enter — продолжить";
 inline constexpr std::string_view kConnecting = "Подключение...";

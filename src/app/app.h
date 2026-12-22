@@ -120,6 +120,10 @@ class App {
   auto LoadScene() -> void;
   auto ResizeScene(int width, int height) -> void;
   auto CenterCamera() -> void;
+  // Минимум окна под панель меню 640x660 с полями при текущем масштабе
+  // интерфейса; при уменьшении окна ниже минимума оно подрастает, чтобы
+  // контент не обрезался.
+  auto UpdateWindowMinimumSize() -> void;
   // Камера игрока при входе: свой персонаж, свободный персонаж или зона
   // партии вместо середины большой карты.
   auto CenterCameraOnFocus() -> void;

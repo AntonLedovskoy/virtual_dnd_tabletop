@@ -176,16 +176,18 @@ auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
     layout.action_button =
         SDL_FRect{field_x, panel_y + 200.0F, field_width, 50.0F};
   } else if (tab == MenuTab::kHost) {
+    // Вкладка хоста плотнее остальных: под кнопкой ещё адрес, подсказка про
+    // порт, статус и нижняя подсказка, и всё это должно влезать в панель.
     layout.port_field =
-        SDL_FRect{field_x, panel_y + 190.0F, field_width, kFieldHeight};
+        SDL_FRect{field_x, panel_y + 172.0F, field_width, kFieldHeight};
     layout.password_field =
-        SDL_FRect{field_x, panel_y + 290.0F, field_width, kFieldHeight};
+        SDL_FRect{field_x, panel_y + 260.0F, field_width, kFieldHeight};
     layout.campaign_line =
-        SDL_FRect{field_x, panel_y + 344.0F, field_width, 24.0F};
+        SDL_FRect{field_x, panel_y + 314.0F, field_width, 24.0F};
     layout.party_line =
-        SDL_FRect{field_x, panel_y + 414.0F, field_width, 44.0F};
+        SDL_FRect{field_x, panel_y + 390.0F, field_width, 44.0F};
     layout.action_button =
-        SDL_FRect{field_x, panel_y + 478.0F, field_width, 50.0F};
+        SDL_FRect{field_x, panel_y + 442.0F, field_width, 50.0F};
   } else {
     layout.address_field =
         SDL_FRect{field_x, panel_y + 160.0F, field_width, kFieldHeight};
@@ -306,9 +308,13 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
     const bool mismatch = state.party_state == PartyState::kMismatch;
     text->Draw(PartyText(state), layout.party_line.x, layout.party_line.y,
                mismatch ? kError : kText, field_width);
-    text->Draw(std::string(mismatch ? strings::kPartyMismatchHint
-                                    : strings::kPartyHint),
-               layout.party_line.x, layout.party_line.y + 22.0F, kHint,
+    // Высота строки партии для правильного смещения подсказки
+    const float party_text_height =
+        text->Measure(PartyText(state), field_width).height;
+    const std::string_view hint =
+        mismatch ? strings::kPartyMismatchHint : strings::kPartyHint;
+    text->Draw(hint, layout.party_line.x,
+               layout.party_line.y + party_text_height + 6.0F, kHint,
                field_width);
   } else if (state.tab == MenuTab::kJoin) {
     DrawField(renderer, text, layout.address_field,
@@ -340,36 +346,41 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
   text->DrawCentered(state.busy ? std::string(strings::kConnecting) : action,
                      layout.action_button, kButtonText);
 
-  auto status_y = layout.action_button.y + layout.action_button.h + 18.0F;
+  auto status_y = layout.action_button.y + layout.action_button.h + 12.0F;
   if (state.tab == MenuTab::kHost) {
-    text->Draw(std::string(strings::kHostAddress), panel_x + 40.0F, status_y,
-               kHint, field_width);
-    status_y += 24.0F;
-    if (local_addresses.empty()) {
-      text->Draw(std::string(strings::kNoAddress), panel_x + 40.0F, status_y,
-                 kText, field_width);
-      status_y += 24.0F;
-    } else {
-      for (std::size_t i = 0; i < local_addresses.size() && i < 2; ++i) {
-        text->Draw(local_addresses[i] + ":" + state.port, panel_x + 40.0F,
-                   status_y, kText, field_width);
-        status_y += 24.0F;
+    // Адрес и подпись в одной строке: две строки адресов выталкивали статус
+    // и нижнюю подсказку за панель.
+    const std::string_view address_label = strings::kHostAddress;
+    const float label_width = text->Measure(address_label).width;
+    text->Draw(address_label, panel_x + 40.0F, status_y, kHint, field_width);
+    std::string addresses;
+    for (std::size_t i = 0; i < local_addresses.size() && i < 2; ++i) {
+      if (!addresses.empty()) {
+        addresses += ", ";
       }
+      addresses += local_addresses[i] + ":" + state.port;
     }
+    const float value_x = panel_x + 40.0F + label_width + 8.0F;
+    const float value_width = std::max(0.0F, field_width - label_width - 8.0F);
+    text->Draw(addresses.empty() ? std::string(strings::kNoAddress) : addresses,
+               value_x, status_y, kText, value_width);
+    status_y += text->LineHeight() + 2.0F;
     status_y =
         text->DrawWrapped(std::string(strings::kFirewallHint), panel_x + 40.0F,
                           status_y, kHint, field_width) +
-        6.0F;
+        8.0F;
   }
 
   const std::string status =
       state.busy ? std::string(strings::kConnecting) : state.status;
   const bool is_error = !state.busy && !state.status.empty();
-  text->DrawWrapped(status, panel_x + 40.0F, status_y,
-                    is_error ? kError : kHint, field_width);
+  const float status_bottom =
+      text->DrawWrapped(status, panel_x + 40.0F, status_y,
+                        is_error ? kError : kHint, field_width);
 
-  text->Draw(std::string(strings::kTabHint), panel_x + 40.0F,
-             panel_y + kPanelHeight - 32.0F, kHint, field_width);
+  const float tab_hint_y = status_bottom + 10.0F;
+  text->Draw(std::string(strings::kTabHint), panel_x + 40.0F, tab_hint_y, kHint,
+             field_width);
 
   DrawMismatch(renderer, text, layout, mismatch);
 }

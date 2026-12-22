@@ -62,6 +62,11 @@ constexpr int kSightRadius = 0;
 constexpr float kFontSize = 16.0F;
 // Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
 constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
+// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
+// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
+// можно сузить так, что панель и подсказка обрезаются.
+constexpr float kMenuMinWidthLogical = 680.0F;
+constexpr float kMenuMinHeightLogical = 720.0F;
 constexpr std::chrono::seconds kReconnectDelay{2};
 constexpr std::size_t kUndoDepth = 10;
 
@@ -2451,10 +2456,9 @@ auto App::ApplyUiScale() -> void {
   const float requested = kUiScales[static_cast<std::size_t>(ui_scale_index_)];
   // Меню не ужимается: если панель 640x660 с полями не влезает в логический
   // экран, масштаб выше 100% обрезал бы её сверху и снизу.
-  constexpr float menu_min_width = 680.0F;
-  constexpr float menu_min_height = 720.0F;
-  const bool fits = static_cast<float>(width) >= menu_min_width * requested &&
-                    static_cast<float>(height) >= menu_min_height * requested;
+  const bool fits =
+      static_cast<float>(width) >= kMenuMinWidthLogical * requested &&
+      static_cast<float>(height) >= kMenuMinHeightLogical * requested;
   const float scale = fits ? requested : 1.0F;
   if (!fits) {
     SDL_Log("ui scale %.0f%% does not fit the window; keeping 100%%",
@@ -2492,6 +2496,29 @@ auto App::ApplyUiScale() -> void {
         (static_cast<float>(new_height) - static_cast<float>(old_height)) /
             2.0F);
   }
+  UpdateWindowMinimumSize();
+}
+
+auto App::UpdateWindowMinimumSize() -> void {
+  if (window_ == nullptr) {
+    return;
+  }
+  const float requested = kUiScales[static_cast<std::size_t>(ui_scale_index_)];
+  const int min_width = std::max(
+      1, static_cast<int>(std::ceil(kMenuMinWidthLogical * requested)));
+  const int min_height = std::max(
+      1, static_cast<int>(std::ceil(kMenuMinHeightLogical * requested)));
+  SDL_SetWindowMinimumSize(window_, min_width, min_height);
+  int current_width = 0;
+  int current_height = 0;
+  if (!SDL_GetWindowSize(window_, &current_width, &current_height)) {
+    return;
+  }
+  if (current_width >= min_width && current_height >= min_height) {
+    return;
+  }
+  SDL_SetWindowSize(window_, std::max(current_width, min_width),
+                    std::max(current_height, min_height));
 }
 
 auto App::CycleUiScale(int steps) -> void {
