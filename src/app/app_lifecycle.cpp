@@ -1,0 +1,959 @@
+#include "app/app.h"
+#include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
+#include <SDL3_ttf/SDL_ttf.h>
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <filesystem>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "app/icon_png.h"
+#include "app/strings.h"
+#include "app/update_service.h"
+#include "core/abilities.h"
+#include "core/attack.h"
+#include "core/bestiary.h"
+#include "core/clock.h"
+#include "core/conditions.h"
+#include "core/damage.h"
+#include "core/dice.h"
+#include "core/editor_token.h"
+#include "core/hit_points.h"
+#include "core/levels.h"
+#include "core/light.h"
+#include "core/movement.h"
+#include "core/navigation.h"
+#include "core/ownership.h"
+#include "core/player_name.h"
+#include "core/scene_io.h"
+#include "core/scene_light.h"
+#include "core/skills.h"
+#include "core/ui_hint.h"
+#include "core/units.h"
+#include "core/update.h"
+#include "core/utf8.h"
+#include "net/tcp_socket.h"
+#include "render/grid_renderer.h"
+#include "render/menu_renderer.h"
+#include "render/text_renderer.h"
+#include "render/ui_renderer.h"
+
+namespace dnd {
+
+namespace {
+constexpr int kWindowWidth = 1280;
+
+constexpr int kWindowHeight = 720;
+
+constexpr int kMapWidth = 24;
+
+constexpr int kMapHeight = 12;
+// В игре обзор не ограничен радиусом: предел есть только в тестах.
+
+constexpr int kSightRadius = 0;
+
+constexpr float kFontSize = 16.0F;
+// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
+constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
+// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
+// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
+// можно сузить так, что панель и подсказка обрезаются.
+
+constexpr float kMenuMinWidthLogical = 680.0F;
+
+constexpr float kMenuMinHeightLogical = 720.0F;
+constexpr std::chrono::seconds kReconnectDelay{2};
+
+constexpr std::size_t kUndoDepth = 10;
+
+
+constexpr TokenId kHeroId = 1;
+
+constexpr TokenId kGoblinId = 2;
+
+constexpr TokenId kAllyId = 3;
+
+constexpr std::array<std::uint32_t, 6> kTokenPalette{{
+    0xC85046U,
+    0x46A864U,
+    0x507AC8U,
+    0xC8A83CU,
+    0x9C6CC8U,
+    0x46B8B8U,
+}};
+
+constexpr std::size_t kAutoTokenColorCount = 4;
+// Предел подписи броска с именем токена: совпадает с kMaxRollLabel
+// в game_server.cpp.
+
+constexpr std::size_t kMaxLabelBytes = 64;
+
+// Следующий цвет палитры после текущего; токен без своего цвета начинает
+// с автоматического цвета по id.
+}  // namespace
+
+#include "app/app_text.h"
+
+App::App(AppOptions options)
+    : options_(std::move(options)),
+      scene_(BuildSnapshot()),
+      server_(scene_, kSightRadius) {
+  // Хост — это DM: весь мир и никакого тумана.
+  view_.Reset(server_.DmSnapshot(), server_.FullFogState());
+  menu_.address = options_.connect_host;
+  menu_.port = std::to_string(options_.port);
+  menu_.name = options_.player_name;
+  menu_.password = options_.password;
+  menu_.tab =
+      options_.mode == AppMode::kClient ? MenuTab::kJoin : MenuTab::kHost;
+  Version version;
+  if (ParseVersion(DND_VERSION, version)) {
+    menu_.version = FormatVersion(version);
+    if (version.dirty) {
+      menu_.version += " (developer build)";
+    }
+  } else {
+    menu_.version = DND_VERSION;
+  }
+  menu_.protocol = kProtocolVersion;
+}
+
+
+App::~App() noexcept {
+  // Shutdown пишет партию и может не найти память: деструктор не бросает.
+  try {
+    Shutdown();
+  } catch (...) {
+    SDL_Log("shutdown failed");
+  }
+}
+
+
+auto App::Initialize() -> bool {
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
+    SDL_Log("SDL_Init failed: %s", SDL_GetError());
+    return false;
+  }
+  window_ = SDL_CreateWindow(std::string(strings::kWindowTitle).c_str(),
+                             kWindowWidth, kWindowHeight, SDL_WINDOW_RESIZABLE);
+  if (window_ == nullptr) {
+    SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
+    return false;
+  }
+  if (SDL_Surface* icon = LoadWindowIcon(); icon != nullptr) {
+    SDL_SetWindowIcon(window_, icon);
+    SDL_DestroySurface(icon);
+  }
+  renderer_ = SDL_CreateRenderer(window_, nullptr);
+  if (renderer_ == nullptr) {
+    SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
+    return false;
+  }
+  SDL_StartTextInput(window_);
+  // Итерации по vsync; безопасно, если драйвер не поддерживает vsync.
+  SDL_SetRenderVSync(renderer_, 1);
+  ApplyUiScale();
+
+  LoadFont();
+  text_ = std::make_unique<TextRenderer>(renderer_, font_);
+  if (!text_->Valid()) {
+    SDL_Log("text renderer initialization failed: %s", SDL_GetError());
+  }
+  local_addresses_ = LocalIpv4Addresses();
+  OpenSessionLog();
+
+  // Контент читается обеими сторонами и редактором один раз на старте.
+  // Ошибка файла не мешает столу: остаётся встроенный набор и предупреждение.
+  ContentLibrary content = LoadContentLibrary(BaseDirectory());
+  bestiary_ = std::move(content.monsters);
+  weapons_ = std::move(content.weapons);
+  armors_ = std::move(content.armors);
+  spells_ = std::move(content.spells);
+  bestiary_warning_ = std::move(content.warning);
+  server_.SetEquipmentCatalog(weapons_, armors_);
+  server_.SetSpellCatalog(spells_);
+  if (!bestiary_warning_.empty()) {
+    SDL_Log("content library: %s", bestiary_warning_.c_str());
+  }
+
+  // Проверка обновлений: developer build молчит, DND_UPDATE_MANIFEST — явный
+  // отладочный обход, который разрешает весь цикл без нового релиза.
+  Version current_version;
+  const bool version_parsed = ParseVersion(DND_VERSION, current_version);
+  const char* manifest_env = std::getenv("DND_UPDATE_MANIFEST");
+  std::string manifest_override =
+      manifest_env == nullptr ? std::string{} : std::string(manifest_env);
+  const bool update_enabled =
+      !options_.no_update_check && version_parsed &&
+      (!current_version.dirty || !manifest_override.empty());
+  SDL_Log("update service: enabled=%d, manifest override='%s'",
+          update_enabled ? 1 : 0, manifest_override.c_str());
+  update_service_ = std::make_unique<UpdateService>(
+      BaseDirectory(), current_version, kProtocolVersion, update_enabled,
+      std::move(manifest_override));
+  update_service_->StartCheck();
+  // Отказ по протоколу несёт и версию хоста, и последний релиз: клиент сразу
+  // видит, поможет ли ему обновление.
+  net_server_.SetMismatchInfoProvider(
+      [this]() -> VersionMismatch { return MismatchInfo(); });
+
+  RefreshCampaignLibrary();
+  if (!LoadSelectedCampaign(LoadMode::kGame) && campaign_.scenes.empty()) {
+    PrepareDefaultCampaign();
+  }
+
+  if (options_.start_editor) {
+    StartEditor();
+  } else if (options_.auto_start) {
+    if (options_.mode == AppMode::kClient) {
+      (void)StartClient();
+    } else if (!StartHost()) {
+      SDL_Log("host start failed: %s", menu_.status.c_str());
+    }
+  }
+  return true;
+}
+
+
+auto App::Shutdown() -> void {
+  // Последние секунды партии не должны пропасть при закрытии окна.
+  if (in_game_ && options_.mode == AppMode::kHost && campaign_file_loaded_) {
+    StoreActiveScene();
+    RequestOverlaySave();
+  }
+  campaign_saver_.Flush();
+  overlay_saver_.Flush();
+  session_log_.Close();
+  if (background_texture_ != nullptr) {
+    SDL_DestroyTexture(background_texture_);
+    background_texture_ = nullptr;
+  }
+  for (const auto& [name, texture] : portrait_textures_) {
+    if (texture != nullptr) {
+      SDL_DestroyTexture(texture);
+    }
+  }
+  portrait_textures_.clear();
+  text_.reset();
+  if (font_ != nullptr) {
+    TTF_CloseFont(font_);
+    font_ = nullptr;
+  }
+  if (ttf_initialized_) {
+    TTF_Quit();
+    ttf_initialized_ = false;
+  }
+  if (renderer_ != nullptr) {
+    SDL_DestroyRenderer(renderer_);
+    renderer_ = nullptr;
+  }
+  if (window_ != nullptr) {
+    SDL_DestroyWindow(window_);
+    window_ = nullptr;
+  }
+}
+
+
+auto App::StartHost() -> bool {
+  std::uint16_t port = 0;
+  if (!ParsePort(menu_.port, port)) {
+    menu_.status = "Некорректный порт";
+    if (in_editor_) {
+      editor_status_.Set(menu_.status);
+    }
+    return false;
+  }
+
+  // Мир читается до открытия порта: битая партия не должна оставить хост.
+  if (in_editor_) {
+    // Редактор отдаёт игру из текущей карты, а кампания становится авторским
+    // файлом: игра дальше пишет только оверлей.
+    if (editor_scene_ < campaign_.scenes.size()) {
+      campaign_.scenes[editor_scene_].snapshot = CleanTemplateSnapshot(scene_);
+      campaign_.active = editor_scene_;
+    }
+    RequestCampaignSave();
+    if (!campaign_saver_.Flush()) {
+      menu_.status = "Не удалось сохранить кампанию";
+      editor_status_.Set(menu_.status);
+      return false;
+    }
+    campaign_file_loaded_ = true;
+    base_campaign_ = campaign_;
+    overlay_ = FreshOverlay(base_campaign_);
+    party_error_ = false;
+    party_mismatch_ = false;
+    RefreshCampaignLibrary();
+  } else {
+    // Незаписанную партию не бросаем: старт хоста перечитывает диск, поэтому
+    // сначала доводим запись до конца.
+    if (overlay_write_failed_ && !SaveOverlay()) {
+      return false;
+    }
+    const std::filesystem::path campaign_path =
+        campaign_files_.empty() ? AssetPath("campaign.dndcamp")
+                                : AssetPath(campaign_files_[campaign_index_]);
+    if (!LoadSelectedCampaign(LoadMode::kGame)) {
+      if (std::filesystem::exists(campaign_path)) {
+        // Кампания или партия не прочитались: стол не стартует.
+        if (menu_.status.empty()) {
+          menu_.status = "Не удалось прочитать кампанию";
+        }
+        return false;
+      }
+      // Пустой слот: первый старт хоста один раз создаёт авторский файл.
+      if (!WriteCampaign(campaign_, campaign_path)) {
+        menu_.status =
+            "Не удалось создать " + campaign_path.filename().string();
+        return false;
+      }
+      campaign_file_loaded_ = true;
+      base_campaign_ = campaign_;
+      overlay_ = FreshOverlay(base_campaign_);
+      party_error_ = false;
+      party_mismatch_ = false;
+      RefreshCampaignLibrary();
+    }
+    if (party_error_) {
+      menu_.status = std::string(strings::kPartyReadFailed) +
+                     OverlayFilePath().filename().string();
+      return false;
+    }
+    if (party_mismatch_) {
+      menu_.status = std::string(strings::kPartyMismatchBlocked);
+      return false;
+    }
+  }
+
+  if (campaign_.scenes.empty() || campaign_.active >= campaign_.scenes.size()) {
+    menu_.status = "Кампания без сцен";
+    return false;
+  }
+  if (!net_server_.Start(port, menu_.password)) {
+    menu_.status = "Не удалось открыть порт " + std::to_string(port);
+    if (in_editor_) {
+      editor_status_.Set(menu_.status);
+    }
+    return false;
+  }
+
+  options_.mode = AppMode::kHost;
+  options_.port = port;
+  GameSnapshot start = campaign_.scenes[campaign_.active].snapshot;
+  start.encounter = Encounter{};
+  scene_ = start;
+  server_.Reset(std::move(start));
+  server_.ClearClaimHistory();
+  ClearUndo();
+  delete_token_.Clear();
+  new_party_confirm_.Clear();
+  in_game_ = true;
+  in_editor_ = false;
+  client_connecting_ = false;
+  client_connected_ = false;
+  menu_.busy = false;
+  menu_.status.clear();
+  selected_id_ = 0;
+  dragging_ = false;
+  drag_target_.reset();
+  chat_.Close();
+  help_active_ = false;
+  log_scroll_.ToNewest();
+  log_top_ = 0.0F;
+  // Новая партия не должна начинаться с чужого разговора.
+  view_.ClearLog();
+  players_.clear();
+  players_.emplace_back("DM (хост)");
+  player_owners_.clear();
+  player_owners_.emplace_back();
+  local_addresses_ = LocalIpv4Addresses();
+  view_.Reset(server_.DmSnapshot(), server_.FullFogState());
+  CenterCamera();
+  StoreActiveScene();
+  SaveOverlay();
+  SDL_Log("hosting on port %u", static_cast<unsigned>(port));
+  return true;
+}
+
+
+auto App::StartClient() -> bool {
+  std::uint16_t port = 0;
+  if (!ParsePort(menu_.port, port)) {
+    menu_.status = "Некорректный порт";
+    return false;
+  }
+  if (menu_.name.empty()) {
+    menu_.status = "Введите имя игрока";
+    return false;
+  }
+
+  const HostAddress address = SplitHostPort(menu_.address);
+  const std::string host = address.host;
+  if (address.has_port) {
+    port = address.port;
+  }
+  if (host.empty()) {
+    menu_.status = "Введите адрес хоста";
+    return false;
+  }
+
+  if (!net_client_.Connect(host, port, menu_.name, menu_.password)) {
+    menu_.status = "Не удалось начать подключение";
+    menu_.busy = false;
+    client_connecting_ = false;
+    return false;
+  }
+
+  options_.mode = AppMode::kClient;
+  options_.connect_host = host;
+  options_.port = port;
+  options_.player_name = menu_.name;
+  menu_.busy = true;
+  menu_.status = "Подключение...";
+  client_connecting_ = true;
+  client_connected_ = false;
+  claimed_once_ = false;
+  in_game_ = false;
+  version_mismatch_.reset();
+  help_active_ = false;
+  log_scroll_.ToNewest();
+  log_top_ = 0.0F;
+  players_.clear();
+  const auto now = std::chrono::steady_clock::now();
+  next_reconnect_ = now + kReconnectDelay;
+  connect_deadline_ = now + std::chrono::seconds(10);
+  SDL_Log("connecting to %s:%u as '%s'", host.c_str(),
+          static_cast<unsigned>(port), menu_.name.c_str());
+  return true;
+}
+
+
+auto App::StartEditor() -> void {
+  // Недописанную партию не бросаем: вход в редактор перечитывает диск.
+  if (overlay_write_failed_ && !SaveOverlay()) {
+    return;
+  }
+  in_editor_ = true;
+  in_game_ = false;
+  client_connecting_ = false;
+  menu_.status.clear();
+  // Редактор видит только авторский файл: партия с диска не подмешивается.
+  (void)LoadSelectedCampaign(LoadMode::kEditor);
+  editor_status_.Clear();
+  if (!menu_.status.empty()) {
+    editor_status_.Set(menu_.status);
+  }
+  delete_editor_token_.Clear();
+  editor_drag_token_ = 0;
+  CancelEditorTokenRename();
+  CancelEditorBackgroundEdit();
+  CloseSheet();
+  editor_panel_visible_ = true;
+  // Редактор начинает с активной сцены кампании; F5 пишет именно её.
+  if (campaign_.active < campaign_.scenes.size()) {
+    editor_scene_ = campaign_.active;
+    scene_ = campaign_.scenes[editor_scene_].snapshot;
+    scene_.encounter = Encounter{};
+  } else {
+    editor_scene_ = 0;
+  }
+  editor_scenes_active_ = false;
+  editor_scenes_selected_ = editor_scene_;
+  editor_scenes_status_.Clear();
+  editor_scene_edit_ = false;
+  editor_scene_edit_buffer_.clear();
+  editor_scene_edit_ignore_text_ = false;
+  delete_editor_scene_.Clear();
+  EndEditorStroke();
+  ClearUndo();
+  selected_id_ = 0;
+  dragging_ = false;
+  drag_target_.reset();
+  panning_ = false;
+  chat_.Close();
+  help_active_ = false;
+  log_scroll_.ToNewest();
+  log_top_ = 0.0F;
+  CenterCamera();
+}
+
+
+auto App::SubmitMenu() -> void {
+  if (menu_.busy) {
+    return;
+  }
+  if (menu_.tab == MenuTab::kHost) {
+    (void)StartHost();
+  } else if (menu_.tab == MenuTab::kJoin) {
+    (void)StartClient();
+  } else {
+    StartEditor();
+  }
+}
+
+
+auto App::ExitToMenu() -> void {
+  exit_confirm_active_ = false;
+  const bool was_host = options_.mode == AppMode::kHost;
+  bool party_saved = true;
+  if (in_editor_) {
+    campaign_saver_.Flush();
+  }
+  if (was_host) {
+    if (in_game_) {
+      // Партия — отдельный файл: кампания при выходе не меняется.
+      StoreActiveScene();
+      party_saved = SaveOverlay();
+    }
+    net_server_.Stop();
+  } else {
+    net_client_.Disconnect();
+  }
+
+  in_game_ = false;
+  in_editor_ = false;
+  client_connecting_ = false;
+  client_connected_ = false;
+  client_is_dm_ = false;
+  claimed_once_ = false;
+  menu_.tab = was_host ? MenuTab::kHost : MenuTab::kJoin;
+  menu_.active_field = MenuField::kNone;
+  menu_.busy = false;
+  menu_.status.clear();
+  if (!party_saved) {
+    // Ошибка записи партии не должна исчезнуть вместе со старым статусом:
+    // смена кампании и старт хоста ждут успешного повтора.
+    menu_.status = std::string(strings::kPartySaveFailed);
+  }
+
+  chat_.Close();
+  help_active_ = false;
+  history_active_ = false;
+  sheet_active_ = false;
+  bestiary_active_ = false;
+  conditions_active_ = false;
+  scenes_active_ = false;
+  combat_active_ = false;
+  aoe_mode_ = false;
+  show_movement_range_ = false;
+  measuring_ = false;
+  measure_start_.reset();
+  measure_end_.reset();
+  dragging_ = false;
+  drag_target_.reset();
+  panning_ = false;
+  selected_id_ = 0;
+  log_scroll_.ToNewest();
+  log_top_ = 0.0F;
+  players_.clear();
+  player_owners_.clear();
+  ClearUndo();
+  RefreshCampaignLibrary();
+  // Партия не записалась: в памяти её свежая копия, перечитывать диск нельзя.
+  if (party_saved) {
+    if (!LoadSelectedCampaign(LoadMode::kGame) && campaign_.scenes.empty()) {
+      PrepareDefaultCampaign();
+    }
+  }
+  SDL_Log("returned to menu");
+}
+
+
+auto App::LoadFont() -> void {
+  if (!TTF_Init()) {
+    SDL_Log("TTF_Init failed: %s", SDL_GetError());
+    return;
+  }
+  ttf_initialized_ = true;
+
+  std::vector<std::filesystem::path> candidates;
+  if (const char* base = SDL_GetBasePath()) {
+    candidates.emplace_back(std::filesystem::path(base) /
+                            "assets/fonts/DejaVuSans.ttf");
+  }
+  candidates.emplace_back("C:/Windows/Fonts/segoeui.ttf");
+  candidates.emplace_back("C:/Windows/Fonts/arial.ttf");
+
+  for (const std::filesystem::path& path : candidates) {
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
+      continue;
+    }
+    font_ = TTF_OpenFont(path.string().c_str(), kFontSize);
+    if (font_ != nullptr) {
+      TTF_SetFontHinting(font_, TTF_HINTING_NORMAL);
+      // У DejaVu тесная строка: обычный хинтинг делает выносные элементы
+      // выше расчётной строки, и SDL_ttf обрезает их снизу (видно в release).
+      // Небольшой запас строки сохраняет хинтинг и возвращает «у» и «р».
+      TTF_SetFontLineSkip(font_, TTF_GetFontHeight(font_) + 2);
+      return;
+    }
+  }
+  SDL_Log("no usable font found; token labels are disabled");
+}
+
+
+auto App::Iterate() -> void {
+  // Статусы панелей гаснут сами: подсказка возвращается через 3 секунды.
+  const auto status_now = std::chrono::steady_clock::now();
+  editor_status_.Expire(status_now);
+  editor_scenes_status_.Expire(status_now);
+
+  if (text_ != nullptr) {
+    text_->BeginFrame();
+  }
+
+  if (in_editor_) {
+    ClearBoard(renderer_);
+    DrawBackground(scene_.map, scene_.background);
+    DrawGrid(renderer_, scene_.map, camera_.cell_size, camera_.x, camera_.y);
+    DrawTerrain(renderer_, scene_.map, camera_.cell_size, camera_.x, camera_.y);
+    DrawCellProps(renderer_, scene_.map, camera_.cell_size, camera_.x,
+                  camera_.y);
+    const LightField editor_light =
+        ComputeLightField(scene_.map, TokenLightSources(scene_.tokens));
+    DrawLight(renderer_, scene_.map, LightView{.field = &editor_light},
+              camera_.cell_size, camera_.x, camera_.y);
+    std::vector<TokenArt> editor_art;
+    editor_art.reserve(scene_.tokens.size());
+    for (const Token& token : scene_.tokens) {
+      editor_art.push_back(
+          TokenArt{.portrait = PortraitTexture(token.portrait)});
+    }
+    DrawTokens(renderer_, scene_.tokens, camera_.cell_size, camera_.x,
+               camera_.y, text_.get(), selected_id_, 0, &editor_art);
+    if (editor_panel_visible_) {
+      const std::string map_name = editor_scene_ < campaign_.scenes.size()
+                                       ? campaign_.scenes[editor_scene_].name
+                                       : std::string{};
+      std::string edit_label;
+      std::string edit_buffer;
+      if (editor_background_edit_) {
+        edit_label = std::string(strings::kEditorBackgroundLabel);
+        edit_buffer = editor_background_buffer_;
+      } else if (editor_token_edit_) {
+        edit_label = std::string(strings::kEditorTokenNameLabel);
+        edit_buffer = editor_token_edit_buffer_;
+      }
+      DrawEditorPanel(renderer_, text_.get(), scene_, editor_brush_,
+                      editor_scene_, campaign_.scenes.size(), map_name,
+                      editor_status_.Text(), selected_id_, edit_label,
+                      edit_buffer);
+    }
+    if (editor_scenes_active_) {
+      const std::string edit_label = editor_scene_edit_
+                                         ? std::string(strings::kSceneNameLabel)
+                                         : std::string{};
+      DrawScenesPanel(renderer_, text_.get(), campaign_.scenes,
+                      campaign_.active, editor_scenes_selected_, edit_label,
+                      editor_scene_edit_buffer_, editor_scenes_status_.Text(),
+                      strings::kEditorScenesHint);
+    }
+    if (editor_inspector_active_) {
+      DrawEditorInspector(
+          renderer_, text_.get(),
+          EditorInspectorView{.cell = editor_inspector_cell_,
+                              .fields = EditorInspectorFields(),
+                              .active = editor_inspector_field_});
+    }
+    if (bestiary_active_) {
+      DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
+                        bestiary_first_row_);
+    }
+    DrawActiveSheet();
+    SDL_RenderPresent(renderer_);
+    return;
+  }
+
+  if (options_.mode == AppMode::kClient && (client_connecting_ || in_game_)) {
+    PumpClient();
+  } else if (in_game_) {
+    PumpHost();
+  }
+  // Прогноз своего хода живёт, пока не придёт ответ; потерянный ответ не
+  // должен оставлять токен на чужой клетке навсегда.
+  view_.ExpirePendingMove(CurrentTimeSeconds());
+  FollowActiveTurn();
+  SyncLogScroll();
+  FlushSessionLog();
+  CheckAutosave();
+
+  if (!in_game_) {
+    menu_.scene_count = campaign_.scenes.size();
+    menu_.scene_name = campaign_.active < campaign_.scenes.size()
+                           ? campaign_.scenes[campaign_.active].name
+                           : std::string{};
+    menu_.campaign_count = campaign_files_.size();
+    menu_.campaign_index = campaign_index_;
+    menu_.campaign_file = campaign_files_.empty()
+                              ? std::string{}
+                              : campaign_files_[campaign_index_];
+    const PartySummary party =
+        SummarizeParty(overlay_, party_exists_, party_mismatch_);
+    menu_.party_state = party.state;
+    menu_.party_scenes = party.changed_scenes;
+    DrawMenu(renderer_, text_.get(), menu_, local_addresses_, MenuUpdateState(),
+             MenuMismatchState());
+    SDL_RenderPresent(renderer_);
+    return;
+  }
+
+  // При перетаскивании выбранный токен рисуется на клетке под курсором;
+  // сервер узнаёт о ходе только при отпускании кнопки. Токены вне текущей
+  // зоны видимости не показываются вообще.
+  std::vector<Token> shown;
+  std::vector<TokenArt> art;
+  for (const Token& token : view_.Tokens()) {
+    if (!view_.Fog().IsVisible(token.cell)) {
+      continue;
+    }
+    shown.push_back(token);
+    art.push_back(TokenArt{.portrait = PortraitTexture(token.portrait)});
+    if (dragging_ && token.id == selected_id_ && drag_target_.has_value()) {
+      shown.back().cell = *drag_target_;
+    } else if (const std::optional<Cell> pending =
+                   view_.PendingMoveCell(token.id)) {
+      // Свой ход уже отправлен, но ответ сервера ещё в пути.
+      shown.back().cell = *pending;
+    }
+  }
+
+  const bool is_dm = IsDm();
+  ClearBoard(renderer_);
+  DrawBackground(view_.Map(), view_.Background());
+  DrawGrid(renderer_, view_.Map(), camera_.cell_size, camera_.x, camera_.y);
+  DrawTerrain(renderer_, view_.Map(), camera_.cell_size, camera_.x, camera_.y);
+  DrawCellProps(renderer_, view_.Map(), camera_.cell_size, camera_.x,
+                camera_.y);
+  const Encounter& encounter = view_.EncounterState();
+  if (show_movement_range_) {
+    const Token* range_token = FindSelectedToken();
+    if (range_token != nullptr) {
+      const int budget = EffectiveSpeedCells(*range_token);
+      int radius = budget;
+      // Остаток хода показываем всем, кто играет по правилам игрока: игроку и
+      // взятому DM-ом персонажу. Мастерским токенам DM доступен весь путь.
+      if (encounter.active && FollowsPlayerRules(*range_token, is_dm)) {
+        radius = RemainingMovementCells(*range_token);
+      }
+      // Монстры и NPC перекрывают путь, кроме недееспособных, персонажи —
+      // нет; встать на занятую клетку всё равно нельзя, поэтому её не
+      // показываем.
+      std::vector<Cell> occupied;
+      for (const Token& token : view_.Tokens()) {
+        if (token.id != range_token->id) {
+          occupied.push_back(token.cell);
+        }
+      }
+      const std::vector<Cell> blockers =
+          BlockingCells(view_.Tokens(), range_token->id);
+      std::vector<Cell> reachable =
+          ReachableCells(view_.Map(), range_token->cell, radius, blockers,
+                         MovementProfileFor(*range_token));
+      std::erase_if(reachable, [&occupied](Cell cell) -> bool {
+        return std::ranges::find(occupied, cell) != occupied.end();
+      });
+      DrawMovementRange(renderer_, reachable, camera_.cell_size, camera_.x,
+                        camera_.y);
+    }
+  }
+  if (!client_is_dm_) {
+    DrawLight(renderer_, view_.Map(), LightView{.fog = &view_.Fog()},
+              camera_.cell_size, camera_.x, camera_.y);
+    DrawFog(renderer_, view_.Fog(), camera_.cell_size, camera_.x, camera_.y);
+    // Чёрная карта без единой видимой клетки — это туман, а не потеря карты.
+    bool any_visible = false;
+    for (int y = 0; y < view_.Fog().Height() && !any_visible; ++y) {
+      for (int x = 0; x < view_.Fog().Width() && !any_visible; ++x) {
+        any_visible = view_.Fog().IsVisible(Cell{.x = x, .y = y});
+      }
+    }
+    if (!any_visible && text_ != nullptr) {
+      int width = 0;
+      int height = 0;
+      if (RenderSize(renderer_, width, height)) {
+        const SDL_FRect bounds{
+            .x = 0.0F,
+            .y = 0.0F,
+            .w = static_cast<float>(width),
+            .h = static_cast<float>(height) * 0.55F,
+        };
+        text_->DrawCentered(
+            std::string(strings::kNoVisionHint), bounds,
+            SDL_Color{.r = 0xd0, .g = 0xd0, .b = 0xd8, .a = 0xff});
+      }
+    }
+  }
+  // Шаблон области рисуем поверх тумана: он показывает заклинание, а не рельеф.
+  if (view_.Aoe().shape != AoeShape::kNone) {
+    DrawAoe(renderer_, AoeCells(view_.Map(), view_.Aoe()), camera_.cell_size,
+            camera_.x, camera_.y);
+  }
+  const TokenId active_id =
+      encounter.active && encounter.turn_index < encounter.order.size()
+          ? encounter.order[encounter.turn_index]
+          : 0;
+  DrawTokens(renderer_, shown, camera_.cell_size, camera_.x, camera_.y,
+             text_.get(), selected_id_, active_id, &art);
+  const std::uint32_t now = CurrentTimeSeconds();
+  view_.PrunePings(now);
+  DrawPings(renderer_, view_.Pings(), now, camera_.cell_size, camera_.x,
+            camera_.y, text_.get());
+  if (measure_start_.has_value() && measure_end_.has_value()) {
+    DrawRuler(renderer_, *measure_start_, *measure_end_, camera_.cell_size,
+              camera_.x, camera_.y);
+    const int dx = std::abs(measure_end_->x - measure_start_->x);
+    const int dy = std::abs(measure_end_->y - measure_start_->y);
+    const int cells = std::max(dx, dy);
+    const float label_x =
+        camera_.x +
+        ((static_cast<float>(measure_start_->x + measure_end_->x) + 1.0F) *
+         camera_.cell_size / 2.0F);
+    const float label_y =
+        camera_.y +
+        ((static_cast<float>(measure_start_->y + measure_end_->y) + 1.0F) *
+         camera_.cell_size / 2.0F);
+    text_->Draw(
+        FormatMeters(cells), label_x + 8.0F, label_y - 8.0F,
+        SDL_Color{.r = 0xf5, .g = 0xe0, .b = 0x8c, .a = SDL_ALPHA_OPAQUE},
+        120.0F);
+  }
+  if (encounter.active) {
+    DrawInitiativePanel(renderer_, text_.get(), view_.Tokens(), encounter);
+  }
+  const bool is_client = options_.mode == AppMode::kClient;
+  const Token* selected = FindSelectedToken();
+  const bool can_claim = is_client && selected != nullptr &&
+                         selected->kind == TokenKind::kPlayer &&
+                         selected->owner.empty() && !PlayerHasCharacter() &&
+                         !claimed_once_;
+  // Остаток движения показываем тому, кто играет по правилам игрока: игроку и
+  // взятому DM-ом персонажу. Остальные мастерские токены ходят свободно.
+  const bool player_rules =
+      selected != nullptr && FollowsPlayerRules(*selected, is_dm);
+  MovementInfo movement = MovementInfo::kFree;
+  if (is_dm && !player_rules) {
+    movement = MovementInfo::kHidden;
+  } else if (encounter.active) {
+    movement = MovementInfo::kBudget;
+  }
+  const float token_bottom = DrawTokenPanel(
+      renderer_, text_.get(), selected, options_.player_name, is_client,
+      can_claim, movement, encounter.active, server_.State().ActiveEffects());
+  const float players_y = token_bottom > 0.0F ? token_bottom + 12.0F : 280.0F;
+  players_top_ = players_y;
+  DrawPlayersPanel(renderer_, text_.get(), players_, players_y);
+  if (dragging_ && drag_target_.has_value()) {
+    DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,
+                      camera_.y);
+  }
+  log_top_ = DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
+                          std::string(chat_.Text()), BottomHintText(),
+                          log_scroll_.Offset());
+  DrawActiveSheet();
+  if (spellbook_active_) {
+    DrawSpellbookPanel(renderer_, text_.get(), SpellbookEntries(),
+                       spellbook_slot_level_, spellbook_selected_,
+                       spellbook_first_row_);
+  }
+  if (bestiary_active_) {
+    DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
+                      bestiary_first_row_);
+  }
+  if (scenes_active_) {
+    DrawScenesPanel(renderer_, text_.get(), campaign_.scenes, campaign_.active,
+                    scenes_selected_, {}, {}, {}, strings::kScenesHint);
+  }
+  if (conditions_active_) {
+    const Token* condition_token = nullptr;
+    for (const Token& token : view_.Tokens()) {
+      if (token.id == conditions_token_id_) {
+        condition_token = &token;
+        break;
+      }
+    }
+    if (condition_token == nullptr) {
+      CloseConditions();
+    } else {
+      DrawConditionsPanel(renderer_, text_.get(), *condition_token,
+                          view_.Tokens(), conditions_draft_,
+                          conditions_read_only_, conditions_selected_,
+                          conditions_dc_edit_, conditions_dc_buffer_,
+                          conditions_custom_edit_, conditions_custom_buffer_);
+    }
+  }
+  if (actions_active_) {
+    const Token* action_token = nullptr;
+    for (const Token& token : view_.Tokens()) {
+      if (token.id == actions_token_id_) {
+        action_token = &token;
+        break;
+      }
+    }
+    if (action_token == nullptr) {
+      CloseActions();
+    } else {
+      const bool own_turn =
+          !encounter.active || is_dm ||
+          (encounter.turn_index < encounter.order.size() &&
+           encounter.order[encounter.turn_index] == action_token->id);
+      DrawActionsPanel(renderer_, text_.get(), *action_token, own_turn);
+    }
+  }
+  if (combat_active_) {
+    if (!encounter.active || view_.Tokens().empty()) {
+      CloseCombat();
+    } else {
+      if (combat_selected_ >= view_.Tokens().size()) {
+        combat_selected_ = view_.Tokens().size() - 1;
+      }
+      DrawCombatPanel(renderer_, text_.get(), view_.Tokens(), encounter,
+                      combat_selected_);
+    }
+  }
+  if (history_active_) {
+    // Окно могли увеличить или уменьшить, пока журнал открыт: страница
+    // прокрутки должна совпадать с тем, сколько строк рисуется.
+    history_scroll_.SetVisibleLines(
+        LogHistoryVisibleRows(renderer_, text_.get()));
+    history_scroll_.Scroll(0, history_matches_.size());
+    DrawLogHistoryPanel(renderer_, text_.get(), history_lines_,
+                        history_matches_, history_query_,
+                        history_scroll_.Offset());
+  }
+  // Клиент остаётся на последнем снапшоте, пока идёт переподключение; баннер
+  // нужен, чтобы он не принял замороженный стол за настоящий.
+  if (is_client && !client_connected_) {
+    DrawConnectionBanner(renderer_, text_.get(), strings::kConnectionLost);
+  } else {
+    // Подмена exe возможна только из меню: во время партии DM видит, что
+    // обновление ждёт выхода, и стол не теряется.
+    const std::string update = SessionUpdateText();
+    if (!update.empty()) {
+      DrawConnectionBanner(renderer_, text_.get(), update);
+    }
+  }
+  // Справка рисуется последней и перекрывает все остальные панели.
+  if (help_active_) {
+    DrawHelpPanel(renderer_, text_.get(), is_dm);
+  }
+  if (exit_confirm_active_) {
+    DrawExitToMenuPanel(renderer_, text_.get(),
+                        options_.mode == AppMode::kHost);
+  }
+  SDL_RenderPresent(renderer_);
+}
+
+}  // namespace dnd

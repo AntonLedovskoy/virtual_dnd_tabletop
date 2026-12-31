@@ -227,7 +227,19 @@ endif()
 
 add_executable(${PROJECT_NAME}
   src/main.cpp
-  src/app/app.cpp
+  src/app/app_lifecycle.cpp
+  src/app/app_events.cpp
+  src/app/app_editor.cpp
+  src/app/app_editor_map.cpp
+  src/app/app_menu.cpp
+  src/app/app_sheet.cpp
+  src/app/app_panels.cpp
+  src/app/app_chat.cpp
+  src/app/app_net.cpp
+  src/app/app_session_log.cpp
+  src/app/app_campaign_save.cpp
+  src/app/app_party.cpp
+  src/app/app_ui.cpp
   src/app/file_log.cpp
   src/app/instance_lock.cpp
   src/app/update_service.cpp
