@@ -94,6 +94,56 @@ inline constexpr InspectorField kInspectorFields = InspectorField::kCount;
 // авторитетным GameServer и ClientView. Режим хоста обслуживает удалённых
 // клиентов по TCP; режим клиента работает с удалённым хостом без локального
 // сервера.
+
+struct EditorState {
+  std::size_t scene_ = 0;
+  bool scenes_active_ = false;
+  std::size_t scenes_selected_ = 0;
+  StatusMessage scenes_status_;
+  bool scene_edit_ = false;
+  std::string scene_edit_buffer_;
+  bool scene_edit_ignore_text_ = false;
+  DeleteConfirm delete_scene_;
+  EditorBrush brush_ = EditorBrush::kWall;
+  StatusMessage status_;
+  bool panel_visible_ = true;
+  EditorPaintMode paint_mode_ = EditorPaintMode::kNone;
+  PaintDrag stroke_;
+  DeleteConfirm delete_token_;
+  TokenId drag_token_ = 0;
+  bool token_edit_ = false;
+  TokenId token_edit_id_ = 0;
+  std::string token_edit_buffer_;
+  bool token_edit_ignore_text_ = false;
+  bool background_edit_ = false;
+  std::string background_buffer_;
+  bool background_ignore_text_ = false;
+  bool inspector_active_ = false;
+  Cell inspector_cell_{};
+  int inspector_field_ = 0;
+  CellProps inspector_props_{};
+  int inspector_cover_side_ = 0;
+  CoverLevel inspector_cover_level_ = CoverLevel::kNone;
+};
+
+struct UpdateState {
+  std::unique_ptr<UpdateService> service_;
+  bool dismissed_ = false;
+  std::optional<VersionMismatch> mismatch_;
+};
+
+struct SheetState {
+  bool active_ = false;
+  bool read_only_ = false;
+  TokenId token_id_ = 0;
+  SheetField field_ = SheetField::kAc;
+  SheetText text_;
+  std::size_t weapon_row_ = 0;
+  std::size_t armor_row_ = 0;
+  std::size_t weapon_scroll_ = 0;
+  std::size_t armor_scroll_ = 0;
+};
+
 class App {
  public:
   explicit App(AppOptions options);
@@ -392,6 +442,10 @@ class App {
   [[nodiscard]] auto BottomHintText() const -> std::string;
 
   AppOptions options_;
+
+  EditorState editor_state_;
+  UpdateState update_state_;
+  SheetState sheet_state_;
 
   SDL_Window* window_ = nullptr;
   SDL_Renderer* renderer_ = nullptr;

@@ -270,7 +270,7 @@ auto App::BottomHintText() const -> std::string {
   // молчат, поэтому и подсказка показывает только его.
   if (aoe_mode_) {
     context.mode = HintMode::kAoe;
-  } else if (sheet_active_) {
+  } else if (sheet_state_.active_) {
     context.mode = HintMode::kSheet;
   } else if (bestiary_active_) {
     context.mode = HintMode::kBestiary;

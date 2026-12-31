@@ -108,12 +108,12 @@ constexpr std::size_t kMaxLabelBytes = 64;
 
 auto App::AddEditorToken(Cell cell, TokenKind kind) -> void {
   if (!scene_.map.Contains(cell) || scene_.map.IsBlocked(cell)) {
-    editor_status_.Set("Нельзя поставить токен в эту клетку");
+    editor_state_.status_.Set("Нельзя поставить токен в эту клетку");
     return;
   }
   for (const Token& token : scene_.tokens) {
     if (token.cell == cell) {
-      editor_status_.Set("Клетка уже занята токеном");
+      editor_state_.status_.Set("Клетка уже занята токеном");
       return;
     }
   }
@@ -140,7 +140,7 @@ auto App::SpawnEditorBestiary(int index, bool group) -> void {
   }
   const Cell origin = CellFromPixel(mouse_x_, mouse_y_);
   if (!scene_.map.Contains(origin) || scene_.map.IsBlocked(origin)) {
-    editor_status_.Set("Нельзя поставить монстра в эту клетку");
+    editor_state_.status_.Set("Нельзя поставить монстра в эту клетку");
     return;
   }
   const MonsterTemplate& monster = bestiary_[static_cast<std::size_t>(index)];
@@ -148,7 +148,7 @@ auto App::SpawnEditorBestiary(int index, bool group) -> void {
   const std::vector<Cell> cells =
       MonsterGroupCells(scene_.map, origin, count, scene_.tokens);
   if (cells.empty()) {
-    editor_status_.Set("Нельзя поставить монстра в эту клетку");
+    editor_state_.status_.Set("Нельзя поставить монстра в эту клетку");
     return;
   }
   const bool numbered = cells.size() > 1;
@@ -160,7 +160,7 @@ auto App::SpawnEditorBestiary(int index, bool group) -> void {
     scene_.tokens.push_back(std::move(token));
   }
   scene_.encounter = Encounter{};
-  editor_status_.Set("Добавлен монстр: " + monster.name);
+  editor_state_.status_.Set("Добавлен монстр: " + monster.name);
   bestiary_active_ = false;
 }
 
@@ -173,7 +173,7 @@ auto App::ApplyEditorBrush(Cell cell) -> void {
   if (EditorTokenAt(cell) != nullptr) {
     return;
   }
-  switch (editor_brush_) {
+  switch (editor_state_.brush_) {
     case EditorBrush::kWall:
       scene_.map.SetTerrain(cell, Terrain::kWall);
       break;
@@ -256,25 +256,25 @@ auto App::BeginEditorStroke(EditorPaintMode mode, Cell cell) -> void {
   if (mode == EditorPaintMode::kNone) {
     return;
   }
-  editor_paint_mode_ = mode;
-  editor_stroke_.Begin(cell);
+  editor_state_.paint_mode_ = mode;
+  editor_state_.stroke_.Begin(cell);
   PaintEditorCell(cell, mode);
 }
 
 
 auto App::ContinueEditorStroke(Cell cell) -> void {
-  if (editor_paint_mode_ == EditorPaintMode::kNone) {
+  if (editor_state_.paint_mode_ == EditorPaintMode::kNone) {
     return;
   }
-  for (const Cell& painted : editor_stroke_.Move(cell)) {
-    PaintEditorCell(painted, editor_paint_mode_);
+  for (const Cell& painted : editor_state_.stroke_.Move(cell)) {
+    PaintEditorCell(painted, editor_state_.paint_mode_);
   }
 }
 
 
 auto App::EndEditorStroke() -> void {
-  editor_paint_mode_ = EditorPaintMode::kNone;
-  editor_stroke_.End();
+  editor_state_.paint_mode_ = EditorPaintMode::kNone;
+  editor_state_.stroke_.End();
 }
 
 
@@ -296,14 +296,14 @@ auto App::EraseEditorCell(Cell cell) -> void {
   if (EditorTokenAt(cell) != nullptr) {
     return;
   }
-  if (editor_brush_ == EditorBrush::kRoad) {
+  if (editor_state_.brush_ == EditorBrush::kRoad) {
     // ПКМ со кистью дороги снимает только дорогу, рельеф остаётся.
     CellProps props = scene_.map.PropsAt(cell);
     props.flags &= static_cast<std::uint8_t>(~kCellRoad);
     scene_.map.SetProps(cell, props);
-  } else if (editor_brush_ == EditorBrush::kLight ||
-             editor_brush_ == EditorBrush::kObscurement ||
-             editor_brush_ == EditorBrush::kLightClear) {
+  } else if (editor_state_.brush_ == EditorBrush::kLight ||
+             editor_state_.brush_ == EditorBrush::kObscurement ||
+             editor_state_.brush_ == EditorBrush::kLightClear) {
     // Кисти света ПКМ возвращает клетке освещённость сцены.
     CellProps props = scene_.map.PropsAt(cell);
     props.light = kAmbientLight;
@@ -330,7 +330,7 @@ auto App::EditorTokenAt(Cell cell) const -> const Token* {
 
 
 auto App::RequestDeleteEditorToken(TokenId id) -> void {
-  if (delete_editor_token_.Request(static_cast<std::size_t>(id),
+  if (editor_state_.delete_token_.Request(static_cast<std::size_t>(id),
                                    std::chrono::steady_clock::now())) {
     const auto before = scene_.tokens.size();
     std::erase_if(scene_.tokens,
@@ -341,11 +341,11 @@ auto App::RequestDeleteEditorToken(TokenId id) -> void {
       }
       drag_target_.reset();
       scene_.encounter = Encounter{};
-      editor_status_.Set(std::string(strings::kEditorTokenDeleted));
+      editor_state_.status_.Set(std::string(strings::kEditorTokenDeleted));
     }
     return;
   }
-  editor_status_.Set(std::string(strings::kEditorTokenDeleteConfirm));
+  editor_state_.status_.Set(std::string(strings::kEditorTokenDeleteConfirm));
 }
 
 
@@ -379,68 +379,68 @@ auto App::MoveEditorToken(TokenId id, Cell cell) -> void {
     return;
   }
   scene_.encounter = Encounter{};
-  editor_status_.Clear();
+  editor_state_.status_.Clear();
 }
 
 
 auto App::BeginEditorTokenRename() -> void {
   if (FindEditorToken(selected_id_) == nullptr) {
-    editor_status_.Set(std::string(strings::kSelectToken));
+    editor_state_.status_.Set(std::string(strings::kSelectToken));
     return;
   }
-  editor_token_edit_ = true;
-  editor_token_edit_id_ = selected_id_;
-  editor_token_edit_buffer_.clear();
-  editor_token_edit_ignore_text_ = true;
-  editor_status_.Clear();
+  editor_state_.token_edit_ = true;
+  editor_state_.token_edit_id_ = selected_id_;
+  editor_state_.token_edit_buffer_.clear();
+  editor_state_.token_edit_ignore_text_ = true;
+  editor_state_.status_.Clear();
 }
 
 
 auto App::CancelEditorTokenRename() -> void {
-  editor_token_edit_ = false;
-  editor_token_edit_id_ = 0;
-  editor_token_edit_buffer_.clear();
-  editor_token_edit_ignore_text_ = false;
+  editor_state_.token_edit_ = false;
+  editor_state_.token_edit_id_ = 0;
+  editor_state_.token_edit_buffer_.clear();
+  editor_state_.token_edit_ignore_text_ = false;
 }
 
 
 auto App::CommitEditorTokenRename() -> void {
-  if (!editor_token_edit_) {
+  if (!editor_state_.token_edit_) {
     return;
   }
-  Token* token = FindEditorToken(editor_token_edit_id_);
+  Token* token = FindEditorToken(editor_state_.token_edit_id_);
   if (token == nullptr) {
     CancelEditorTokenRename();
     return;
   }
-  std::string name = TrimTokenName(editor_token_edit_buffer_);
+  std::string name = TrimTokenName(editor_state_.token_edit_buffer_);
   if (name.empty()) {
-    editor_status_.Set(std::string(strings::kEditorTokenNameEmpty));
+    editor_state_.status_.Set(std::string(strings::kEditorTokenNameEmpty));
     return;
   }
   TruncateUtf8(name, kMaxTokenNameLength);
   token->name = std::move(name);
-  editor_status_.Set(std::string(strings::kEditorTokenRenamed) + token->name);
+  editor_state_.status_.Set(std::string(strings::kEditorTokenRenamed) + token->name);
   CancelEditorTokenRename();
 }
 
 
 auto App::HandleEditorTokenTextInput(const char* text) -> void {
-  if (!editor_token_edit_ || text == nullptr) {
+  if (!editor_state_.token_edit_ || text == nullptr) {
     return;
   }
   // Первый TEXT_INPUT — это сама клавиша R, её не вводим.
-  if (editor_token_edit_ignore_text_) {
-    editor_token_edit_ignore_text_ = false;
+  if (editor_state_.token_edit_ignore_text_) {
+    editor_state_.token_edit_ignore_text_ = false;
     return;
   }
-  AppendUtf8(editor_token_edit_buffer_, text, kMaxTokenNameLength);
-  editor_status_.Clear();
+  AppendUtf8(editor_state_.token_edit_buffer_, text, kMaxTokenNameLength);
+  editor_state_.status_.Clear();
 }
 
 
 auto App::HandleEditorTokenEditKeyDown(const SDL_KeyboardEvent& key) -> void {
-  if (!editor_token_edit_) {
+  if (!editor_state_.token_edit_) {
     return;
   }
   if (key.key == SDLK_ESCAPE) {
@@ -448,8 +448,8 @@ auto App::HandleEditorTokenEditKeyDown(const SDL_KeyboardEvent& key) -> void {
   } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
     CommitEditorTokenRename();
   } else if (key.key == SDLK_BACKSPACE) {
-    EraseLastCodePoint(editor_token_edit_buffer_);
-    editor_status_.Clear();
+    EraseLastCodePoint(editor_state_.token_edit_buffer_);
+    editor_state_.status_.Clear();
   }
 }
 
@@ -457,11 +457,11 @@ auto App::HandleEditorTokenEditKeyDown(const SDL_KeyboardEvent& key) -> void {
 auto App::CycleEditorTokenColor() -> void {
   Token* token = FindEditorToken(selected_id_);
   if (token == nullptr) {
-    editor_status_.Set(std::string(strings::kSelectToken));
+    editor_state_.status_.Set(std::string(strings::kSelectToken));
     return;
   }
   token->color = NextTokenColor(*token);
-  editor_status_.Set(std::string(strings::kEditorTokenColorChanged));
+  editor_state_.status_.Set(std::string(strings::kEditorTokenColorChanged));
 }
 
 }  // namespace dnd

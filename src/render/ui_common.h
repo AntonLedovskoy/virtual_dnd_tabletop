@@ -1,7 +1,5 @@
 #pragma once
 
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -28,8 +26,7 @@
 #include "core/spell.h"
 #include "core/units.h"
 #include "render/text_renderer.h"
-
-namespace dnd {
+#include "render/ui_renderer.h"
 
 namespace {
 constexpr SDL_Color kPanelBackground{
@@ -55,7 +52,6 @@ constexpr SDL_Color kHintText{
 
 constexpr SDL_Color kErrorText{
     .r = 0xff, .g = 0x90, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
-
 
 constexpr int kPadding = 12;
 
@@ -88,7 +84,6 @@ constexpr float kCombatPanelHeight = 460.0F;
 
 constexpr std::size_t kVisibleCombatRows = 14;
 
-
 constexpr float kHistoryPadding = 24.0F;
 
 // Раскладка модального журнала: панель ужимается под высоту окна, поэтому
@@ -99,9 +94,8 @@ inline auto SetDrawColor(SDL_Renderer* renderer, SDL_Color color) -> void {
   SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
 }
 
-
 inline auto ParticipantsInTurnOrder(const std::vector<Token>& tokens,
-                             const Encounter& encounter)
+                                    const Encounter& encounter)
     -> std::vector<const Token*> {
   // В панели только участники боя и в том порядке, в каком они ходят. Токен,
   // скрытый туманом игрока, в его срезе отсутствует — строку не рисуем.
@@ -118,7 +112,6 @@ inline auto ParticipantsInTurnOrder(const std::vector<Token>& tokens,
   return ordered;
 }
 
-
 inline auto KindLabel(TokenKind kind) -> std::string_view {
   switch (kind) {
     case TokenKind::kPlayer:
@@ -130,7 +123,6 @@ inline auto KindLabel(TokenKind kind) -> std::string_view {
   }
   return strings::kMonster;
 }
-
 
 inline auto FormatLogTime(std::uint32_t timestamp) -> std::string {
   if (timestamp == 0) {
@@ -148,7 +140,6 @@ inline auto FormatLogTime(std::uint32_t timestamp) -> std::string {
   return buffer.data();
 }
 
-
 struct HistoryLayout {
   float width = 0.0F;
   float height = 0.0F;
@@ -157,9 +148,8 @@ struct HistoryLayout {
   int rows = 0;
 };
 
-
-inline auto BuildHistoryLayout(TextRenderer* text, int window_width, int window_height)
-    -> HistoryLayout {
+inline auto BuildHistoryLayout(TextRenderer* text, int window_width,
+                               int window_height) -> HistoryLayout {
   constexpr int line_spacing = 3;
   constexpr float window_margin = 20.0F;
   const float line_height = text->LineHeight() + line_spacing;
@@ -216,13 +206,11 @@ inline auto ActiveDamageText(const Token& token, const AttackProfile& weapon)
   return weapon.damage;
 }
 
-
-
 inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
-                   float start_y, float width, std::string_view title,
-                   const std::vector<std::string>& rows,
-                   const std::vector<bool>& equipped, std::size_t scroll,
-                   std::size_t selected, bool active) -> float {
+                          float start_y, float width, std::string_view title,
+                          const std::vector<std::string>& rows,
+                          const std::vector<bool>& equipped, std::size_t scroll,
+                          std::size_t selected, bool active) -> float {
   auto cursor_y = start_y;
   text->Draw(std::string(title), x, cursor_y, active ? kAuthorText : kHintText,
              width);
@@ -253,10 +241,9 @@ inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
   return cursor_y;
 }
 
-
 inline auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
-                    const SDL_FRect& rect, const std::string& label,
-                    const std::string& value, bool active) -> void {
+                           const SDL_FRect& rect, const std::string& label,
+                           const std::string& value, bool active) -> void {
   const SDL_Color border =
       active ? SDL_Color{.r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE}
              : kPanelBorder;
@@ -269,5 +256,3 @@ inline auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
   const float text_y = rect.y + ((rect.h - text->LineHeight()) / 2.0F);
   text->Draw(value, rect.x + 10.0F, text_y, kLogText, rect.w - 20.0F);
 }
-
-}  // namespace dnd

@@ -115,7 +115,7 @@ auto App::FocusNextMenuField(int direction) -> void {
 
 
 auto App::HandleMenuTextInput(const char* text) -> void {
-  if (version_mismatch_.has_value()) {
+  if (update_state_.mismatch_.has_value()) {
     return;  // под диалогом версий поля меню не редактируются
   }
   std::string* buffer = MenuTextBuffer();
@@ -128,7 +128,7 @@ auto App::HandleMenuTextInput(const char* text) -> void {
 
 auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
   // Диалог версий модальный: остальные клавиши до полей меню не доходят.
-  if (version_mismatch_.has_value()) {
+  if (update_state_.mismatch_.has_value()) {
     if (key.key == SDLK_ESCAPE) {
       CloseMismatch();
     } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
@@ -215,7 +215,7 @@ auto App::HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void {
       return;
     }
     if (PointInside(layout.update_dismiss, button.x, button.y)) {
-      update_dismissed_ = true;
+      update_state_.dismissed_ = true;
       return;
     }
     if (PointInside(layout.update_banner, button.x, button.y)) {
@@ -275,10 +275,10 @@ auto App::HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void {
 
 auto App::MenuUpdateState() const -> MenuUpdate {
   MenuUpdate update;
-  if (update_service_ == nullptr || update_dismissed_) {
+  if (update_state_.service_ == nullptr || update_state_.dismissed_) {
     return update;
   }
-  const UpdateStatus status = update_service_->Status();
+  const UpdateStatus status = update_state_.service_->Status();
   const std::string version = FormatVersion(status.manifest.version);
   switch (status.stage) {
     case UpdateStage::kUpdateAvailable:
@@ -330,8 +330,8 @@ auto App::MismatchInfo() const -> VersionMismatch {
   VersionMismatch info;
   info.host_protocol = kProtocolVersion;
   (void)ParseVersion(DND_VERSION, info.host_version);
-  if (update_service_ != nullptr) {
-    const UpdateStatus status = update_service_->Status();
+  if (update_state_.service_ != nullptr) {
+    const UpdateStatus status = update_state_.service_->Status();
     // Манифеста ещё нет, пока проверка не дошла до сети: пусто — клиенту
     // честно скажем, что последняя версия неизвестна.
     if (!status.manifest.url.empty()) {
@@ -346,16 +346,16 @@ auto App::MismatchInfo() const -> VersionMismatch {
 
 auto App::MenuMismatchState() const -> MenuMismatch {
   MenuMismatch dialog;
-  if (!version_mismatch_.has_value()) {
+  if (!update_state_.mismatch_.has_value()) {
     return dialog;
   }
-  const VersionMismatch& mismatch = *version_mismatch_;
+  const VersionMismatch& mismatch = *update_state_.mismatch_;
   Version mine;
   const bool mine_known = ParseVersion(DND_VERSION, mine);
   std::optional<Version> latest = mismatch.latest_version;
   std::uint32_t latest_protocol = mismatch.latest_protocol;
   const UpdateStatus status =
-      update_service_ != nullptr ? update_service_->Status() : UpdateStatus{};
+      update_state_.service_ != nullptr ? update_state_.service_->Status() : UpdateStatus{};
   // Если хост не успел проверить манифест, подойдёт и результат своей
   // проверки: версия из релиза у обеих сторон одна и та же.
   if (!latest.has_value() && !status.manifest.url.empty()) {
@@ -390,7 +390,7 @@ auto App::MenuMismatchState() const -> MenuMismatch {
   switch (advice) {
     case UpdateAdvice::kUpdateMine:
       dialog.advice = std::string(strings::kMismatchAdviceUpdateMine);
-      if (update_service_ == nullptr || !update_service_->Enabled()) {
+      if (update_state_.service_ == nullptr || !update_state_.service_->Enabled()) {
         // Отключать обновления умеет developer build: только страница релизов.
         dialog.action = std::string(strings::kMismatchReleases);
         dialog.opens_releases = true;
@@ -407,7 +407,7 @@ auto App::MenuMismatchState() const -> MenuMismatch {
       break;
     case UpdateAdvice::kNewerAvailable:
       dialog.advice = std::string(strings::kMismatchAdviceNewer);
-      if (update_service_ == nullptr || !update_service_->Enabled()) {
+      if (update_state_.service_ == nullptr || !update_state_.service_->Enabled()) {
         dialog.action = std::string(strings::kMismatchReleases);
         dialog.opens_releases = true;
       } else if (status.manual_only) {
@@ -433,7 +433,7 @@ auto App::MenuMismatchState() const -> MenuMismatch {
 }
 
 
-auto App::CloseMismatch() -> void { version_mismatch_.reset(); }
+auto App::CloseMismatch() -> void { update_state_.mismatch_.reset(); }
 
 
 auto App::HandleMismatchAction() -> void {
@@ -447,31 +447,31 @@ auto App::HandleMismatchAction() -> void {
     }
     return;
   }
-  if (update_service_ == nullptr) {
+  if (update_state_.service_ == nullptr) {
     return;
   }
-  const UpdateStatus status = update_service_->Status();
+  const UpdateStatus status = update_state_.service_->Status();
   if (status.stage == UpdateStage::kReady) {
     ApplyUpdate();
     return;
   }
   if (status.stage == UpdateStage::kUpdateAvailable) {
     // Дальше прогресс показывает обычный баннер меню, диалог уже не нужен.
-    version_mismatch_.reset();
+    update_state_.mismatch_.reset();
     HandleUpdateAction();
     return;
   }
   // Проверка ещё идёт или сорвалась: повторяем, диалог остаётся открытым и
   // сам покажет новый совет.
-  update_service_->StartCheck();
+  update_state_.service_->StartCheck();
 }
 
 
 auto App::SessionUpdateText() const -> std::string {
-  if (update_service_ == nullptr || !IsDm()) {
+  if (update_state_.service_ == nullptr || !IsDm()) {
     return {};
   }
-  const UpdateStatus status = update_service_->Status();
+  const UpdateStatus status = update_state_.service_->Status();
   if (status.stage != UpdateStage::kUpdateAvailable &&
       status.stage != UpdateStage::kDownloading &&
       status.stage != UpdateStage::kReady) {
@@ -484,10 +484,10 @@ auto App::SessionUpdateText() const -> std::string {
 
 
 auto App::HandleUpdateAction() -> void {
-  if (update_service_ == nullptr || in_game_) {
+  if (update_state_.service_ == nullptr || in_game_) {
     return;
   }
-  const UpdateStatus status = update_service_->Status();
+  const UpdateStatus status = update_state_.service_->Status();
   switch (status.stage) {
     case UpdateStage::kUpdateAvailable:
       if (status.manual_only) {
@@ -501,14 +501,14 @@ auto App::HandleUpdateAction() -> void {
           SDL_Log("SDL_OpenURL failed: %s", SDL_GetError());
         }
       } else {
-        update_service_->StartDownload();
+        update_state_.service_->StartDownload();
       }
       break;
     case UpdateStage::kReady:
       ApplyUpdate();
       break;
     case UpdateStage::kFailed:
-      update_service_->StartCheck();
+      update_state_.service_->StartCheck();
       break;
     default:
       break;
@@ -517,23 +517,23 @@ auto App::HandleUpdateAction() -> void {
 
 
 auto App::ApplyUpdate() -> void {
-  if (update_service_ == nullptr || in_game_) {
+  if (update_state_.service_ == nullptr || in_game_) {
     return;
   }
-  const UpdateStatus status = update_service_->Status();
+  const UpdateStatus status = update_state_.service_->Status();
   if (status.stage != UpdateStage::kReady) {
     return;
   }
   // Окно автосейва не должно потеряться при подмене exe.
   campaign_saver_.Flush();
   overlay_saver_.Flush();
-  update_service_->MarkApplying();
+  update_state_.service_->MarkApplying();
   std::string error;
-  const bool installed = InstallDownloadedUpdate(update_service_->BasePath(),
+  const bool installed = InstallDownloadedUpdate(update_state_.service_->BasePath(),
                                                  status.manifest.files, error);
   if (!installed) {
     SDL_Log("update install failed: %s", error.c_str());
-    update_service_->Fail(error);
+    update_state_.service_->Fail(error);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "virtual_dnd_tabletop",
                              error.c_str(), window_);
     return;

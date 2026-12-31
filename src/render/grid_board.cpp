@@ -1,5 +1,3 @@
-#include "render/grid_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -10,6 +8,7 @@
 
 #include "core/client_view.h"
 #include "core/token.h"
+#include "render/grid_renderer.h"
 #include "render/text_renderer.h"
 
 namespace dnd {
@@ -21,6 +20,16 @@ auto ClearBoard(SDL_Renderer* renderer) -> void {
   SDL_RenderClear(renderer);
 }
 
+auto DrawCellHighlight(SDL_Renderer* renderer, Cell cell, float cell_size,
+                       float offset_x, float offset_y) -> void {
+  const SDL_FRect rect = CellRect(cell, cell_size, offset_x, offset_y, 0.0F);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  SetDrawColor(renderer, kDropHighlight);
+  SDL_RenderFillRect(renderer, &rect);
+  SetDrawColor(renderer, kDropBorder);
+  SDL_RenderRect(renderer, &rect);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+}
 
 auto DrawMapBackground(SDL_Renderer* renderer, SDL_Texture* texture,
                        const GridMap& map, int opacity, int scale,
@@ -64,7 +73,6 @@ auto DrawMapBackground(SDL_Renderer* renderer, SDL_Texture* texture,
   SDL_SetRenderClipRect(renderer, nullptr);
 }
 
-
 auto DrawGrid(SDL_Renderer* renderer, const GridMap& map, float cell_size,
               float offset_x, float offset_y) -> void {
   SetDrawColor(renderer, kGridLine);
@@ -79,7 +87,6 @@ auto DrawGrid(SDL_Renderer* renderer, const GridMap& map, float cell_size,
     SDL_RenderLine(renderer, offset_x, py, offset_x + width, py);
   }
 }
-
 
 auto DrawTerrain(SDL_Renderer* renderer, const GridMap& map, float cell_size,
                  float offset_x, float offset_y) -> void {
@@ -228,7 +235,6 @@ auto DrawTerrain(SDL_Renderer* renderer, const GridMap& map, float cell_size,
     }
   }
 }
-
 
 auto DrawCellProps(SDL_Renderer* renderer, const GridMap& map, float cell_size,
                    float offset_x, float offset_y) -> void {

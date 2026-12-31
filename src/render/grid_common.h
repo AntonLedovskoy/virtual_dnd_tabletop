@@ -1,7 +1,5 @@
 #pragma once
 
-#include "render/grid_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -12,9 +10,8 @@
 
 #include "core/client_view.h"
 #include "core/token.h"
+#include "render/grid_renderer.h"
 #include "render/text_renderer.h"
-
-namespace dnd {
 
 namespace {
 constexpr SDL_Color kBackground{
@@ -153,7 +150,6 @@ constexpr std::array<SDL_Color, 4> kTokenColors{{
     {.r = 0xc8, .g = 0xa8, .b = 0x3c, .a = SDL_ALPHA_OPAQUE},
 }};
 
-
 constexpr float kTokenInset = 4.0F;
 
 constexpr float kWallInset = 1.0F;
@@ -173,7 +169,6 @@ inline auto SetDrawColor(SDL_Renderer* renderer, SDL_Color color) -> void {
   SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
 }
 
-
 inline auto ToFColor(SDL_Color color) -> SDL_FColor {
   return SDL_FColor{
       .r = static_cast<float>(color.r) / 255.0F,
@@ -183,9 +178,8 @@ inline auto ToFColor(SDL_Color color) -> SDL_FColor {
   };
 }
 
-
 inline auto BuildCircle(SDL_FPoint center, float radius, SDL_Color color,
-                 std::array<SDL_Vertex, kCircleSegments + 1>& vertices)
+                        std::array<SDL_Vertex, kCircleSegments + 1>& vertices)
     -> void {
   const SDL_FPoint middle{.x = 0.5F, .y = 0.5F};
   const SDL_FColor vertex_color = ToFColor(color);
@@ -205,7 +199,6 @@ inline auto BuildCircle(SDL_FPoint center, float radius, SDL_Color color,
   }
 }
 
-
 inline auto CircleIndices() -> const std::array<int, kCircleIndexCount>& {
   static const std::array<int, kCircleIndexCount> indices =
       []() -> std::array<int, kCircleIndexCount> {
@@ -221,9 +214,8 @@ inline auto CircleIndices() -> const std::array<int, kCircleIndexCount>& {
   return indices;
 }
 
-
 inline auto DrawCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
-                SDL_Color color) -> void {
+                       SDL_Color color) -> void {
   std::array<SDL_Vertex, kCircleSegments + 1> vertices{};
   BuildCircle(center, radius, color, vertices);
   const auto& indices = CircleIndices();
@@ -232,9 +224,8 @@ inline auto DrawCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
                      static_cast<int>(indices.size()));
 }
 
-
 inline auto DrawTexturedCircle(SDL_Renderer* renderer, SDL_Texture* texture,
-                        SDL_FPoint center, float radius) -> void {
+                               SDL_FPoint center, float radius) -> void {
   constexpr SDL_Color white{
       .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
   std::array<SDL_Vertex, kCircleSegments + 1> vertices{};
@@ -246,18 +237,16 @@ inline auto DrawTexturedCircle(SDL_Renderer* renderer, SDL_Texture* texture,
                      static_cast<int>(indices.size()));
 }
 
-
-inline auto CellCenter(Cell cell, float cell_size, float offset_x, float offset_y)
-    -> SDL_FPoint {
+inline auto CellCenter(Cell cell, float cell_size, float offset_x,
+                       float offset_y) -> SDL_FPoint {
   return SDL_FPoint{
       .x = offset_x + ((static_cast<float>(cell.x) + 0.5F) * cell_size),
       .y = offset_y + ((static_cast<float>(cell.y) + 0.5F) * cell_size),
   };
 }
 
-
 inline auto CellRect(Cell cell, float cell_size, float offset_x, float offset_y,
-              float inset) -> SDL_FRect {
+                     float inset) -> SDL_FRect {
   return SDL_FRect{
       .x = offset_x + (static_cast<float>(cell.x) * cell_size) + inset,
       .y = offset_y + (static_cast<float>(cell.y) * cell_size) + inset,
@@ -265,7 +254,6 @@ inline auto CellRect(Cell cell, float cell_size, float offset_x, float offset_y,
       .h = cell_size - (2.0F * inset),
   };
 }
-
 
 inline auto TokenColor(const Token& token) -> SDL_Color {
   if (token.color != 0) {
@@ -283,18 +271,3 @@ inline auto TokenColor(const Token& token) -> SDL_Color {
       static_cast<std::size_t>(token.id - 1) % kTokenColors.size();
   return kTokenColors[index];
 }
-
-
-
-inline auto DrawCellHighlight(SDL_Renderer* renderer, Cell cell, float cell_size,
-                       float offset_x, float offset_y) -> void {
-  const SDL_FRect rect = CellRect(cell, cell_size, offset_x, offset_y, 0.0F);
-  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kDropHighlight);
-  SDL_RenderFillRect(renderer, &rect);
-  SetDrawColor(renderer, kDropBorder);
-  SDL_RenderRect(renderer, &rect);
-  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
-}
-
-}  // namespace dnd

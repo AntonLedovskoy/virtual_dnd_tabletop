@@ -225,8 +225,8 @@ auto App::OpenBestiary() -> void {
   }
   bestiary_active_ = true;
   bestiary_first_row_ = 0;
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   conditions_active_ = false;
   conditions_read_only_ = false;
   actions_active_ = false;
@@ -301,8 +301,8 @@ auto App::OpenSpellbook() -> void {
   spellbook_selected_ = 0;
   spellbook_first_row_ = 0;
   spellbook_slot_level_ = 0;
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   conditions_active_ = false;
   conditions_read_only_ = false;
   actions_active_ = false;
@@ -442,8 +442,8 @@ auto App::OpenConditions() -> void {
       break;
     }
   }
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   bestiary_active_ = false;
   actions_active_ = false;
 }
@@ -474,8 +474,8 @@ auto App::OpenActions() -> void {
   }
   actions_active_ = true;
   actions_token_id_ = token->id;
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   conditions_active_ = false;
   bestiary_active_ = false;
 }
@@ -543,8 +543,8 @@ auto App::OpenCombat() -> void {
       break;
     }
   }
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   conditions_active_ = false;
   actions_active_ = false;
   bestiary_active_ = false;

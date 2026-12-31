@@ -206,7 +206,7 @@ auto App::PumpClient() -> void {
     in_game_ = true;
     menu_.busy = false;
     menu_.status.clear();
-    version_mismatch_.reset();
+    update_state_.mismatch_.reset();
     if (!reconnected) {
       // Первый вход: сразу показываем свой персонаж или зону, где его можно
       // забрать, а не середину большой карты.
@@ -243,7 +243,7 @@ auto App::PumpClient() -> void {
     UpdatePlayersFromRoster(*update.roster);
   }
   if (update.mismatch.has_value()) {
-    version_mismatch_ = *update.mismatch;
+    update_state_.mismatch_ = *update.mismatch;
     // Диалог сам объясняет отказ: строка «Подключение...» под ним только
     // путает.
     menu_.status.clear();
@@ -263,7 +263,7 @@ auto App::PumpClient() -> void {
       view_.AddLocalLine(std::string(strings::kRejected) + *update.reject);
     } else if (in_game_) {
       // Меню под диалогом версий показывать нечего: текст отказа не нужен.
-      if (!version_mismatch_.has_value()) {
+      if (!update_state_.mismatch_.has_value()) {
         menu_.status = std::string(strings::kRejected) + *update.reject;
       }
       menu_.busy = false;
@@ -271,7 +271,7 @@ auto App::PumpClient() -> void {
       in_game_ = false;
       net_client_.Disconnect();
     } else {
-      if (!version_mismatch_.has_value()) {
+      if (!update_state_.mismatch_.has_value()) {
         menu_.status = std::string(strings::kRejected) + *update.reject;
       }
       menu_.busy = false;

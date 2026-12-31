@@ -233,8 +233,8 @@ auto App::OpenScenes() -> void {
   scenes_active_ = true;
   scenes_selected_ = campaign_.active;
   bestiary_active_ = false;
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   conditions_active_ = false;
   conditions_read_only_ = false;
   actions_active_ = false;

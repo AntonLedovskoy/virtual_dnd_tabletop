@@ -200,10 +200,10 @@ auto App::Initialize() -> bool {
       (!current_version.dirty || !manifest_override.empty());
   SDL_Log("update service: enabled=%d, manifest override='%s'",
           update_enabled ? 1 : 0, manifest_override.c_str());
-  update_service_ = std::make_unique<UpdateService>(
+  update_state_.service_ = std::make_unique<UpdateService>(
       BaseDirectory(), current_version, kProtocolVersion, update_enabled,
       std::move(manifest_override));
-  update_service_->StartCheck();
+  update_state_.service_->StartCheck();
   // Отказ по протоколу несёт и версию хоста, и последний релиз: клиент сразу
   // видит, поможет ли ему обновление.
   net_server_.SetMismatchInfoProvider(
@@ -271,7 +271,7 @@ auto App::StartHost() -> bool {
   if (!ParsePort(menu_.port, port)) {
     menu_.status = "Некорректный порт";
     if (in_editor_) {
-      editor_status_.Set(menu_.status);
+      editor_state_.status_.Set(menu_.status);
     }
     return false;
   }
@@ -280,14 +280,14 @@ auto App::StartHost() -> bool {
   if (in_editor_) {
     // Редактор отдаёт игру из текущей карты, а кампания становится авторским
     // файлом: игра дальше пишет только оверлей.
-    if (editor_scene_ < campaign_.scenes.size()) {
-      campaign_.scenes[editor_scene_].snapshot = CleanTemplateSnapshot(scene_);
-      campaign_.active = editor_scene_;
+    if (editor_state_.scene_ < campaign_.scenes.size()) {
+      campaign_.scenes[editor_state_.scene_].snapshot = CleanTemplateSnapshot(scene_);
+      campaign_.active = editor_state_.scene_;
     }
     RequestCampaignSave();
     if (!campaign_saver_.Flush()) {
       menu_.status = "Не удалось сохранить кампанию";
-      editor_status_.Set(menu_.status);
+      editor_state_.status_.Set(menu_.status);
       return false;
     }
     campaign_file_loaded_ = true;
@@ -344,7 +344,7 @@ auto App::StartHost() -> bool {
   if (!net_server_.Start(port, menu_.password)) {
     menu_.status = "Не удалось открыть порт " + std::to_string(port);
     if (in_editor_) {
-      editor_status_.Set(menu_.status);
+      editor_state_.status_.Set(menu_.status);
     }
     return false;
   }
@@ -426,7 +426,7 @@ auto App::StartClient() -> bool {
   client_connected_ = false;
   claimed_once_ = false;
   in_game_ = false;
-  version_mismatch_.reset();
+  update_state_.mismatch_.reset();
   help_active_ = false;
   log_scroll_.ToNewest();
   log_top_ = 0.0F;
@@ -451,31 +451,31 @@ auto App::StartEditor() -> void {
   menu_.status.clear();
   // Редактор видит только авторский файл: партия с диска не подмешивается.
   (void)LoadSelectedCampaign(LoadMode::kEditor);
-  editor_status_.Clear();
+  editor_state_.status_.Clear();
   if (!menu_.status.empty()) {
-    editor_status_.Set(menu_.status);
+    editor_state_.status_.Set(menu_.status);
   }
-  delete_editor_token_.Clear();
-  editor_drag_token_ = 0;
+  editor_state_.delete_token_.Clear();
+  editor_state_.drag_token_ = 0;
   CancelEditorTokenRename();
   CancelEditorBackgroundEdit();
   CloseSheet();
-  editor_panel_visible_ = true;
+  editor_state_.panel_visible_ = true;
   // Редактор начинает с активной сцены кампании; F5 пишет именно её.
   if (campaign_.active < campaign_.scenes.size()) {
-    editor_scene_ = campaign_.active;
-    scene_ = campaign_.scenes[editor_scene_].snapshot;
+    editor_state_.scene_ = campaign_.active;
+    scene_ = campaign_.scenes[editor_state_.scene_].snapshot;
     scene_.encounter = Encounter{};
   } else {
-    editor_scene_ = 0;
+    editor_state_.scene_ = 0;
   }
-  editor_scenes_active_ = false;
-  editor_scenes_selected_ = editor_scene_;
-  editor_scenes_status_.Clear();
-  editor_scene_edit_ = false;
-  editor_scene_edit_buffer_.clear();
-  editor_scene_edit_ignore_text_ = false;
-  delete_editor_scene_.Clear();
+  editor_state_.scenes_active_ = false;
+  editor_state_.scenes_selected_ = editor_state_.scene_;
+  editor_state_.scenes_status_.Clear();
+  editor_state_.scene_edit_ = false;
+  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_ignore_text_ = false;
+  editor_state_.delete_scene_.Clear();
   EndEditorStroke();
   ClearUndo();
   selected_id_ = 0;
@@ -541,7 +541,7 @@ auto App::ExitToMenu() -> void {
   chat_.Close();
   help_active_ = false;
   history_active_ = false;
-  sheet_active_ = false;
+  sheet_state_.active_ = false;
   bestiary_active_ = false;
   conditions_active_ = false;
   scenes_active_ = false;
@@ -608,8 +608,8 @@ auto App::LoadFont() -> void {
 auto App::Iterate() -> void {
   // Статусы панелей гаснут сами: подсказка возвращается через 3 секунды.
   const auto status_now = std::chrono::steady_clock::now();
-  editor_status_.Expire(status_now);
-  editor_scenes_status_.Expire(status_now);
+  editor_state_.status_.Expire(status_now);
+  editor_state_.scenes_status_.Expire(status_now);
 
   if (text_ != nullptr) {
     text_->BeginFrame();
@@ -634,39 +634,39 @@ auto App::Iterate() -> void {
     }
     DrawTokens(renderer_, scene_.tokens, camera_.cell_size, camera_.x,
                camera_.y, text_.get(), selected_id_, 0, &editor_art);
-    if (editor_panel_visible_) {
-      const std::string map_name = editor_scene_ < campaign_.scenes.size()
-                                       ? campaign_.scenes[editor_scene_].name
+    if (editor_state_.panel_visible_) {
+      const std::string map_name = editor_state_.scene_ < campaign_.scenes.size()
+                                       ? campaign_.scenes[editor_state_.scene_].name
                                        : std::string{};
       std::string edit_label;
       std::string edit_buffer;
-      if (editor_background_edit_) {
+      if (editor_state_.background_edit_) {
         edit_label = std::string(strings::kEditorBackgroundLabel);
-        edit_buffer = editor_background_buffer_;
-      } else if (editor_token_edit_) {
+        edit_buffer = editor_state_.background_buffer_;
+      } else if (editor_state_.token_edit_) {
         edit_label = std::string(strings::kEditorTokenNameLabel);
-        edit_buffer = editor_token_edit_buffer_;
+        edit_buffer = editor_state_.token_edit_buffer_;
       }
-      DrawEditorPanel(renderer_, text_.get(), scene_, editor_brush_,
-                      editor_scene_, campaign_.scenes.size(), map_name,
-                      editor_status_.Text(), selected_id_, edit_label,
+      DrawEditorPanel(renderer_, text_.get(), scene_, editor_state_.brush_,
+                      editor_state_.scene_, campaign_.scenes.size(), map_name,
+                      editor_state_.status_.Text(), selected_id_, edit_label,
                       edit_buffer);
     }
-    if (editor_scenes_active_) {
-      const std::string edit_label = editor_scene_edit_
+    if (editor_state_.scenes_active_) {
+      const std::string edit_label = editor_state_.scene_edit_
                                          ? std::string(strings::kSceneNameLabel)
                                          : std::string{};
       DrawScenesPanel(renderer_, text_.get(), campaign_.scenes,
-                      campaign_.active, editor_scenes_selected_, edit_label,
-                      editor_scene_edit_buffer_, editor_scenes_status_.Text(),
+                      campaign_.active, editor_state_.scenes_selected_, edit_label,
+                      editor_state_.scene_edit_buffer_, editor_state_.scenes_status_.Text(),
                       strings::kEditorScenesHint);
     }
-    if (editor_inspector_active_) {
+    if (editor_state_.inspector_active_) {
       DrawEditorInspector(
           renderer_, text_.get(),
-          EditorInspectorView{.cell = editor_inspector_cell_,
+          EditorInspectorView{.cell = editor_state_.inspector_cell_,
                               .fields = EditorInspectorFields(),
-                              .active = editor_inspector_field_});
+                              .active = editor_state_.inspector_field_});
     }
     if (bestiary_active_) {
       DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,

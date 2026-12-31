@@ -216,7 +216,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
     return;
   }
 
-  if (sheet_active_) {
+  if (sheet_state_.active_) {
     switch (event.type) {
       case SDL_EVENT_TEXT_INPUT:
         HandleSheetTextInput(event.text.text);
@@ -226,7 +226,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
         break;
       case SDL_EVENT_MOUSE_WHEEL:
         if (event.wheel.y != 0.0F &&
-            SheetPageOf(sheet_field_) == SheetPage::kEquipment) {
+            SheetPageOf(sheet_state_.field_) == SheetPage::kEquipment) {
           ScrollSheetEquipment(event.wheel.y > 0.0F ? -1 : 1);
         }
         break;
@@ -327,7 +327,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
   }
 
   if (in_editor_) {
-    if (editor_background_edit_) {
+    if (editor_state_.background_edit_) {
       switch (event.type) {
         case SDL_EVENT_TEXT_INPUT:
           HandleEditorBackgroundTextInput(event.text.text);
@@ -340,13 +340,13 @@ auto App::HandleEvent(SDL_Event event) -> void {
       }
       return;
     }
-    if (editor_inspector_active_) {
+    if (editor_state_.inspector_active_) {
       if (event.type == SDL_EVENT_KEY_DOWN) {
         HandleEditorInspectorKeyDown(event.key);
       }
       return;
     }
-    if (editor_token_edit_) {
+    if (editor_state_.token_edit_) {
       switch (event.type) {
         case SDL_EVENT_TEXT_INPUT:
           HandleEditorTokenTextInput(event.text.text);
@@ -359,7 +359,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
       }
       return;
     }
-    if (editor_scenes_active_) {
+    if (editor_state_.scenes_active_) {
       switch (event.type) {
         case SDL_EVENT_TEXT_INPUT:
           HandleEditorScenesTextInput(event.text.text);
@@ -388,8 +388,8 @@ auto App::HandleEvent(SDL_Event event) -> void {
         HandlePanMotion(event.motion);
         if (panning_) {
           EndEditorStroke();
-        } else if (editor_drag_token_ != 0) {
-          MoveEditorToken(editor_drag_token_,
+        } else if (editor_state_.drag_token_ != 0) {
+          MoveEditorToken(editor_state_.drag_token_,
                           CellFromPixel(event.motion.x, event.motion.y));
         } else {
           ContinueEditorStroke(CellFromPixel(event.motion.x, event.motion.y));
@@ -403,7 +403,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
         break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
         // Потеря фокуса отпускает кнопку мыши, не дожидаясь MOUSE_UP.
-        editor_drag_token_ = 0;
+        editor_state_.drag_token_ = 0;
         EndEditorStroke();
         panning_ = false;
         break;
@@ -861,7 +861,7 @@ auto App::PruneStaleViewState() -> void {
     measure_start_.reset();
     measure_end_.reset();
   }
-  if (sheet_active_ && !has_token(sheet_token_id_)) {
+  if (sheet_state_.active_ && !has_token(sheet_state_.token_id_)) {
     CloseSheet();
   }
   if (conditions_active_ && !has_token(conditions_token_id_)) {

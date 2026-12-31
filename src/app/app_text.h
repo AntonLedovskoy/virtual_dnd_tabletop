@@ -1,19 +1,17 @@
 #pragma once
 
-#include "app/app.h"
-
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
+
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "app/app.h"
 #include "core/chat_command.h"
 #include "core/scene_io.h"
 #include "core/update.h"
 #include "core/utf8.h"
-
-namespace dnd {
 
 inline auto NextTokenColor(const Token& token) -> std::uint32_t {
   const std::uint32_t current =
@@ -26,7 +24,6 @@ inline auto NextTokenColor(const Token& token) -> std::uint32_t {
   }
   return kTokenPalette.front();
 }
-
 
 inline auto BuildSnapshot() -> GameSnapshot {
   GridMap map(kMapWidth, kMapHeight);
@@ -78,14 +75,12 @@ inline auto CleanTemplateSnapshot(GameSnapshot snapshot) -> GameSnapshot {
   return snapshot;
 }
 
-
 inline auto ScenePath() -> std::filesystem::path {
   if (const char* base = SDL_GetBasePath()) {
     return std::filesystem::path(base) / "scene.dndscene";
   }
   return {"scene.dndscene"};
 }
-
 
 inline auto SessionLogPath() -> std::filesystem::path {
   if (const char* base = SDL_GetBasePath()) {
@@ -103,11 +98,9 @@ inline auto BaseDirectory() -> std::filesystem::path {
   return {};
 }
 
-
 inline auto AssetPath(std::string_view name) -> std::filesystem::path {
   return BaseDirectory() / std::string(name);
 }
-
 
 inline auto ParseNumber(std::string_view text, int& value) -> bool {
   if (text.empty()) {
@@ -123,7 +116,6 @@ inline auto ParseNumber(std::string_view text, int& value) -> bool {
   value = parsed;
   return true;
 }
-
 
 inline auto ParseSignedNumber(std::string_view text, int& value) -> bool {
   if (text.empty()) {
@@ -190,8 +182,9 @@ inline auto ChatUsageText(ChatCommandError error) -> std::string_view {
 // Добавляет цифры (и минус, если он разрешён) из text в buffer, пропуская
 // всё остальное и не выпуская значение за пределы minimum..maximum.
 
-inline auto AppendBoundedNumber(std::string& buffer, const char* text, int minimum,
-                         int maximum, bool allow_negative) -> void {
+inline auto AppendBoundedNumber(std::string& buffer, const char* text,
+                                int minimum, int maximum, bool allow_negative)
+    -> void {
   if (text == nullptr) {
     return;
   }
@@ -249,7 +242,6 @@ inline auto RollLabel(std::string_view kind, std::string_view token_name)
   return prefix + name + ")";
 }
 
-
 inline auto FormatBonus(int bonus) -> std::string {
   if (bonus > 0) {
     return "+" + std::to_string(bonus);
@@ -260,7 +252,6 @@ inline auto FormatBonus(int bonus) -> std::string {
   return {};
 }
 
-
 inline auto TrimText(std::string_view text) -> std::string_view {
   while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
     text.remove_prefix(1);
@@ -270,7 +261,6 @@ inline auto TrimText(std::string_view text) -> std::string_view {
   }
   return text;
 }
-
 
 inline auto PointInside(const SDL_FRect& rect, float x, float y) -> bool {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.w &&
@@ -297,5 +287,3 @@ inline auto LoadWindowIcon() -> SDL_Surface* {
   SDL_CloseIO(stream);
   return surface;
 }
-
-}  // namespace dnd

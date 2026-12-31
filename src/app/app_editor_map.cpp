@@ -107,53 +107,53 @@ constexpr std::size_t kMaxLabelBytes = 64;
 #include "app/app_text.h"
 
 auto App::HandleEditorBackgroundTextInput(const char* text) -> void {
-  if (!editor_background_edit_ || text == nullptr) {
+  if (!editor_state_.background_edit_ || text == nullptr) {
     return;
   }
   // Первый TEXT_INPUT — это сама клавиша M, её не вводим.
-  if (editor_background_ignore_text_) {
-    editor_background_ignore_text_ = false;
+  if (editor_state_.background_ignore_text_) {
+    editor_state_.background_ignore_text_ = false;
     return;
   }
-  AppendUtf8(editor_background_buffer_, text, kMaxImageNameLength);
+  AppendUtf8(editor_state_.background_buffer_, text, kMaxImageNameLength);
 }
 
 
 auto App::HandleEditorBackgroundKeyDown(const SDL_KeyboardEvent& key) -> void {
-  if (!editor_background_edit_) {
+  if (!editor_state_.background_edit_) {
     return;
   }
   if (key.key == SDLK_ESCAPE) {
     CancelEditorBackgroundEdit();
-    editor_status_.Clear();
+    editor_state_.status_.Clear();
   } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
     CommitEditorBackgroundEdit();
   } else if (key.key == SDLK_BACKSPACE) {
-    EraseLastCodePoint(editor_background_buffer_);
+    EraseLastCodePoint(editor_state_.background_buffer_);
   }
 }
 
 
 auto App::BeginEditorBackgroundEdit() -> void {
-  editor_background_edit_ = true;
-  editor_background_buffer_.clear();
-  editor_background_ignore_text_ = true;
-  editor_status_.Set(std::string(strings::kEditorBackgroundHint));
+  editor_state_.background_edit_ = true;
+  editor_state_.background_buffer_.clear();
+  editor_state_.background_ignore_text_ = true;
+  editor_state_.status_.Set(std::string(strings::kEditorBackgroundHint));
 }
 
 
 auto App::CancelEditorBackgroundEdit() -> void {
-  editor_background_edit_ = false;
-  editor_background_buffer_.clear();
-  editor_background_ignore_text_ = false;
+  editor_state_.background_edit_ = false;
+  editor_state_.background_buffer_.clear();
+  editor_state_.background_ignore_text_ = false;
 }
 
 
 auto App::CommitEditorBackgroundEdit() -> void {
-  if (!editor_background_edit_) {
+  if (!editor_state_.background_edit_) {
     return;
   }
-  const std::string text(TrimText(editor_background_buffer_));
+  const std::string text(TrimText(editor_state_.background_buffer_));
   MapBackground next = scene_.background;
   if (text.empty() || text == "off") {
     next = MapBackground{};
@@ -162,12 +162,12 @@ auto App::CommitEditorBackgroundEdit() -> void {
     const ChatCommand command =
         ParseChatCommand(text.starts_with("/map") ? text : "/map " + text);
     if (!ApplyMapCommand(next, command)) {
-      editor_status_.Set(std::string(strings::kEditorBackgroundInvalid));
+      editor_state_.status_.Set(std::string(strings::kEditorBackgroundInvalid));
       return;
     }
   }
   scene_.background = std::move(next);
-  editor_status_.Set(scene_.background.image.empty()
+  editor_state_.status_.Set(scene_.background.image.empty()
                          ? std::string(strings::kEditorBackgroundCleared)
                          : std::string(strings::kEditorBackgroundSet) +
                                scene_.background.image + " (" +
@@ -183,7 +183,7 @@ auto App::HandleEditorKeyDown(const SDL_KeyboardEvent& key) -> void {
     case SDLK_ESCAPE:
       CancelEditorTokenRename();
       CancelEditorBackgroundEdit();
-      editor_drag_token_ = 0;
+      editor_state_.drag_token_ = 0;
       in_editor_ = false;
       menu_.tab = MenuTab::kHost;
       menu_.status.clear();
@@ -197,7 +197,7 @@ auto App::HandleEditorKeyDown(const SDL_KeyboardEvent& key) -> void {
       OpenEditorScenes();
       return;
     case SDLK_F2:
-      editor_panel_visible_ = !editor_panel_visible_;
+      editor_state_.panel_visible_ = !editor_state_.panel_visible_;
       return;
     case SDLK_F4: {
       // Освещённость всей сцены: яркий → тёмный → тусклый.
@@ -209,7 +209,7 @@ auto App::HandleEditorKeyDown(const SDL_KeyboardEvent& key) -> void {
       } else if (next == 1) {
         name = "тусклый";
       }
-      editor_status_.Set(std::string(strings::kEditorAmbientLight) + name);
+      editor_state_.status_.Set(std::string(strings::kEditorAmbientLight) + name);
       return;
     }
     case SDLK_F5:
@@ -235,51 +235,51 @@ auto App::HandleEditorKeyDown(const SDL_KeyboardEvent& key) -> void {
       ResizeScene(scene_.map.Width(), scene_.map.Height() + 1);
       return;
     case SDLK_1:
-      editor_brush_ = EditorBrush::kWall;
+      editor_state_.brush_ = EditorBrush::kWall;
       return;
     case SDLK_2:
-      editor_brush_ = EditorBrush::kFloor;
+      editor_state_.brush_ = EditorBrush::kFloor;
       return;
     case SDLK_3:
-      editor_brush_ = EditorBrush::kTree;
+      editor_state_.brush_ = EditorBrush::kTree;
       return;
     case SDLK_4:
-      editor_brush_ = EditorBrush::kWater;
+      editor_state_.brush_ = EditorBrush::kWater;
       return;
     case SDLK_5:
-      editor_brush_ = EditorBrush::kPit;
+      editor_state_.brush_ = EditorBrush::kPit;
       return;
     case SDLK_6:
-      editor_brush_ = EditorBrush::kLava;
+      editor_state_.brush_ = EditorBrush::kLava;
       return;
     case SDLK_7:
-      editor_brush_ = EditorBrush::kRoad;
+      editor_state_.brush_ = EditorBrush::kRoad;
       return;
     case SDLK_8:
       // Одна клавиша на трудную местность: болото → заросли → снег → грязь.
-      switch (editor_brush_) {
+      switch (editor_state_.brush_) {
         case EditorBrush::kSwamp:
-          editor_brush_ = EditorBrush::kBrush;
+          editor_state_.brush_ = EditorBrush::kBrush;
           break;
         case EditorBrush::kBrush:
-          editor_brush_ = EditorBrush::kSnow;
+          editor_state_.brush_ = EditorBrush::kSnow;
           break;
         case EditorBrush::kSnow:
-          editor_brush_ = EditorBrush::kMud;
+          editor_state_.brush_ = EditorBrush::kMud;
           break;
         default:
-          editor_brush_ = EditorBrush::kSwamp;
+          editor_state_.brush_ = EditorBrush::kSwamp;
           break;
       }
       return;
     case SDLK_9:
       // Shift+9 — затемнение клетки, 9 — освещённость по кругу.
-      editor_brush_ = (key.mod & SDL_KMOD_SHIFT) != 0
+      editor_state_.brush_ = (key.mod & SDL_KMOD_SHIFT) != 0
                           ? EditorBrush::kObscurement
                           : EditorBrush::kLight;
       return;
     case SDLK_0:
-      editor_brush_ = EditorBrush::kLightClear;
+      editor_state_.brush_ = EditorBrush::kLightClear;
       return;
     case SDLK_G:
       OpenEditorInspector();
@@ -320,58 +320,58 @@ auto App::OpenEditorInspector() -> void {
     return;
   }
   EndEditorStroke();
-  editor_drag_token_ = 0;
-  editor_inspector_active_ = true;
-  editor_inspector_cell_ = cell;
-  editor_inspector_field_ = 0;
-  editor_inspector_props_ = scene_.map.PropsAt(cell);
-  editor_inspector_cover_side_ = 0;
-  editor_inspector_cover_level_ =
-      CoverOnSide(editor_inspector_props_.cover_sides, 0);
+  editor_state_.drag_token_ = 0;
+  editor_state_.inspector_active_ = true;
+  editor_state_.inspector_cell_ = cell;
+  editor_state_.inspector_field_ = 0;
+  editor_state_.inspector_props_ = scene_.map.PropsAt(cell);
+  editor_state_.inspector_cover_side_ = 0;
+  editor_state_.inspector_cover_level_ =
+      CoverOnSide(editor_state_.inspector_props_.cover_sides, 0);
 }
 
 
-auto App::CloseEditorInspector() -> void { editor_inspector_active_ = false; }
+auto App::CloseEditorInspector() -> void { editor_state_.inspector_active_ = false; }
 
 
 auto App::ApplyEditorInspector() -> void {
-  if (!editor_inspector_active_ ||
-      !scene_.map.Contains(editor_inspector_cell_)) {
+  if (!editor_state_.inspector_active_ ||
+      !scene_.map.Contains(editor_state_.inspector_cell_)) {
     return;
   }
-  CellProps props = editor_inspector_props_;
-  SetCoverOnSide(props.cover_sides, editor_inspector_cover_side_,
-                 editor_inspector_cover_level_);
-  scene_.map.SetProps(editor_inspector_cell_, props);
+  CellProps props = editor_state_.inspector_props_;
+  SetCoverOnSide(props.cover_sides, editor_state_.inspector_cover_side_,
+                 editor_state_.inspector_cover_level_);
+  scene_.map.SetProps(editor_state_.inspector_cell_, props);
   scene_.encounter = Encounter{};
-  editor_status_.Set(std::string(strings::kInspectorApplied));
+  editor_state_.status_.Set(std::string(strings::kInspectorApplied));
 }
 
 
 auto App::HandleEditorInspectorKeyDown(const SDL_KeyboardEvent& key) -> void {
-  if (!editor_inspector_active_) {
+  if (!editor_state_.inspector_active_) {
     return;
   }
   switch (key.key) {
     case SDLK_ESCAPE:
       CloseEditorInspector();
-      editor_status_.Clear();
+      editor_state_.status_.Clear();
       return;
     case SDLK_TAB:
     case SDLK_DOWN:
-      editor_inspector_field_ =
-          (editor_inspector_field_ + 1) % static_cast<int>(kInspectorFields);
+      editor_state_.inspector_field_ =
+          (editor_state_.inspector_field_ + 1) % static_cast<int>(kInspectorFields);
       return;
     case SDLK_UP:
-      editor_inspector_field_ =
-          (editor_inspector_field_ + static_cast<int>(kInspectorFields) - 1) %
+      editor_state_.inspector_field_ =
+          (editor_state_.inspector_field_ + static_cast<int>(kInspectorFields) - 1) %
           static_cast<int>(kInspectorFields);
       return;
     case SDLK_LEFT:
     case SDLK_RIGHT: {
       const int step = key.key == SDLK_RIGHT ? 1 : -1;
-      CellProps& props = editor_inspector_props_;
-      switch (static_cast<InspectorField>(editor_inspector_field_)) {
+      CellProps& props = editor_state_.inspector_props_;
+      switch (static_cast<InspectorField>(editor_state_.inspector_field_)) {
         case InspectorField::kWater:
           props.water = static_cast<WaterDepth>(
               (static_cast<int>(props.water) + step + 3) % 3);
@@ -420,15 +420,15 @@ auto App::HandleEditorInspectorKeyDown(const SDL_KeyboardEvent& key) -> void {
           }
           break;
         case InspectorField::kCoverSide:
-          editor_inspector_cover_side_ =
-              (editor_inspector_cover_side_ + step + kCoverSides) % kCoverSides;
-          editor_inspector_cover_level_ =
-              CoverOnSide(props.cover_sides, editor_inspector_cover_side_);
+          editor_state_.inspector_cover_side_ =
+              (editor_state_.inspector_cover_side_ + step + kCoverSides) % kCoverSides;
+          editor_state_.inspector_cover_level_ =
+              CoverOnSide(props.cover_sides, editor_state_.inspector_cover_side_);
           break;
         case InspectorField::kCoverLevel: {
           const int level =
-              (static_cast<int>(editor_inspector_cover_level_) + step + 4) % 4;
-          editor_inspector_cover_level_ = static_cast<CoverLevel>(level);
+              (static_cast<int>(editor_state_.inspector_cover_level_) + step + 4) % 4;
+          editor_state_.inspector_cover_level_ = static_cast<CoverLevel>(level);
           break;
         }
         case InspectorField::kLight: {
@@ -466,7 +466,7 @@ auto App::HandleEditorInspectorKeyDown(const SDL_KeyboardEvent& key) -> void {
 
 auto App::EditorInspectorFields() const
     -> std::vector<std::pair<std::string, std::string>> {
-  const CellProps& props = editor_inspector_props_;
+  const CellProps& props = editor_state_.inspector_props_;
   std::vector<std::pair<std::string, std::string>> fields;
   const auto add = [&fields](std::string_view label,
                              std::string value) -> void {
@@ -511,11 +511,11 @@ auto App::EditorInspectorFields() const
   constexpr std::array<std::string_view, kCoverSides> sides{"север", "восток",
                                                             "юг", "запад"};
   add(strings::kInspectorCoverSide,
-      std::string(sides[editor_inspector_cover_side_ % kCoverSides]));
+      std::string(sides[editor_state_.inspector_cover_side_ % kCoverSides]));
   constexpr std::array<std::string_view, 4> levels{"нет", "половина",
                                                    "три четверти", "полное"};
   add(strings::kInspectorCoverLevel,
-      std::string(levels[static_cast<int>(editor_inspector_cover_level_) % 4]));
+      std::string(levels[static_cast<int>(editor_state_.inspector_cover_level_) % 4]));
   constexpr std::array<std::string_view, 4> light_names{"тёмный", "тусклый",
                                                         "яркий", "как сцена"};
   add(strings::kInspectorLight,
@@ -530,39 +530,39 @@ auto App::EditorInspectorFields() const
 
 auto App::OpenEditorScenes() -> void {
   EndEditorStroke();
-  editor_drag_token_ = 0;
+  editor_state_.drag_token_ = 0;
   CancelEditorTokenRename();
-  editor_scenes_active_ = true;
-  editor_scenes_selected_ = editor_scene_;
-  editor_scenes_status_.Clear();
-  editor_scene_edit_ = false;
-  editor_scene_edit_buffer_.clear();
-  editor_scene_edit_ignore_text_ = false;
-  delete_editor_scene_.Clear();
+  editor_state_.scenes_active_ = true;
+  editor_state_.scenes_selected_ = editor_state_.scene_;
+  editor_state_.scenes_status_.Clear();
+  editor_state_.scene_edit_ = false;
+  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_ignore_text_ = false;
+  editor_state_.delete_scene_.Clear();
 }
 
 
 auto App::CloseEditorScenes() -> void {
-  editor_scenes_active_ = false;
-  editor_scenes_status_.Clear();
+  editor_state_.scenes_active_ = false;
+  editor_state_.scenes_status_.Clear();
   CancelEditorSceneRename();
-  delete_editor_scene_.Clear();
+  editor_state_.delete_scene_.Clear();
 }
 
 
 auto App::HandleEditorScenesMouseDown(const SDL_MouseButtonEvent& button)
     -> void {
-  if (button.button != SDL_BUTTON_LEFT || editor_scene_edit_) {
+  if (button.button != SDL_BUTTON_LEFT || editor_state_.scene_edit_) {
     return;
   }
   const std::size_t index =
       SceneRowAt(renderer_, text_.get(), campaign_.scenes,
-                 editor_scenes_selected_, button.x, button.y);
+                 editor_state_.scenes_selected_, button.x, button.y);
   if (index == kNoScene) {
     return;
   }
-  editor_scenes_selected_ = index;
-  editor_scenes_status_.Clear();
+  editor_state_.scenes_selected_ = index;
+  editor_state_.scenes_status_.Clear();
   if (button.clicks >= 2) {
     SwitchEditorScene(index);
   }
@@ -570,14 +570,14 @@ auto App::HandleEditorScenesMouseDown(const SDL_MouseButtonEvent& button)
 
 
 auto App::HandleEditorScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
-  if (editor_scene_edit_) {
+  if (editor_state_.scene_edit_) {
     if (key.key == SDLK_ESCAPE) {
       CancelEditorSceneRename();
     } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
       CommitEditorSceneRename();
     } else if (key.key == SDLK_BACKSPACE) {
-      EraseLastCodePoint(editor_scene_edit_buffer_);
-      editor_scenes_status_.Clear();
+      EraseLastCodePoint(editor_state_.scene_edit_buffer_);
+      editor_state_.scenes_status_.Clear();
     }
     return;
   }
@@ -587,16 +587,16 @@ auto App::HandleEditorScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
       CloseEditorScenes();
       return;
     case SDLK_UP:
-      editor_scenes_selected_ =
-          StepIndex(editor_scenes_selected_, -1, campaign_.scenes.size());
+      editor_state_.scenes_selected_ =
+          StepIndex(editor_state_.scenes_selected_, -1, campaign_.scenes.size());
       return;
     case SDLK_DOWN:
-      editor_scenes_selected_ =
-          StepIndex(editor_scenes_selected_, 1, campaign_.scenes.size());
+      editor_state_.scenes_selected_ =
+          StepIndex(editor_state_.scenes_selected_, 1, campaign_.scenes.size());
       return;
     case SDLK_RETURN:
     case SDLK_KP_ENTER:
-      SwitchEditorScene(editor_scenes_selected_);
+      SwitchEditorScene(editor_state_.scenes_selected_);
       return;
     case SDLK_N:
       CreateEditorScene();
@@ -617,7 +617,7 @@ auto App::HandleEditorScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
     const std::optional<std::size_t> index = IndexForDigit(
         static_cast<int>(key.key - SDLK_1) + 1, campaign_.scenes.size());
     if (index.has_value()) {
-      editor_scenes_selected_ = *index;
+      editor_state_.scenes_selected_ = *index;
       SwitchEditorScene(*index);
     }
   }
@@ -625,78 +625,78 @@ auto App::HandleEditorScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
 
 
 auto App::HandleEditorScenesTextInput(const char* text) -> void {
-  if (!editor_scene_edit_ || text == nullptr) {
+  if (!editor_state_.scene_edit_ || text == nullptr) {
     return;
   }
   // Первый TEXT_INPUT — это сама клавиша R, её не вводим.
-  if (editor_scene_edit_ignore_text_) {
-    editor_scene_edit_ignore_text_ = false;
+  if (editor_state_.scene_edit_ignore_text_) {
+    editor_state_.scene_edit_ignore_text_ = false;
     return;
   }
-  AppendUtf8(editor_scene_edit_buffer_, text, kMaxSceneNameLength);
-  editor_scenes_status_.Clear();
+  AppendUtf8(editor_state_.scene_edit_buffer_, text, kMaxSceneNameLength);
+  editor_state_.scenes_status_.Clear();
 }
 
 
 auto App::BeginEditorSceneRename() -> void {
-  if (editor_scenes_selected_ >= campaign_.scenes.size()) {
+  if (editor_state_.scenes_selected_ >= campaign_.scenes.size()) {
     return;
   }
-  editor_scene_edit_ = true;
+  editor_state_.scene_edit_ = true;
   // Имя набирается с нуля: старое стирать не нужно.
-  editor_scene_edit_buffer_.clear();
-  editor_scene_edit_ignore_text_ = true;
-  editor_scenes_status_.Clear();
+  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_ignore_text_ = true;
+  editor_state_.scenes_status_.Clear();
 }
 
 
 auto App::CancelEditorSceneRename() -> void {
-  editor_scene_edit_ = false;
-  editor_scene_edit_buffer_.clear();
-  editor_scene_edit_ignore_text_ = false;
+  editor_state_.scene_edit_ = false;
+  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_ignore_text_ = false;
 }
 
 
 auto App::CommitEditorSceneRename() -> void {
-  if (!editor_scene_edit_ ||
-      editor_scenes_selected_ >= campaign_.scenes.size()) {
+  if (!editor_state_.scene_edit_ ||
+      editor_state_.scenes_selected_ >= campaign_.scenes.size()) {
     CancelEditorSceneRename();
     return;
   }
-  std::string name(TrimText(editor_scene_edit_buffer_));
+  std::string name(TrimText(editor_state_.scene_edit_buffer_));
   if (name.empty()) {
-    editor_scenes_status_.Set(std::string(strings::kSceneNameEmpty));
+    editor_state_.scenes_status_.Set(std::string(strings::kSceneNameEmpty));
     return;
   }
   TruncateUtf8(name, kMaxSceneNameLength);
   // Проверки те же, что у панели сцен DM: пусто, длина и занятое имя.
-  if (!dnd::RenameScene(campaign_, editor_scenes_selected_, std::move(name))) {
-    editor_scenes_status_.Set(std::string(strings::kSceneNameTaken));
+  if (!dnd::RenameScene(campaign_, editor_state_.scenes_selected_, std::move(name))) {
+    editor_state_.scenes_status_.Set(std::string(strings::kSceneNameTaken));
     return;
   }
-  editor_status_.Set(std::string(strings::kEditorSceneRenamed) +
-                     campaign_.scenes[editor_scenes_selected_].name);
+  editor_state_.status_.Set(std::string(strings::kEditorSceneRenamed) +
+                     campaign_.scenes[editor_state_.scenes_selected_].name);
   CancelEditorSceneRename();
-  editor_scenes_status_.Clear();
+  editor_state_.scenes_status_.Clear();
   SaveCampaign();
 }
 
 
 auto App::RequestDeleteEditorScene() -> void {
-  if (editor_scenes_selected_ >= campaign_.scenes.size()) {
+  if (editor_state_.scenes_selected_ >= campaign_.scenes.size()) {
     return;
   }
   if (!CanDeleteScene(campaign_)) {
-    editor_scenes_status_.Set(std::string(strings::kEditorLastScene));
-    delete_editor_scene_.Clear();
+    editor_state_.scenes_status_.Set(std::string(strings::kEditorLastScene));
+    editor_state_.delete_scene_.Clear();
     return;
   }
-  if (delete_editor_scene_.Request(editor_scenes_selected_,
+  if (editor_state_.delete_scene_.Request(editor_state_.scenes_selected_,
                                    std::chrono::steady_clock::now())) {
-    DeleteEditorScene(editor_scenes_selected_);
+    DeleteEditorScene(editor_state_.scenes_selected_);
     return;
   }
-  editor_scenes_status_.Set(std::string(strings::kDeleteConfirm));
+  editor_state_.scenes_status_.Set(std::string(strings::kDeleteConfirm));
 }
 
 
@@ -707,19 +707,19 @@ auto App::DeleteEditorScene(std::size_t index) -> void {
   EndEditorStroke();
   CancelEditorSceneRename();
   // Правки открытой карты не теряем: она уходит в кампанию до удаления.
-  if (editor_scene_ < campaign_.scenes.size()) {
-    campaign_.scenes[editor_scene_].snapshot = scene_;
+  if (editor_state_.scene_ < campaign_.scenes.size()) {
+    campaign_.scenes[editor_state_.scene_].snapshot = scene_;
   }
   const std::string name = campaign_.scenes[index].name;
   campaign_.scenes.erase(campaign_.scenes.begin() +
                          static_cast<std::ptrdiff_t>(index));
   const std::size_t next = IndexAfterDelete(index, campaign_.scenes.size());
-  const bool deleted_open = index == editor_scene_;
-  if (editor_scene_ > index) {
-    --editor_scene_;
+  const bool deleted_open = index == editor_state_.scene_;
+  if (editor_state_.scene_ > index) {
+    --editor_state_.scene_;
   }
   if (deleted_open) {
-    editor_scene_ = next;
+    editor_state_.scene_ = next;
     scene_ = campaign_.scenes[next].snapshot;
     scene_.encounter = Encounter{};
     selected_id_ = 0;
@@ -728,14 +728,14 @@ auto App::DeleteEditorScene(std::size_t index) -> void {
     panning_ = false;
     CenterCamera();
   }
-  campaign_.active = editor_scene_;
-  editor_scenes_selected_ = next;
-  delete_editor_token_.Clear();
-  editor_drag_token_ = 0;
+  campaign_.active = editor_state_.scene_;
+  editor_state_.scenes_selected_ = next;
+  editor_state_.delete_token_.Clear();
+  editor_state_.drag_token_ = 0;
   CancelEditorTokenRename();
   CloseSheet();
-  editor_scenes_status_.Clear();
-  editor_status_.Set(std::string(strings::kEditorSceneDeleted) + name);
+  editor_state_.scenes_status_.Clear();
+  editor_state_.status_.Set(std::string(strings::kEditorSceneDeleted) + name);
   SaveCampaign();
 }
 
@@ -746,46 +746,46 @@ auto App::SwitchEditorScene(std::size_t index) -> void {
   }
   EndEditorStroke();
   CancelEditorSceneRename();
-  if (index != editor_scene_ && editor_scene_ < campaign_.scenes.size()) {
+  if (index != editor_state_.scene_ && editor_state_.scene_ < campaign_.scenes.size()) {
     // Правки остаются в памяти кампании и сразу уходят на диск: Esc из
     // редактора не должен терять уже закрытую карту.
-    campaign_.scenes[editor_scene_].snapshot = scene_;
+    campaign_.scenes[editor_state_.scene_].snapshot = scene_;
   }
-  editor_scene_ = index;
+  editor_state_.scene_ = index;
   campaign_.active = index;
-  editor_scenes_selected_ = index;
+  editor_state_.scenes_selected_ = index;
   scene_ = campaign_.scenes[index].snapshot;
   scene_.encounter = Encounter{};
   selected_id_ = 0;
   dragging_ = false;
   drag_target_.reset();
   panning_ = false;
-  delete_editor_token_.Clear();
-  editor_drag_token_ = 0;
+  editor_state_.delete_token_.Clear();
+  editor_state_.drag_token_ = 0;
   CancelEditorTokenRename();
   CancelEditorBackgroundEdit();
   CloseSheet();
   CenterCamera();
   SaveCampaign();
-  editor_status_.Set(std::string(strings::kEditorSceneOpened) +
+  editor_state_.status_.Set(std::string(strings::kEditorSceneOpened) +
                      campaign_.scenes[index].name);
   CloseEditorScenes();
 }
 
 
 auto App::CreateEditorScene() -> void {
-  editor_scenes_status_.Clear();
+  editor_state_.scenes_status_.Clear();
   CancelEditorSceneRename();
   if (campaign_.scenes.size() >= kMaxCampaignScenes) {
-    editor_scenes_status_.Set("Достигнут предел числа сцен");
+    editor_state_.scenes_status_.Set("Достигнут предел числа сцен");
     return;
   }
-  if (editor_scene_ < campaign_.scenes.size()) {
-    campaign_.scenes[editor_scene_].snapshot = scene_;
+  if (editor_state_.scene_ < campaign_.scenes.size()) {
+    campaign_.scenes[editor_state_.scene_].snapshot = scene_;
   }
   std::string name = NextSceneName(campaign_);
   if (!IsSceneNameAvailable(campaign_, name)) {
-    editor_scenes_status_.Set(std::string(strings::kSceneNameTaken));
+    editor_state_.scenes_status_.Set(std::string(strings::kSceneNameTaken));
     return;
   }
   Scene scene{.id = NextSceneId(campaign_),
@@ -794,17 +794,17 @@ auto App::CreateEditorScene() -> void {
   scene.snapshot.encounter = Encounter{};
   campaign_.scenes.push_back(std::move(scene));
   campaign_.active = campaign_.scenes.size() - 1;
-  editor_scene_ = campaign_.active;
-  editor_scenes_selected_ = editor_scene_;
+  editor_state_.scene_ = campaign_.active;
+  editor_state_.scenes_selected_ = editor_state_.scene_;
   SaveCampaign();
-  editor_status_.Set(std::string(strings::kEditorSceneCreated) +
-                     campaign_.scenes[editor_scene_].name);
+  editor_state_.status_.Set(std::string(strings::kEditorSceneCreated) +
+                     campaign_.scenes[editor_state_.scene_].name);
 }
 
 
 auto App::HandleEditorMouseDown(const SDL_MouseButtonEvent& button) -> void {
   const SDL_FRect panel = EditorPanelBounds();
-  if (editor_panel_visible_ && PointInside(panel, button.x, button.y)) {
+  if (editor_state_.panel_visible_ && PointInside(panel, button.x, button.y)) {
     return;
   }
   if (button.button == SDL_BUTTON_MIDDLE) {
@@ -819,7 +819,7 @@ auto App::HandleEditorMouseDown(const SDL_MouseButtonEvent& button) -> void {
     // ЛКМ по токену выбирает его и тащит; кисть по токену не рисует.
     if (const Token* token = EditorTokenAt(cell); token != nullptr) {
       selected_id_ = token->id;
-      editor_drag_token_ = token->id;
+      editor_state_.drag_token_ = token->id;
       EndEditorStroke();
       return;
     }
@@ -838,7 +838,7 @@ auto App::HandleEditorMouseDown(const SDL_MouseButtonEvent& button) -> void {
 
 auto App::HandleEditorMouseUp(const SDL_MouseButtonEvent& button) -> void {
   // Любая отпущенная кнопка заканчивает штрих, а не только та, что начала.
-  editor_drag_token_ = 0;
+  editor_state_.drag_token_ = 0;
   EndEditorStroke();
   if (button.button == SDL_BUTTON_MIDDLE) {
     panning_ = false;

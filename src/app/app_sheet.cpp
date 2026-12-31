@@ -119,34 +119,34 @@ auto App::OpenSheet() -> void {
     ShowStatus(std::string(strings::kSheetNoAccess));
     return;
   }
-  sheet_active_ = true;
-  sheet_read_only_ = !in_editor_ && !IsDm();
+  sheet_state_.active_ = true;
+  sheet_state_.read_only_ = !in_editor_ && !IsDm();
   conditions_active_ = false;
   conditions_read_only_ = false;
   bestiary_active_ = false;
   actions_active_ = false;
   combat_active_ = false;
-  editor_token_edit_ = false;
-  editor_token_edit_buffer_.clear();
-  editor_token_edit_ignore_text_ = false;
-  sheet_token_id_ = token->id;
-  sheet_field_ = SheetField::kAc;
-  sheet_weapon_row_ = 0;
-  sheet_armor_row_ = 0;
-  sheet_weapon_scroll_ = 0;
-  sheet_armor_scroll_ = 0;
+  editor_state_.token_edit_ = false;
+  editor_state_.token_edit_buffer_.clear();
+  editor_state_.token_edit_ignore_text_ = false;
+  sheet_state_.token_id_ = token->id;
+  sheet_state_.field_ = SheetField::kAc;
+  sheet_state_.weapon_row_ = 0;
+  sheet_state_.armor_row_ = 0;
+  sheet_state_.weapon_scroll_ = 0;
+  sheet_state_.armor_scroll_ = 0;
   LoadSheetFields(*token);
 }
 
 
 auto App::LoadSheetFields(const Token& token) -> void {
-  sheet_text_ = FormatSheetText(token);
+  sheet_state_.text_ = FormatSheetText(token);
 }
 
 
 auto App::ShowStatus(std::string_view message) -> void {
   if (in_editor_) {
-    editor_status_.Set(std::string(message));
+    editor_state_.status_.Set(std::string(message));
     return;
   }
   view_.AddLocalLine(std::string(message));
@@ -155,10 +155,10 @@ auto App::ShowStatus(std::string_view message) -> void {
 
 auto App::SheetToken() const -> const Token* {
   if (in_editor_) {
-    return FindEditorToken(sheet_token_id_);
+    return FindEditorToken(sheet_state_.token_id_);
   }
   for (const Token& candidate : view_.Tokens()) {
-    if (candidate.id == sheet_token_id_) {
+    if (candidate.id == sheet_state_.token_id_) {
       return &candidate;
     }
   }
@@ -167,7 +167,7 @@ auto App::SheetToken() const -> const Token* {
 
 
 auto App::DrawActiveSheet() -> void {
-  if (!sheet_active_) {
+  if (!sheet_state_.active_) {
     return;
   }
   const Token* token = SheetToken();
@@ -176,28 +176,28 @@ auto App::DrawActiveSheet() -> void {
     return;
   }
   SheetEquipView equipment;
-  if (SheetPageOf(sheet_field_) == SheetPage::kEquipment) {
+  if (SheetPageOf(sheet_state_.field_) == SheetPage::kEquipment) {
     equipment.weapons = &weapons_;
     equipment.armors = &armors_;
-    equipment.weapon_row = sheet_weapon_row_;
-    equipment.armor_row = sheet_armor_row_;
-    equipment.weapon_scroll = sheet_weapon_scroll_;
-    equipment.armor_scroll = sheet_armor_scroll_;
+    equipment.weapon_row = sheet_state_.weapon_row_;
+    equipment.armor_row = sheet_state_.armor_row_;
+    equipment.weapon_scroll = sheet_state_.weapon_scroll_;
+    equipment.armor_scroll = sheet_state_.armor_scroll_;
   }
-  DrawSheetPanel(renderer_, text_.get(), *token, sheet_field_, sheet_text_,
-                 sheet_read_only_, equipment);
+  DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_, sheet_state_.text_,
+                 sheet_state_.read_only_, equipment);
 }
 
 
 auto App::CloseSheet() -> void {
-  sheet_active_ = false;
-  sheet_read_only_ = false;
-  sheet_token_id_ = 0;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
+  sheet_state_.token_id_ = 0;
 }
 
 
 auto App::SaveSheet() -> void {
-  if (sheet_read_only_) {
+  if (sheet_state_.read_only_) {
     CloseSheet();
     return;
   }
@@ -206,13 +206,13 @@ auto App::SaveSheet() -> void {
     return;
   }
   if (in_editor_) {
-    Token* token = FindEditorToken(sheet_token_id_);
+    Token* token = FindEditorToken(sheet_state_.token_id_);
     if (token == nullptr) {
       CloseSheet();
       return;
     }
     ApplySheetValues(*token, values);
-    editor_status_.Set(std::string(strings::kEditorSheetSaved) + token->name);
+    editor_state_.status_.Set(std::string(strings::kEditorSheetSaved) + token->name);
     CloseSheet();
     return;
   }
@@ -253,7 +253,7 @@ auto App::SaveSheet() -> void {
 
 
 auto App::ReadSheetValues(SheetValues& values) -> bool {
-  const SheetError error = ParseSheetValues(sheet_text_, values);
+  const SheetError error = ParseSheetValues(sheet_state_.text_, values);
   switch (error) {
     case SheetError::kNone:
       return true;
@@ -411,27 +411,27 @@ auto App::RollInitiative() -> void {
 
 
 auto App::HandleSheetTextInput(const char* text) -> void {
-  if (text == nullptr || sheet_read_only_) {
+  if (text == nullptr || sheet_state_.read_only_) {
     return;
   }
-  if (SheetFieldLocked(sheet_text_, sheet_field_)) {
+  if (SheetFieldLocked(sheet_state_.text_, sheet_state_.field_)) {
     return;
   }
-  std::string* buffer = SheetFieldText(sheet_text_, sheet_field_);
+  std::string* buffer = SheetFieldText(sheet_state_.text_, sheet_state_.field_);
   if (buffer == nullptr) {
     // Переключатели «Авто HP» и «Считать по характеристикам» меняются
     // пробелом или стрелками.
     return;
   }
-  if (sheet_field_ == SheetField::kHitDie) {
+  if (sheet_state_.field_ == SheetField::kHitDie) {
     AppendHitDieText(*buffer, text);
     return;
   }
-  if (sheet_field_ == SheetField::kMaxHp &&
-      (sheet_text_.auto_hp == "да" || sheet_text_.auto_hp == "1")) {
+  if (sheet_state_.field_ == SheetField::kMaxHp &&
+      (sheet_state_.text_.auto_hp == "да" || sheet_state_.text_.auto_hp == "1")) {
     return;
   }
-  if (sheet_field_ == SheetField::kDamage) {
+  if (sheet_state_.field_ == SheetField::kDamage) {
     std::string candidate = *buffer;
     candidate += text;
     if (IsDamageProfilePrefix(candidate) && candidate.size() <= 64) {
@@ -439,23 +439,23 @@ auto App::HandleSheetTextInput(const char* text) -> void {
     }
     return;
   }
-  if (sheet_field_ == SheetField::kResist ||
-      sheet_field_ == SheetField::kVulnerable ||
-      sheet_field_ == SheetField::kImmune) {
-    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_field_));
+  if (sheet_state_.field_ == SheetField::kResist ||
+      sheet_state_.field_ == SheetField::kVulnerable ||
+      sheet_state_.field_ == SheetField::kImmune) {
+    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_state_.field_));
     return;
   }
-  if (sheet_field_ == SheetField::kProficiencies ||
-      sheet_field_ == SheetField::kSaveProficiencies) {
-    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_field_));
+  if (sheet_state_.field_ == SheetField::kProficiencies ||
+      sheet_state_.field_ == SheetField::kSaveProficiencies) {
+    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_state_.field_));
     return;
   }
-  if (sheet_field_ == SheetField::kNotes) {
-    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_field_));
+  if (sheet_state_.field_ == SheetField::kNotes) {
+    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_state_.field_));
     return;
   }
   const std::optional<SheetNumberBounds> bounds =
-      SheetFieldBounds(sheet_field_);
+      SheetFieldBounds(sheet_state_.field_);
   if (bounds.has_value()) {
     AppendBoundedNumber(*buffer, text, bounds->minimum, bounds->maximum,
                         bounds->allow_negative);
@@ -472,56 +472,56 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
   // открывает чужой лист только для чтения, но характеристики ему видны.
   if (key.key == SDLK_TAB) {
     const bool back = (key.mod & SDL_KMOD_SHIFT) != 0;
-    sheet_field_ = StepSheetField(sheet_field_, back ? -1 : 1);
+    sheet_state_.field_ = StepSheetField(sheet_state_.field_, back ? -1 : 1);
     return;
   }
   if (key.key == SDLK_PAGEDOWN || key.key == SDLK_PAGEUP) {
     const int delta = key.key == SDLK_PAGEDOWN ? 1 : -1;
-    sheet_field_ =
-        FirstSheetField(NextSheetPage(SheetPageOf(sheet_field_), delta));
+    sheet_state_.field_ =
+        FirstSheetField(NextSheetPage(SheetPageOf(sheet_state_.field_), delta));
     return;
   }
   if (HandleSheetEquipmentKey(key)) {
     return;
   }
-  if (sheet_read_only_) {
+  if (sheet_state_.read_only_) {
     return;
   }
   if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
-    if (sheet_field_ == SheetField::kSpellList) {
+    if (sheet_state_.field_ == SheetField::kSpellList) {
       const Token* token = FindSelectedToken();
       if (token == nullptr) {
         view_.AddLocalLine(std::string(strings::kSelectToken));
         return;
       }
-      if (!sheet_text_.spell_list_raw.empty()) {
+      if (!sheet_state_.text_.spell_list_raw.empty()) {
         SendCommand(
             AddSpell{.id = token->id,
-                     .spell_id = std::move(sheet_text_.spell_list_raw)});
-        sheet_text_.spell_list_raw.clear();
+                     .spell_id = std::move(sheet_state_.text_.spell_list_raw)});
+        sheet_state_.text_.spell_list_raw.clear();
       }
       return;
     }
     SaveSheet();
     return;
   }
-  if ((sheet_field_ == SheetField::kAutoHp ||
-       sheet_field_ == SheetField::kAbilityMode) &&
+  if ((sheet_state_.field_ == SheetField::kAutoHp ||
+       sheet_state_.field_ == SheetField::kAbilityMode) &&
       (key.key == SDLK_SPACE || key.key == SDLK_LEFT ||
        key.key == SDLK_RIGHT)) {
-    std::string& toggle = sheet_field_ == SheetField::kAutoHp
-                              ? sheet_text_.auto_hp
-                              : sheet_text_.ability_mode;
+    std::string& toggle = sheet_state_.field_ == SheetField::kAutoHp
+                              ? sheet_state_.text_.auto_hp
+                              : sheet_state_.text_.ability_mode;
     toggle = toggle == "да" ? "нет" : "да";
     return;
   }
   if (key.key != SDLK_BACKSPACE) {
     return;
   }
-  if (SheetFieldLocked(sheet_text_, sheet_field_)) {
+  if (SheetFieldLocked(sheet_state_.text_, sheet_state_.field_)) {
     return;
   }
-  if (std::string* buffer = SheetFieldText(sheet_text_, sheet_field_);
+  if (std::string* buffer = SheetFieldText(sheet_state_.text_, sheet_state_.field_);
       buffer != nullptr) {
     EraseLastCodePoint(*buffer);
   }
@@ -529,18 +529,18 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
 
 
 auto App::ScrollSheetEquipment(int delta) -> void {
-  if (sheet_field_ == SheetField::kEquipWeapon) {
-    sheet_weapon_scroll_ = ScrollWindow(sheet_weapon_scroll_, delta,
+  if (sheet_state_.field_ == SheetField::kEquipWeapon) {
+    sheet_state_.weapon_scroll_ = ScrollWindow(sheet_state_.weapon_scroll_, delta,
                                         weapons_.size(), kEquipmentVisibleRows);
     return;
   }
-  sheet_armor_scroll_ = ScrollWindow(sheet_armor_scroll_, delta, armors_.size(),
+  sheet_state_.armor_scroll_ = ScrollWindow(sheet_state_.armor_scroll_, delta, armors_.size(),
                                      kEquipmentVisibleRows);
 }
 
 
 auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
-  if (SheetPageOf(sheet_field_) != SheetPage::kEquipment) {
+  if (SheetPageOf(sheet_state_.field_) != SheetPage::kEquipment) {
     return false;
   }
   const Token* token = SheetToken();
@@ -551,22 +551,22 @@ auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
   // PgUp/PgDn заняты сменой страницы, поэтому строки ходят только ↑/↓.
   if (key.key == SDLK_UP || key.key == SDLK_DOWN) {
     const int delta = key.key == SDLK_UP ? -1 : 1;
-    if (sheet_field_ == SheetField::kEquipWeapon) {
-      sheet_weapon_row_ = StepIndex(sheet_weapon_row_, delta, weapons_.size());
-      sheet_weapon_scroll_ = FollowRow(sheet_weapon_row_, sheet_weapon_scroll_,
+    if (sheet_state_.field_ == SheetField::kEquipWeapon) {
+      sheet_state_.weapon_row_ = StepIndex(sheet_state_.weapon_row_, delta, weapons_.size());
+      sheet_state_.weapon_scroll_ = FollowRow(sheet_state_.weapon_row_, sheet_state_.weapon_scroll_,
                                        weapons_.size(), kEquipmentVisibleRows);
     } else {
-      sheet_armor_row_ = StepIndex(sheet_armor_row_, delta, armors_.size());
-      sheet_armor_scroll_ = FollowRow(sheet_armor_row_, sheet_armor_scroll_,
+      sheet_state_.armor_row_ = StepIndex(sheet_state_.armor_row_, delta, armors_.size());
+      sheet_state_.armor_scroll_ = FollowRow(sheet_state_.armor_row_, sheet_state_.armor_scroll_,
                                       armors_.size(), kEquipmentVisibleRows);
     }
     return true;
   }
-  if (sheet_read_only_) {
+  if (sheet_state_.read_only_) {
     return true;
   }
   // U снимает оружие: в режиме характеристик остаётся безоружный удар.
-  if (key.key == SDLK_U && sheet_field_ == SheetField::kEquipWeapon) {
+  if (key.key == SDLK_U && sheet_state_.field_ == SheetField::kEquipWeapon) {
     SendCommand(EquipWeapon{.id = token->id, .item_id = std::string{}});
     return true;
   }
@@ -580,40 +580,40 @@ auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
 
 auto App::ApplySheetEquipmentRow() -> void {
   const Token* token = SheetToken();
-  if (token == nullptr || sheet_read_only_) {
+  if (token == nullptr || sheet_state_.read_only_) {
     return;
   }
   if (in_editor_) {
     // В редакторе токен правится на месте: команды отправлять некуда.
-    Token* edited = FindEditorToken(sheet_token_id_);
+    Token* edited = FindEditorToken(sheet_state_.token_id_);
     if (edited == nullptr) {
       return;
     }
-    if (sheet_field_ == SheetField::kEquipWeapon) {
-      if (sheet_weapon_row_ >= weapons_.size()) {
+    if (sheet_state_.field_ == SheetField::kEquipWeapon) {
+      if (sheet_state_.weapon_row_ >= weapons_.size()) {
         return;
       }
-      ApplyWeaponTemplate(*edited, weapons_[sheet_weapon_row_]);
+      ApplyWeaponTemplate(*edited, weapons_[sheet_state_.weapon_row_]);
       return;
     }
-    if (sheet_armor_row_ >= armors_.size()) {
+    if (sheet_state_.armor_row_ >= armors_.size()) {
       return;
     }
-    ApplyArmorTemplate(*edited, armors_[sheet_armor_row_]);
+    ApplyArmorTemplate(*edited, armors_[sheet_state_.armor_row_]);
     return;
   }
-  if (sheet_field_ == SheetField::kEquipWeapon) {
-    if (sheet_weapon_row_ >= weapons_.size()) {
+  if (sheet_state_.field_ == SheetField::kEquipWeapon) {
+    if (sheet_state_.weapon_row_ >= weapons_.size()) {
       return;
     }
     SendCommand(EquipWeapon{.id = token->id,
-                            .item_id = weapons_[sheet_weapon_row_].id});
+                            .item_id = weapons_[sheet_state_.weapon_row_].id});
     return;
   }
-  if (sheet_armor_row_ >= armors_.size()) {
+  if (sheet_state_.armor_row_ >= armors_.size()) {
     return;
   }
-  const ArmorTemplate& armor = armors_[sheet_armor_row_];
+  const ArmorTemplate& armor = armors_[sheet_state_.armor_row_];
   // Повторный Enter на надетом доспехе снимает его: возвращается ручной КД.
   if (HasArmorEquipped(*token, armor)) {
     SendCommand(SetArmor{.id = token->id,

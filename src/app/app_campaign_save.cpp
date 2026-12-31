@@ -107,31 +107,31 @@ constexpr std::size_t kMaxLabelBytes = 64;
 #include "app/app_text.h"
 
 auto App::SaveScene() -> void {
-  if (editor_scene_ >= campaign_.scenes.size()) {
-    editor_status_.Set("Сцена не выбрана");
+  if (editor_state_.scene_ >= campaign_.scenes.size()) {
+    editor_state_.status_.Set("Сцена не выбрана");
     return;
   }
   // Шаблон карты не несёт следов партии: туман, бой и часы остаются в
   // оверлее, в кампанию и scene.dndscene уходит чистый снимок.
   const GameSnapshot stored = CleanTemplateSnapshot(scene_);
   if (!WriteSnapshot(stored, ScenePath())) {
-    editor_status_.Set("Не удалось сохранить сцену");
+    editor_state_.status_.Set("Не удалось сохранить сцену");
     return;
   }
   scene_ = stored;
   // F5 пишет ту сцену, которую выбрал DM в панели редактора.
-  campaign_.scenes[editor_scene_].snapshot = stored;
-  campaign_.active = editor_scene_;
+  campaign_.scenes[editor_state_.scene_].snapshot = stored;
+  campaign_.active = editor_state_.scene_;
   SaveCampaign();
-  editor_status_.Set(std::string(strings::kEditorSceneSaved) + ": " +
-                     campaign_.scenes[editor_scene_].name);
+  editor_state_.status_.Set(std::string(strings::kEditorSceneSaved) + ": " +
+                     campaign_.scenes[editor_state_.scene_].name);
 }
 
 
 auto App::LoadScene() -> void {
   const std::optional<GameSnapshot> loaded = ReadSnapshot(ScenePath());
   if (!loaded.has_value()) {
-    editor_status_.Set(std::string(strings::kEditorSceneMissing));
+    editor_state_.status_.Set(std::string(strings::kEditorSceneMissing));
     return;
   }
   scene_ = *loaded;
@@ -139,12 +139,12 @@ auto App::LoadScene() -> void {
   selected_id_ = 0;
   dragging_ = false;
   drag_target_.reset();
-  delete_editor_token_.Clear();
-  editor_drag_token_ = 0;
+  editor_state_.delete_token_.Clear();
+  editor_state_.drag_token_ = 0;
   CancelEditorTokenRename();
   CancelEditorBackgroundEdit();
   CloseSheet();
-  editor_status_.Set(std::string(strings::kEditorSceneLoaded));
+  editor_state_.status_.Set(std::string(strings::kEditorSceneLoaded));
   CenterCamera();
 }
 
@@ -172,7 +172,7 @@ auto App::ResizeScene(int width, int height) -> void {
   selected_id_ = 0;
   dragging_ = false;
   drag_target_.reset();
-  editor_status_.Set("Размер карты: " + std::to_string(width) + " x " +
+  editor_state_.status_.Set("Размер карты: " + std::to_string(width) + " x " +
                      std::to_string(height));
 }
 
@@ -528,8 +528,8 @@ auto App::ApplyWorld(GameSnapshot snapshot, bool reset_encounter) -> void {
   show_movement_range_ = false;
   aoe_mode_ = false;
   chat_.Close();
-  sheet_active_ = false;
-  sheet_read_only_ = false;
+  sheet_state_.active_ = false;
+  sheet_state_.read_only_ = false;
   conditions_active_ = false;
   conditions_read_only_ = false;
   bestiary_active_ = false;
