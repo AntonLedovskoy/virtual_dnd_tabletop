@@ -136,7 +136,15 @@ add_library(dnd_core STATIC
   src/core/editor_token.cpp
   src/core/equipment.cpp
   src/core/equipment_catalog.cpp
-  src/core/game_server.cpp
+  src/core/game_server_chat.cpp
+  src/core/game_server_combat.cpp
+  src/core/game_server_core.cpp
+  src/core/game_server_encounter.cpp
+  src/core/game_server_movement.cpp
+  src/core/game_server_rest_time.cpp
+  src/core/game_server_spell.cpp
+  src/core/game_server_tokens.cpp
+  src/core/game_server_vision.cpp
   src/core/game_state.cpp
   src/core/grid_map.cpp
   src/core/hit_points.cpp
@@ -175,6 +183,15 @@ add_library(dnd_core STATIC
   src/core/version.cpp
   src/core/visibility.cpp
   src/core/x25519.cpp
+  src/core/game_server_chat.cpp
+  src/core/game_server_combat.cpp
+  src/core/game_server_core.cpp
+  src/core/game_server_encounter.cpp
+  src/core/game_server_movement.cpp
+  src/core/game_server_rest_time.cpp
+  src/core/game_server_spell.cpp
+  src/core/game_server_tokens.cpp
+  src/core/game_server_vision.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(dnd_core PUBLIC Threads::Threads)
@@ -287,6 +304,7 @@ add_executable(dnd_core_tests
   tests/core_tests_sheet.cpp
   tests/core_tests_aoe.cpp
   tests/core_tests_serialization.cpp
+  tests/core_tests_server_golden.cpp
   tests/core_tests_equipment.cpp
   tests/core_tests_campaign.cpp
   tests/core_tests_chat.cpp

@@ -182,6 +182,7 @@ auto RunEncounterTests() -> void;
 auto RunSheetTests() -> void;
 auto RunAoeTests() -> void;
 auto RunSerializationTests() -> void;
+auto RunGameServerGoldenTests() -> void;
 auto RunEquipmentTests() -> void;
 auto RunCampaignTests() -> void;
 auto RunChatTests() -> void;

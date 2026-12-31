@@ -16,6 +16,7 @@ auto main() -> int {
     RunSheetTests();
     RunAoeTests();
     RunSerializationTests();
+    RunGameServerGoldenTests();
     RunEquipmentTests();
     RunCampaignTests();
     RunChatTests();
