@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -63,7 +63,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | 2 | Виджет поля — **готово** (поля листа/условий/журнала переведены в фазе 4) | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging, CaretBlink blink}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextFieldCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_SYSTEM_CURSOR_TEXT` по наведению, `SDL_SetTextInputArea` под поле; фокус — `core/focus_order` + цепочка меню, `Tab`/`Shift+Tab` — единственный переход | `core/text_field.{h,cpp}`, `core/focus_order.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/app.h`, `app/app_menu.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `core/menu_model.{h,cpp}`, `core/chat_input.{h,cpp}` | `core_tests_ui_model.cpp` (`TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain`), обновлены `TestMenuModel`/`TestChatInput` | сборка+ctest+tidy, снимки полей — пройдено |
 | 3 | Кнопки — **готово** | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y,tab) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + `MenuHitTest`), `app/app_menu.cpp`, `app/app.h` (`hot_widget_`/`captured_widget_`), `app/app_events.cpp` (`WINDOW_FOCUS_LOST`) | новый `tests/core_tests_button.cpp` (`RunButtonTests`: клик, отмена, возврат курсора, выключенная кнопка, фокус) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus — снимки частично (см. «Фаза 3»: opened findings) |
 | 4 | Полировка — **готово** | история команд в чате (`↑`/`↓` при пустом поле), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo вне полей), `Ctrl+Backspace` в полях редактора, композиция IME (`SDL_EVENT_TEXT_EDITING`); старые буфера полей листа/условий/инспектора/журнала переведены на `TextFieldState` | `core/chat_history.{h,cpp}`, `core/text_edit.{h,cpp}`, `core/text_field.{h,cpp}`, `core/number_input.{h,cpp}`, `core/sheet_update.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/*` | `TestChatHistory`, `TestUndo`, `TestTextFieldState` (композиция), `TestNumberInput`, `TestSheetTextInput` | сборка+ctest+tidy, снимки: чат `↑`/`↓`, `Ctrl+Z` в поле и вне, `Ctrl+Backspace` в редакторе — пройдено (IME живьём не проверялся: нет IME в системе) |
-| 5 | Сведение | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor`, обновление подсказок: `core/ui_hint` (нижняя строка), `strings.h` (справка `F1`), таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `README.md` | `core_tests_ui_model.cpp` (`ui_hint`) | полный прогон + снимки |
+| 5 | Сведение — **готово** | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor` (остался только в `grid_common.h` для доски), короткие подсказки панелей без многоточия, `core/ui_hint` (нижняя строка, разделение `kSpellbook`/`kSpellbookKeys`), справка `F1` в `strings.h`, инспектор редактора по правилу фокуса, таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `src/app/app_editor_map.cpp`, `README.md`, `tests/core_tests_ui_model.cpp` | `TestUiHint` (нет дублей, клавиши режимов не протекают в подсказку стола) | сборка+ctest+tidy, полный прогон + снимки — пройдено |
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
 но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
@@ -209,6 +209,56 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
   слово, `Ctrl+Z` возвращает; в чате `Ctrl+Z` правит только текст (токен,
   добавленный `P`, остаётся), вне поля `Ctrl+Z` отменяет мировое действие
   (токен исчезает). IME живьём не проверялся — в системе нет IME.
+
+## Фаза 5: сведение (как сделано)
+
+- **Панели — только `DrawPanelBox`.** Сырые плашки и рамки в панелях
+  переведены на скругления: `DrawEquipList` (`ui_common.h`) подсвечивает
+  выбранную строку `FillRoundedRect(..., kChipRadius)`, `DrawModalField` —
+  `DrawPanelBox(..., kModalBackground, border, kFieldRadius)`. Панель лога
+  (`ui_log.cpp`) рисует `DrawPanelBox` прямоугольником, выходящим за края окна
+  на `kPanelRadius` (x = −радиус, ширина = ширина окна + 2 радиуса, низ за
+  нижним краем): углы срезаны окном, поэтому видны прямые края и верхняя рамка,
+  как раньше. Локальный `SetDrawColor` в `menu_renderer.cpp` удалён —
+  `SDL_RenderClear` получает `kBackground` через `SDL_SetRenderDrawColor`;
+  `SetDrawColor` убран из `ui_common.h` и живёт только в `grid_common.h` для
+  доски. Клетки, токены и плашка/каретка поля ввода остаются сырыми
+  прямоугольниками — это не панели.
+- **Подсказки.** `core/ui_hint`: `Hint::kSpellbook` даёт короткую нижнюю строку
+  `kHintSpellbook` («U — книга заклинаний»), клавиши панели — отдельный
+  `Hint::kSpellbookKeys` → `kSpellCastHint`; `HintLabel` обновлён. Тексты
+  панелей укорочены под ширину содержимого (лист, снаряжение, бестиарий,
+  прокрутка списка): `TextRenderer::Draw` режет по `max_width` многоточием, и
+  прежние строки в панель 560 px не влезали (SDL-метрика чуть шире GDI-оценки).
+- **Справка `F1`.** `kHelpCommon` — 23 строки (история чата, `Tab`/`Shift+Tab`,
+  клавиши полей, `Ctrl+Z` в поле и вне, клавиши меню), `kHelpPlayer` — 2
+  строки (устаревшая `R` убрана), `kHelpDm` — 21 строка (`C`
+  взять/отпустить, `R`, `Ctrl+Z`); `kHintChat` и `kHintExitMenu` обновлены.
+  Тексты подобраны так, чтобы колонки влезали в панель без переноса и
+  многоточия.
+- **Инспектор редактора.** Приведён к правилу фокуса: `Tab`/`Shift+Tab` — поле
+  (`StepInspectorField`, Shift назад), стрелки — значение (`StepInspectorValue`),
+  `Enter` — применить, `Esc` — закрыть; `kInspectorHint` =
+  «Tab — поле | стрелки — значение | Enter — применить | Esc — закрыть»,
+  `AGENTS.md`/README говорят то же. Высота боковой панели редактора
+  `kPanelHeight` 520 → 580: обёрнутые подсказки (`kEditorMouseHint`,
+  `kEditorKeyHint`) больше не вылезают за рамку.
+- **Документы и тесты.** `README.md` — таблица клавиш: правило фокуса, клавиши
+  полей, история чата, клавиши меню, `U`/`Tab` помечены DM, формулировка
+  инспектора. `tests/core_tests_ui_model.cpp`: `TestBottomHints` →
+  `TestUiHint` — нет дублей в списке подсказок, у DM есть книга заклинаний,
+  клавиши режимов (`spellbook`, `bestiary`, `actions`, `combat`) не протекают
+  в подсказку стола.
+- **Проверено живьём** (хост + клиент, снимки
+  `%TEMP%\opencode\phase5\shots`): `F1` у DM и игрока влезает целиком; панели
+  листа («Основное», «Снаряжение»), бестиария, книги заклинаний, условий,
+  действий и сцен — подсказки без многоточия; скруглённая подсветка строки
+  снаряжения (кроп 4×); лог — прямые края и верхняя рамка; меню рисуется как
+  раньше; инспектор `G` переключает поле `Tab`/`Shift+Tab` и шагает значение
+  стрелками, подсказка в две строки внутри рамки, последняя строка панели
+  редактора больше не обрезается. Масштаб >100 % на окне 1280×720 не
+  включается (`UiScaleFits`: минимум 680×720 логических при 125 % требует
+  900 px по высоте).
 
 ## Фокус и клавиши (решения)
 

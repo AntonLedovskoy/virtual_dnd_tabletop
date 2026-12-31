@@ -354,18 +354,19 @@ auto App::HandleEditorInspectorKeyDown(const SDL_KeyboardEvent& key) -> void {
       CloseEditorInspector();
       editor_state_.status_.Clear();
       return;
-    case SDLK_TAB:
-    case SDLK_DOWN:
+    case SDLK_TAB: {
+      // Фокус между полями инспектора ходит только по Tab/Shift+Tab;
+      // стрелки принадлежат сфокусированному полю и меняют значение.
+      const bool back = (key.mod & SDL_KMOD_SHIFT) != 0;
       editor_state_.inspector_field_ =
-          StepInspectorField(editor_state_.inspector_field_, 1);
+          StepInspectorField(editor_state_.inspector_field_, back ? -1 : 1);
       return;
+    }
     case SDLK_UP:
-      editor_state_.inspector_field_ =
-          StepInspectorField(editor_state_.inspector_field_, -1);
-      return;
+    case SDLK_DOWN:
     case SDLK_LEFT:
     case SDLK_RIGHT: {
-      const int step = key.key == SDLK_RIGHT ? 1 : -1;
+      const int step = (key.key == SDLK_RIGHT || key.key == SDLK_DOWN) ? 1 : -1;
       StepInspectorValue(
           editor_state_.inspector_props_,
           static_cast<InspectorField>(editor_state_.inspector_field_), step,

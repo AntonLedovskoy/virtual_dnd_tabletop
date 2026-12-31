@@ -68,19 +68,16 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto panel_top = static_cast<float>(window_height - panel_height);
 
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  // Лог во всю ширину окна: панель выходит за края на радиус скругления,
+  // поэтому углы срезаны окном и видны прямые края и верхняя рамка, как и
+  // раньше, но рисует их общий DrawPanelBox.
   const SDL_FRect panel{
-      .x = 0.0F,
+      .x = -kPanelRadius,
       .y = panel_top,
-      .w = static_cast<float>(window_width),
-      .h = static_cast<float>(panel_height),
+      .w = static_cast<float>(window_width) + (2.0F * kPanelRadius),
+      .h = static_cast<float>(window_height) - panel_top + kPanelRadius,
   };
-  // Лог во всю ширину окна: скругления тут не нужны, их срезали бы края
-  // экрана. Поэтому остаётся прямая плашка с одной верхней линией.
-  SetDrawColor(renderer, kPanelBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderLine(renderer, 0.0F, panel_top, static_cast<float>(window_width),
-                 panel_top);
+  DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const int total = static_cast<int>(lines.size());

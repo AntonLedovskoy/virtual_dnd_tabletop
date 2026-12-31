@@ -51,9 +51,10 @@ inline constexpr std::string_view kDmCommandHint =
 inline constexpr std::string_view kColorHint = "V — цвет";
 // Нижняя подсказка собирается из этих кусков по контексту (core/ui_hint):
 // общие клавиши, клавиши выбранного токена и добавки роли.
-inline constexpr std::string_view kHintChat = "Enter — чат (/roll d20+5)";
+inline constexpr std::string_view kHintChat =
+    "Enter — чат (↑/↓ история, /roll d20+5)";
 inline constexpr std::string_view kHintHelp = "F1 — справка";
-inline constexpr std::string_view kHintExitMenu = "Esc — меню";
+inline constexpr std::string_view kHintExitMenu = "Esc — выход в меню";
 inline constexpr std::string_view kHintLog = "PgUp/PgDn — лог";
 inline constexpr std::string_view kHintLogNewest = "End — к новым";
 inline constexpr std::string_view kHintJournal = "F3 — журнал";
@@ -71,9 +72,7 @@ inline constexpr std::string_view kHintJump = "J — прыжок под кур�
 inline constexpr std::string_view kHintRuler = "Alt+ЛКМ — линейка";
 inline constexpr std::string_view kHintAoe = "F — шаблон области";
 inline constexpr std::string_view kHintBestiary = "B — бестиарий";
-inline constexpr std::string_view kHintSpellbook =
-    "U — книга заклинаний: ↑↓ выбор | 1-9 ячейка | 0 заговор | Enter — "
-    "сотворить | Esc";
+inline constexpr std::string_view kHintSpellbook = "U — книга заклинаний";
 inline constexpr std::string_view kHintScenes = "Tab — сцены";
 inline constexpr std::string_view kHintSpawn = "P — персонаж";
 inline constexpr std::string_view kHintAdjust = "+/- — HP, [ ] — инициатива";
@@ -129,54 +128,57 @@ inline constexpr std::string_view kHelpCommonTitle = "Для всех";
 inline constexpr std::string_view kHelpDmTitle = "Мастер (DM)";
 inline constexpr std::string_view kHelpPlayerTitle = "Игрок";
 inline constexpr std::string_view kHelpClose = "F1 или Esc — закрыть";
-inline constexpr std::array<std::string_view, 19> kHelpCommon = {
+inline constexpr std::array<std::string_view, 23> kHelpCommon = {
     "Enter — чат и команды",
+    "↑/↓ в пустом чате — история",
+    "Tab/Shift+Tab — фокус по виджетам",
+    "Поля: ←/→, Home/End, Ctrl+←/→ — слово",
+    "Поля: Ctrl+A/C/X/V, Ctrl+Z — отмена",
+    "Вне поля Ctrl+Z — отмена действия",
     "F1 — справка, Esc — закрыть",
-    "Esc без активного режима — выйти в меню",
-    "F3 — журнал стола с поиском и прошлыми сессиями",
-    "ЛКМ — выбрать, перетащить; в списках — клик",
-    "Ctrl+ЛКМ — ползти, J — прыжок под курсором",
+    "Esc без режима — выход в меню",
+    "В меню: Tab — вкладки, поля, кнопка",
+    "В меню: Enter — нажать, ↑/↓ — кампании",
+    "F3 — журнал стола, поиск и сессии",
+    "ЛКМ — выбрать, перетащить, клик в списке",
+    "Ctrl+ЛКМ — ползти, J — прыжок",
     "СКМ — панорама, колесо — зум",
-    "Ctrl+= / Ctrl+- — масштаб интерфейса",
-    "Home — центрировать карту (у игрока — своего персонажа)",
-    "Alt+ЛКМ — линейка расстояний",
-    "PgUp / PgDn — лог, End — к новым",
-    "Колесо над логом — прокрутка лога",
-    "A — атака цели под курсором, Shift+A — преимущество, Ctrl+A — помеха",
-    "A в чужой ход — реакция по соседней цели",
+    "Ctrl+= / Ctrl+- — масштаб",
+    "Home — центрировать, Alt+ЛКМ — линейка",
+    "PgUp/PgDn — лог, End — к новым",
+    "A — атака: Shift+A преим., Ctrl+A помеха",
+    "A в чужой ход — реакция по соседу",
     "S — спасбросок, I — инициатива",
     "K — состояния, L — лист (правит DM)",
-    "X — действия хода (рывок, отход, уклонение и другие)",
-    "M — дальность хода, V — цвет",
-    "Команды: /damage N, /heal N, /deathsave, /stabilize (DM)",
+    "X — действия, M — дальность",
+    "Команды: /damage N, /heal N, /deathsave",
 };
-inline constexpr std::array<std::string_view, 3> kHelpPlayer = {
+inline constexpr std::array<std::string_view, 2> kHelpPlayer = {
     "C — забрать персонажа под курсором",
-    "R — освободить своего персонажа",
     "/portrait файл.png — портрет своего персонажа",
 };
 inline constexpr std::array<std::string_view, 21> kHelpDm = {
     "P — персонаж под курсором",
-    "Del дважды — удалить выбранный токен",
-    "+ / - — HP, [ / ] — инициатива",
-    "B — бестиарий (Shift+цифра — группа)",
-    "Tab — сцены (только загрузка карт)",
-    "T — бой, G — следующий ход",
-    "Shift+T — состав боя: кто в инициативе, а кто вне её",
-    "F — шаблон области, Shift+F — убрать",
-    "F5 — сохранить партию, F9 — загрузить",
+    "C — взять/отпустить персонажа",
+    "R — освободить персонажа",
+    "Del дважды — удалить токен",
+    "+/- — HP, [ ] — инициатива",
+    "B — бестиарий, V — цвет",
+    "Tab — сцены (только загрузка)",
+    "T — бой, G — ход, Shift+T — состав",
+    "F — шаблон, Shift+F — убрать",
+    "F5 — сохранить, F9 — загрузить",
+    "Ctrl+Z — отменить действие DM",
     "Команды: /rename, /owner, /maxhp, /kick",
-    "/rest N — короткий отдых (до N костей), /longrest — длинный",
-    "/fall N — падение с высоты N футов",
-    "Enter в режиме F и /aoe 2d6 15 — урон по шаблону",
-    "Ctrl+Z — отменить последнее действие DM",
-    "/map — подложку карты задают в редакторе (M)",
-    "/portrait файл.png — портрет выбранного токена",
-    "/reveal и /unreveal — область под курсором, /reveal off — всё",
-    "/xp 300 — опыт выбранному, /xp 300 all — всей партии",
-    "/time 10 — прокрутить 10 минут вне боя (s/m/h)",
-    "/deathsave вручную, /stabilize — Медицина КС 10 (DM)",
-    "/check восприятие 15 — проверка способности (DM)",
+    "/rest N — короткий, /longrest — длинный",
+    "/fall N — падение, /time 10 — время",
+    "Enter в F и /aoe 2d6 15 — урон по области",
+    "/map — подложка (M в редакторе)",
+    "/portrait файл.png — портрет токена",
+    "/reveal, /unreveal, /reveal off — обзор",
+    "/xp 300 — опыт (all — всей партии)",
+    "/check восприятие 15 — проверка",
+    "/deathsave, /stabilize — Медицина КС 10",
 };
 
 inline constexpr std::string_view kWindowTitle = "Виртуальный стол для D&D";
@@ -315,7 +317,7 @@ inline constexpr std::string_view kBrushObscurement = "затемнение";
 inline constexpr std::string_view kBrushLightClear = "свет сцены";
 inline constexpr std::string_view kInspectorTitle = "Клетка";
 inline constexpr std::string_view kInspectorHint =
-    "Tab / ↑ ↓ — поле | ← → — значение | Enter — применить | Esc — закрыть";
+    "Tab — поле | стрелки — значение | Enter — применить | Esc — закрыть";
 inline constexpr std::string_view kInspectorApplied =
     "Свойства клетки обновлены";
 inline constexpr std::string_view kInspectorWater = "Вода";
@@ -440,9 +442,10 @@ inline constexpr std::string_view kCounterAvailable = "есть";
 inline constexpr std::string_view kCounterSpent = "потрачено";
 inline constexpr std::string_view kActionDashBonus = "Рывок: ещё ";
 inline constexpr std::array<std::string_view, 9> kActionNames = {
-    "Рывок",        "Отход", "Уклонение", "Помощь",
-    "Скрыться",     "Поиск", "Изучение",  "Использовать предмет",
-    "Подготовиться"};
+    "Рывок",         "Отход", "Уклонение", "Помощь",
+    "Скрыться",      "Поиск", "Изучение",  "Использовать предмет",
+    "Подготовиться",
+};
 inline constexpr std::array<std::string_view, 9> kActionNotes = {
     "дополнительное движение",
     "движение без атак по возможности",
@@ -452,7 +455,8 @@ inline constexpr std::array<std::string_view, 9> kActionNotes = {
     "Восприятие: заметить скрытных",
     "вспомнить сведения",
     "применить предмет",
-    "отложить действие за реакцию"};
+    "отложить действие за реакцию",
+};
 inline constexpr std::string_view kMovementLeft = "Осталось хода";
 inline constexpr std::string_view kMovementOf = "из";
 inline constexpr std::string_view kMovementFree =
@@ -500,13 +504,13 @@ inline constexpr std::string_view kSheetNone = "нет";
 inline constexpr std::string_view kSheetFinesseNote = "(Сила/Ловкость)";
 inline constexpr std::string_view kSheetUnarmedDamage = "1 + мод Силы";
 inline constexpr std::string_view kSheetEquipHint =
-    "↑↓ — строка | Enter — взять | U — снять оружие | Esc — закрыть";
+    "↑↓ — строка | Enter — взять | U — снять | Esc — закрыть";
 inline constexpr std::string_view kSheetEquipViewHint =
     "Только просмотр | ↑↓ — строки | Esc — закрыть";
 inline constexpr std::string_view kOneWeaponInHands =
     "В руках одно оружие: сменить профиль нечем";
 inline constexpr std::string_view kSheetHint =
-    "Tab — поле | PgUp/PgDn — страницы | Enter — сохранить | Esc — закрыть";
+    "Tab — поле | PgUp/PgDn — страницы | Enter — сохранить";
 inline constexpr std::string_view kSheetViewHint =
     "Только просмотр, лист правит DM | Esc — закрыть";
 inline constexpr std::string_view kSheetBadNumber =
@@ -547,9 +551,9 @@ inline constexpr std::string_view kSheetNoAccess =
 inline constexpr std::string_view kBestiaryTitle = "Бестиарий";
 inline constexpr std::string_view kBestiaryContentPrefix = "Контент: ";
 inline constexpr std::string_view kBestiaryHint =
-    "1–9 — поставить одного | Shift+1–9 — группа 3–5 | Esc — закрыть";
+    "1–9 — поставить | Shift+1–9 — группа | Esc — закрыть";
 inline constexpr std::string_view kBestiaryScrollHint =
-    "↑ ↓ — строка, PgUp/PgDn — экран, колесо — прокрутка";
+    "PgUp/PgDn — экран | колесо — прокрутка";
 inline constexpr std::string_view kBestiaryDmOnly =
     "Бестиарий доступен только DM";
 
@@ -711,9 +715,9 @@ inline constexpr std::string_view kConcentrationLabel = "Концентраци�
     case Hint::kBestiary:
       return kHintBestiary;
     case Hint::kSpellbook:
-      [[fallthrough]];
-    case Hint::kSpellbookKeys:
       return kHintSpellbook;
+    case Hint::kSpellbookKeys:
+      return kSpellCastHint;
     case Hint::kScenes:
       return kHintScenes;
     case Hint::kDmSpawn:

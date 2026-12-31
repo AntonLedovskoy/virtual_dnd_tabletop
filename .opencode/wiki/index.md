@@ -7,7 +7,7 @@ lastReviewed: 2026-12-31
 # Каталог
 
 - [[concepts/file-decomposition]] — декомпозиция больших файлов проекта: план фаз 0–7, статус, размеры файлов до/после
-- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0–4 готовы: меню, чат, кнопки, полировка — история чата `↑`/`↓`, undo в поле, `Ctrl+Backspace`, композиция IME), машина `ButtonState` с единым источником состояния (`SyncMenuButtons`), фокус поля своей рамкой в 2 px, итоги ревью фазы 3, матрица клавиш, риски
+- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0–5 готовы: меню, чат, кнопки, полировка — история чата `↑`/`↓`, undo в поле, `Ctrl+Backspace`, композиция IME; сведение — единый `DrawPanelBox`, подсказки без многоточия, справка `F1`, инспектор по правилу фокуса), машина `ButtonState` с единым источником состояния (`SyncMenuButtons`), фокус поля своей рамкой в 2 px, итоги ревью фазы 3, матрица клавиш, риски
 - [[concepts/sdf-rounded-shapes]] — скругления виджетов: запечённые SDF-тайлы 9-grid (по умолчанию) и фрагментный SDF-шейдер под `--gpu-ui`, сборка SPIR-V, отступление шейдер → тайл → прямоугольник
 - [[entities/app]] — `src/app/app.h` (публичный API, не тронут) + 13 TU (`app_lifecycle.cpp`, `app_events.cpp`, `app_editor.cpp`, `app_editor_map.cpp`, `app_menu.cpp`, `app_sheet.cpp`, `app_panels.cpp`, `app_chat.cpp`, `app_net.cpp`, `app_session_log.cpp`, `app_campaign_save.cpp`, `app_party.cpp`, `app_ui.cpp`) + `src/app/app_text.h` (inline свободные функции; фаза 3 декомпозиции, готово)
 - [[entities/render]] — `src/render/ui_renderer.h`/`grid_renderer.h` (публичный API, не тронуты) + 10 TU фазы 4: `ui_log.cpp`, `ui_initiative.cpp`, `ui_tokens.cpp`, `ui_sheet.cpp`, `ui_bestiary.cpp`, `ui_conditions.cpp`, `ui_scenes.cpp`, `ui_overlay.cpp` (панели и оверлей, 2042 строки монолита ui_renderer.cpp), `grid_board.cpp`, `grid_tokens.cpp` (доска/рельеф/токены, 785 строк монолита grid_renderer.cpp) + `src/render/ui_common.h`/`src/render/grid_common.h` (inline внутренние функции и k*-блоки; фаза 4 декомпозиции, готово)
@@ -68,8 +68,8 @@ lastReviewed: 2026-12-31
 | src/app/app_party.cpp | ~301 (StartNewParty/AcceptParty/ResetActiveSceneToCampaign/SwitchScene/…/HandleScenesKeyDown) |
 | src/app/app_ui.cpp | ~298 (ApplyUiScale/UpdateWindowMinimumSize/CycleUiScale/VersionWithProtocol/LoadWindowIcon/BackgroundTexture/PortraitTexture/DrawBackground/BottomHintText; фаза 7b: масштаб — `core/ui_scale`) |
 | src/core/game_server.h | публичный API (не тронут, 565) |
-| src/render/ui_common.h | 258 (inline SetDrawColor/KindLabel/ParticipantsInTurnOrder/FormatLogTime/BuildHistoryLayout+struct HistoryLayout/FormatPounds/ActiveDamageText/DrawEquipList/DrawModalField + 24 k*; фаза 4; фаза 7: без `namespace dnd`-обёртки — TU открывает namespace перед include) |
-| src/render/ui_log.cpp | ~241 (DrawLogPanel/DrawLogHistoryPanel/LogHistoryVisibleRows) |
+| src/render/ui_common.h | 251 (inline KindLabel/ParticipantsInTurnOrder/FormatLogTime/BuildHistoryLayout+struct HistoryLayout/FormatPounds/ActiveDamageText/DrawEquipList/DrawModalField + 24 k*; фаза 4; фаза 5: `SetDrawColor` убран — остался в `grid_common.h`, `DrawEquipList` на `FillRoundedRect`, `DrawModalField` на `DrawPanelBox`; фаза 7: без `namespace dnd`-обёртки — TU открывает namespace перед include) |
+| src/render/ui_log.cpp | 273 (DrawLogPanel/DrawLogHistoryPanel/LogHistoryVisibleRows; фаза 5: панель лога — `DrawPanelBox` прямоугольником за края окна) |
 | src/render/ui_initiative.cpp | ~206 (DrawInitiativePanel/InitiativeTokenAt/DrawCombatPanel) |
 | src/render/ui_tokens.cpp | ~322 (DrawTokenPanel/DrawPlayersPanel/PlayerRowAt) |
 | src/render/ui_sheet.cpp | ~531 (DrawSheetPanel; DrawEquipList/DrawModalField inline в ui_common.h) |
@@ -80,8 +80,8 @@ lastReviewed: 2026-12-31
 | src/render/grid_common.h | 273 (inline SetDrawColor/ToFColor/BuildCircle/CircleIndices/DrawCircle/DrawTexturedCircle/CellCenter/CellRect/TokenColor + 55 k*; фаза 4; фаза 7: без `namespace dnd`-обёртки, DrawCellHighlight перенесён в grid_board.cpp) |
 | src/render/grid_board.cpp | 355 (ClearBoard/DrawCellHighlight/DrawMapBackground/DrawGrid/DrawTerrain/DrawCellProps + CellCenter/CellRect; фаза 7: DrawCellHighlight определён здесь — в grid_renderer.h он объявлен не-inline) |
 | src/render/grid_tokens.cpp | ~249 (DrawTokens/DrawMovementRange/DrawRuler/DrawAoe/DrawPings/DrawLight/DrawFog + TokenColor) |
-| src/render/menu_renderer.cpp | 386 — НЕ резался (фаза 5: доменный файл ниже порога монолита; PartyText/DrawField/DrawMismatch/ComputeMenuLayout/DrawMenu + внутренний SetDrawColor) |
-| src/render/editor_renderer.cpp | 201 — НЕ резался (фаза 5: BrushLabel/EditorPanelBounds/DrawEditorPanel/DrawEditorInspector + SetDrawColor, домен «редактор») |
+| src/render/menu_renderer.cpp | 539 — НЕ резался (фаза 5 декомпозиции: доменный файл ниже порога монолита; PartyText/DrawField/DrawMismatch/ComputeMenuLayout/DrawMenu; фаза 5 UI: локальный `SetDrawColor` удалён, `SDL_RenderClear` — напрямую) |
+| src/render/editor_renderer.cpp | 196 — НЕ резался (фаза 5 декомпозиции: BrushLabel/EditorPanelBounds/DrawEditorPanel/DrawEditorInspector, домен «редактор»; фаза 5 UI: `kPanelHeight` 580 под обёрнутые подсказки) |
 | src/render/text_renderer.cpp | 168 — НЕ резался (фаза 5: SameColor + 12 методов TextRenderer, домен «текст», один TU на класс — паттерн фазы 2 game_server_core) |
 | src/core/state_common.h | 195 (inline constexpr kMaxSheetBonus/kShortRestSeconds/kLongRestSeconds + 10 inline свободных CellOrder…ApplyLevelGains в ::dnd; фаза 6; game_state.h не тронут) |
 | src/core/state_lifecycle.cpp | 289 (ctor×2, Snapshot/TokenCopy, AddToken/FindToken×2/RemoveToken, SetTokenHp/DamageToken/HealToken/DeathSave/StabilizeToken) |

@@ -24,7 +24,9 @@ constexpr SDL_Color kHint{
 constexpr int kPanelX = 12;
 constexpr int kPanelY = 12;
 constexpr int kPanelWidth = 350;
-constexpr int kPanelHeight = 520;
+// Высота с запасом: обёрнутые подсказки клавиш занимают больше строк, чем
+// фиксированная высота прежних версий, и последняя строка уходила за рамку.
+constexpr int kPanelHeight = 580;
 constexpr int kPadding = 12;
 
 auto BrushLabel(EditorBrush brush) -> std::string_view {

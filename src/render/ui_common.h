@@ -25,6 +25,7 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -89,10 +90,6 @@ constexpr float kHistoryPadding = 24.0F;
 // Раскладка модального журнала: панель ужимается под высоту окна, поэтому
 // на маленьком логическом экране видно меньше строк, а подсказка не обрезана.
 }  // namespace
-
-inline auto SetDrawColor(SDL_Renderer* renderer, SDL_Color color) -> void {
-  SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-}
 
 inline auto ParticipantsInTurnOrder(const std::vector<Token>& tokens,
                                     const Encounter& encounter)
@@ -224,11 +221,10 @@ inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
       // Подсветка строки под курсором: полупрозрачная плашка на всю ширину.
       constexpr SDL_Color selected_row{
           .r = 0x2a, .g = 0x36, .b = 0x4c, .a = 0xc0};
-      SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-      SetDrawColor(renderer, selected_row);
       const SDL_FRect bar{x - 4.0F, cursor_y - 1.0F, width + 8.0F,
                           text->LineHeight() + 2.0F};
-      SDL_RenderFillRect(renderer, &bar);
+      SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+      FillRoundedRect(renderer, bar, kChipRadius, selected_row);
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
     std::string label = i < equipped.size() && equipped[i]
@@ -249,10 +245,7 @@ inline auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
              : kPanelBorder;
   text->Draw(label, rect.x, rect.y - 20.0F, active ? border : kHintText,
              rect.w);
-  SetDrawColor(renderer, kModalBackground);
-  SDL_RenderFillRect(renderer, &rect);
-  SetDrawColor(renderer, border);
-  SDL_RenderRect(renderer, &rect);
+  DrawPanelBox(renderer, rect, kModalBackground, border, kFieldRadius);
   const float text_y = rect.y + ((rect.h - text->LineHeight()) / 2.0F);
   text->Draw(value, rect.x + 10.0F, text_y, kLogText, rect.w - 20.0F);
 }

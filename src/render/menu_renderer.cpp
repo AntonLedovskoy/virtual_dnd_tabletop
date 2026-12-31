@@ -171,10 +171,6 @@ constexpr float kMismatchWidth = 560.0F;
 constexpr float kMismatchHeight = 280.0F;
 constexpr float kMismatchButtonHeight = 40.0F;
 
-auto SetDrawColor(SDL_Renderer* renderer, SDL_Color color) -> void {
-  SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-}
-
 auto PartyText(const MenuState& state) -> std::string {
   std::string text(strings::kPartyLabel);
   switch (state.party_state) {
@@ -371,7 +367,8 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
   if (text == nullptr || !RenderSize(renderer, window_width, window_height)) {
     return;
   }
-  SetDrawColor(renderer, kBackground);
+  SDL_SetRenderDrawColor(renderer, kBackground.r, kBackground.g, kBackground.b,
+                         kBackground.a);
   SDL_RenderClear(renderer);
 
   const auto panel_x = (static_cast<float>(window_width) - kPanelWidth) / 2.0F;

@@ -417,10 +417,20 @@ auto TestMenuModel() -> void {
          "other tabs do not start a new party");
 }
 
-auto TestBottomHints() -> void {
+auto TestUiHint() -> void {
   const auto has = [](const std::vector<dnd::Hint>& hints,
                       dnd::Hint hint) -> bool {
     return std::ranges::find(hints, hint) != hints.end();
+  };
+  const auto no_duplicates = [](const std::vector<dnd::Hint>& hints) -> bool {
+    for (std::size_t i = 0; i < hints.size(); ++i) {
+      for (std::size_t j = i + 1; j < hints.size(); ++j) {
+        if (hints[i] == hints[j]) {
+          return false;
+        }
+      }
+    }
+    return true;
   };
 
   // Игрок без выделения: общие клавиши и приглашение выбрать токен, без
@@ -439,8 +449,11 @@ auto TestBottomHints() -> void {
              !has(player_hints, dnd::Hint::kSheet),
          "no selection hides token keys");
   Expect(!has(player_hints, dnd::Hint::kDmSpawn) &&
-             !has(player_hints, dnd::Hint::kScenes),
+             !has(player_hints, dnd::Hint::kScenes) &&
+             !has(player_hints, dnd::Hint::kSpellbook),
          "a player gets no DM hints");
+  Expect(no_duplicates(player_hints),
+         "the bottom hint lists every action once");
 
   // Свой персонаж: клавиши токена и лист; цвет меняет только DM.
   dnd::HintContext own;
@@ -502,10 +515,12 @@ auto TestBottomHints() -> void {
   std::vector<dnd::Hint> dm_hints = dnd::BottomHints(dm);
   Expect(has(dm_hints, dnd::Hint::kDmSpawn) &&
              has(dm_hints, dnd::Hint::kBestiary) &&
+             has(dm_hints, dnd::Hint::kSpellbook) &&
              has(dm_hints, dnd::Hint::kScenes) &&
              has(dm_hints, dnd::Hint::kDmUndo),
-         "the DM gets spawn, bestiary, scenes and undo");
+         "the DM gets spawn, bestiary, spellbook, scenes and undo");
   Expect(has(dm_hints, dnd::Hint::kColor), "the DM can recolour tokens");
+  Expect(no_duplicates(dm_hints), "the DM hint lists every action once");
   Expect(!has(dm_hints, dnd::Hint::kDmTurn),
          "out of combat the DM has no turn key");
   dm.in_combat = true;
@@ -548,6 +563,30 @@ auto TestBottomHints() -> void {
   Expect(dnd::BottomHints(scenes) ==
              std::vector<dnd::Hint>{dnd::Hint::kScenesKeys},
          "the scene list shows only its own keys");
+  dnd::HintContext spellbook;
+  spellbook.mode = dnd::HintMode::kSpellbook;
+  Expect(dnd::BottomHints(spellbook) ==
+             std::vector<dnd::Hint>{dnd::Hint::kSpellbookKeys},
+         "the spellbook shows only its own keys");
+  dnd::HintContext bestiary;
+  bestiary.mode = dnd::HintMode::kBestiary;
+  Expect(dnd::BottomHints(bestiary) ==
+             std::vector<dnd::Hint>{dnd::Hint::kBestiaryKeys},
+         "the bestiary shows only its own keys");
+  dnd::HintContext actions;
+  actions.mode = dnd::HintMode::kActions;
+  Expect(dnd::BottomHints(actions) ==
+             std::vector<dnd::Hint>{dnd::Hint::kActionsKeys},
+         "the action panel shows only its own keys");
+  dnd::HintContext combat;
+  combat.mode = dnd::HintMode::kCombat;
+  Expect(dnd::BottomHints(combat) ==
+             std::vector<dnd::Hint>{dnd::Hint::kCombatKeys},
+         "the combat panel shows only its own keys");
+  // У каждого режима есть своя строка-подсказка, и она же остаётся в таблице
+  // для DM: режим не смешивает клавиши стола со своими.
+  Expect(no_duplicates(dm_hints) && !has(dm_hints, dnd::Hint::kSpellbookKeys),
+         "mode keys do not leak into the table hint");
 }
 
 auto TestNavigation() -> void {
@@ -910,7 +949,7 @@ auto RunUiModelTests() -> void {
   TestDeleteConfirm();
   TestStatusMessage();
   TestMenuModel();
-  TestBottomHints();
+  TestUiHint();
   TestNavigation();
   TestEditorPaint();
   TestEditorTokenMove();
