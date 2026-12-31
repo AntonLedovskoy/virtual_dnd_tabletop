@@ -4,6 +4,16 @@ tags: [wiki]
 lastReviewed: 2026-12-31
 ---
 
+## [2026-12-31] ingest | Этап 11.9: риски — ЗАКРЫТО (проверка снимками 125 % и 200 %, правок кода не потребовалось)
+
+- Аудит рисков §11.9 `PLAN.md`: все пункты уже закрыты фазами 0–5 и §11.8, код не менялся.
+  - Метрики: `TextFieldCache` (x границ code point, пересчёт только при смене текста; кэши в `App`: `menu_field_caches_`, `chat_field_cache_`, `sheet_field_cache_`), `MeasureTextField` зовёт `Measure` по разу на символ только при правке, не в кадре; прочие `Measure` в `render` — по одной строке.
+  - Обрезка: `DrawTextField` — `SDL_SetRenderClipRect` на внутренний прямоугольник + `TextRenderer::Draw` без `max_width` (без многоточия), сдвиг — `scroll_x`; `Draw` с `max_width > 0` не менялся.
+  - Маска пароля — по `CountCodePoints` (фаза 2); вставка в середину — `AcceptSheetCandidate` до правки + `ParseSheetValues` на коммите (§11.8); фокус — `core/focus_order` (`NextFocusIndex`, `kNoFocus`), `MenuFocusChain`, `ExitDialogState::CycleFocus`, списки сохраняют стрелки как выбор строки.
+- Масштаб проверен живьём (скрипты `%TEMP%\opencode\scale_risk.ps1`, `scale_game.ps1`; снимки `%TEMP%\opencode\scale_risk\`): меню 1600×1000 при 125 % (панель ≈800×825 = 640×660 × 1.25) и 1360×1440 при 200 % (панель ≈1280×1320), игра (хост) и справка `F1` на 125 %, игра на 200 %. 9-grid-углы рисуются в логическом разрешении и растягиваются выводом (LINEAR при масштабе > 100 %): дуги и рамки целые, на 125 % края чуть мягче (апскейл 1.25×, как и текст), на 200 % ровная сетка 2×2. Меньше 850×900 (125 %) и 1360×1440 (200 %) масштаб не включается (`UiScaleFits`). Для 200 % окно 1360×1440 растянуто за пределы рабочего стола (`MoveWindow`), снимок — `PrintWindow`.
+- Проверка: `ctest --test-dir .build/debug --output-on-failure` — 2/2 (core_tests 0.11 с, net_tests 3.66 с); сборка не требовалась (кода не трогали).
+- Документы: `PLAN.md` §11.9 (статусы и снимки), заголовок этапа 11, пункт 8 «Порядка работ»; `concepts/ui-input-widgets.md` (раздел рисков). Версии форматов/протокола не тронуты.
+
 ## [2026-12-31] ingest | Этап 11.8: политика валидации — ГОТОВО (поля листа на `TextFieldState`/`TextEdit`, `AcceptSheetCandidate`)
 
 - `core/text_edit`: `Validator` (`std::function<bool(std::string_view)>`), `SetValidator`, `Accepts`, закрытый `DeleteRange`; `Insert`/`Delete*` строят кандидата и проверяют `Accepts` до `RecordUndo`/каретки — отклонённая правка не меняет текст, каретку и стек `Ctrl+Z`. `Insert("")` при выделении стирает выделение (через то же правило).
