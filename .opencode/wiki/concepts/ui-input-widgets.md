@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/button.h, src/core/button.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -377,6 +377,37 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 непрерывная дуга без тёмных пикселей внутри линии; без фокуса рамка прежняя
 (1 px `#3A3A48`). Снимки: `%TEMP%\opencode\field1|field2`.
 
+
+### Диалог выхода: две кнопки вместо подсказки (31.12.2026)
+
+- **Модель** — `core/exit_dialog.{h,cpp}`: `ExitDialogButton` (`kExit`, `kStay`,
+  `kNone`), `ExitDialogState` с двумя `ButtonState` и фокусом. Без SDL, поэтому
+  переходы проверяются `TestExitDialog` в `tests/core_tests_button.cpp`.
+  `Open()` сбрасывает нажатия и ставит фокус на «Выйти в меню» — `Enter` без
+  смены фокуса по-прежнему выходит; `Cancel()` (он же `CancelPress`) снимает
+  захват; `CycleFocus()` — `Tab`/`Shift+Tab` ходит по кругу между двумя
+  кнопками (стрелки фокус не переводят — общее правило виджетов); `Hover`,
+  `Press`, `Release` повторяют машину кнопок меню (клик — нажатие и отпускание
+  внутри одной кнопки, `kNone` мимо).
+- **Геометрия** — `ComputeExitDialogLayout(renderer, text, is_host)` и
+  `ExitDialogHitTest` в `render/ui_overlay.cpp` (объявлены в
+  `render/ui_renderer.h`): одна раскладка для отрисовки и попадания мыши;
+  панель `min(560, ширина−40)`, ряд из двух кнопок высотой 40 px с зазором
+  12 px занимает место бывшей строки подсказки. `DrawExitToMenuPanel` получает
+  `const ExitDialogState&` и рисует кнопки через `DrawButton` (вид и кольцо
+  фокуса — из машин, как в меню).
+- **App** — `OpenExitDialog`/`CloseExitDialog`, `HandleExitDialogKeyDown`
+  (`Tab` — фокус, `Enter`/`KP_Enter`/`Space` — нажать кнопку в фокусе, `Esc`
+  — закрыть), мышь (`MOUSE_DOWN` ставит фокус на кнопку и захватывает жест,
+  `MOUSE_UP` активирует после `Release`, движение обновляет hover,
+  `WINDOW_FOCUS_LOST` снимает захват). Пока `exit_confirm_active_`, события
+  по-прежнему не доходят до стола. `Esc` без активного режима открывает
+  диалог через `OpenExitDialog()`, `ExitToMenu()` закрывает его.
+- Строки: `kExitMenuExit` = «Выйти в меню», `kExitMenuStay` = «Остаться»;
+  `kExitMenuHint` удалена. Проверено на живом GUI: фокус на «Выйти в меню»,
+  `Tab` переводит на «Остаться», `Esc` закрывает, `Enter` без смены фокуса
+  возвращает в меню, hover и клик по «Остаться» закрывают диалог, клик по
+  «Выйти в меню» — в меню.
 
 ## SDF-скругления: как именно
 

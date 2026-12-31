@@ -1,4 +1,5 @@
 #include "core/button.h"
+#include "core/exit_dialog.h"
 #include "test_support.h"
 
 namespace {
@@ -120,6 +121,84 @@ auto TestButtonMachine() -> void {
   Expect(!off_while_pressed.Release(true), "disabling prevents the click");
 }
 
+auto TestExitDialog() -> void {
+  // Диалог открывается с фокусом на «Выйти в меню»: Enter без смены фокуса
+  // выходит в меню, как и прежде.
+  dnd::ExitDialogState dialog;
+  Expect(dialog.Focused() == dnd::ExitDialogButton::kExit,
+         "the exit dialog focuses the exit button on open");
+  Expect(dialog.Button(dnd::ExitDialogButton::kExit).Focused(),
+         "the exit button draws the focus ring");
+  Expect(!dialog.Button(dnd::ExitDialogButton::kStay).Focused(),
+         "the stay button has no focus ring");
+
+  // Tab/Shift+Tab ходят по кругу между двумя кнопками.
+  dialog.CycleFocus();
+  Expect(dialog.Focused() == dnd::ExitDialogButton::kStay,
+         "Tab moves focus to stay");
+  Expect(dialog.Button(dnd::ExitDialogButton::kStay).Focused() &&
+             !dialog.Button(dnd::ExitDialogButton::kExit).Focused(),
+         "the focus ring follows the focus");
+  dialog.CycleFocus();
+  Expect(dialog.Focused() == dnd::ExitDialogButton::kExit,
+         "the focus returns to exit");
+
+  // Повторное открытие сбрасывает фокус на «Выйти в меню».
+  dialog.CycleFocus();
+  dialog.Open();
+  Expect(dialog.Focused() == dnd::ExitDialogButton::kExit,
+         "reopening resets the focus to exit");
+
+  // Клик по кнопке: нажатие внутри и отпускание там же дают клик.
+  dialog.SetFocus(dnd::ExitDialogButton::kStay);
+  Expect(dialog.Press(dnd::ExitDialogButton::kStay),
+         "pressing stay captures the gesture");
+  Expect(dialog.Button(dnd::ExitDialogButton::kStay).Visual() ==
+             dnd::ButtonVisual::kPressed,
+         "the pressed button looks pressed");
+  Expect(dialog.Release(dnd::ExitDialogButton::kStay),
+         "releasing inside stay clicks it");
+  Expect(dialog.Button(dnd::ExitDialogButton::kStay).Focused(),
+         "clicking a button keeps focus on it");
+
+  // Отпускание мимо захваченной кнопки клика не даёт, как и повторное.
+  Expect(dialog.Press(dnd::ExitDialogButton::kExit),
+         "pressing exit captures the gesture");
+  Expect(!dialog.Release(dnd::ExitDialogButton::kStay),
+         "releasing outside the captured button cancels the click");
+  Expect(!dialog.Release(dnd::ExitDialogButton::kExit),
+         "a cancelled press does not click on the next release");
+
+  // Esc/закрытие снимает захват: клика не будет.
+  Expect(dialog.Press(dnd::ExitDialogButton::kExit),
+         "pressing exit again captures the gesture");
+  dialog.Cancel();
+  Expect(!dialog.Release(dnd::ExitDialogButton::kExit),
+         "closing the dialog cancels the click");
+
+  // Наведение: подсветка только у кнопки под курсором, kNone гасит обе.
+  dialog.Hover(dnd::ExitDialogButton::kStay);
+  Expect(dialog.Button(dnd::ExitDialogButton::kStay).Visual() ==
+                 dnd::ButtonVisual::kHover &&
+             dialog.Button(dnd::ExitDialogButton::kExit).Visual() ==
+                 dnd::ButtonVisual::kIdle,
+         "hover lights only the button under the cursor");
+  dialog.Hover(dnd::ExitDialogButton::kNone);
+  Expect(dialog.Button(dnd::ExitDialogButton::kStay).Visual() ==
+             dnd::ButtonVisual::kIdle,
+         "leaving both buttons clears the hover");
+
+  // Нажатие мимо кнопок и фокус на kNone ничего не делают.
+  dialog.SetFocus(dnd::ExitDialogButton::kNone);
+  Expect(dialog.Focused() == dnd::ExitDialogButton::kStay,
+         "a stray focus target is ignored");
+  Expect(!dialog.Press(dnd::ExitDialogButton::kNone),
+         "pressing outside the buttons does not capture");
+}
+
 }  // namespace
 
-auto RunButtonTests() -> void { TestButtonMachine(); }
+auto RunButtonTests() -> void {
+  TestButtonMachine();
+  TestExitDialog();
+}

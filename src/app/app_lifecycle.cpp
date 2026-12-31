@@ -541,7 +541,7 @@ auto App::SubmitMenu() -> void {
 }
 
 auto App::ExitToMenu() -> void {
-  exit_confirm_active_ = false;
+  CloseExitDialog();
   const bool was_host = options_.mode == AppMode::kHost;
   bool party_saved = true;
   if (in_editor_) {
@@ -997,8 +997,8 @@ auto App::Iterate() -> void {
     DrawHelpPanel(renderer_, text_.get(), is_dm);
   }
   if (exit_confirm_active_) {
-    DrawExitToMenuPanel(renderer_, text_.get(),
-                        options_.mode == AppMode::kHost);
+    DrawExitToMenuPanel(renderer_, text_.get(), options_.mode == AppMode::kHost,
+                        exit_dialog_);
   }
   SDL_RenderPresent(renderer_);
 }

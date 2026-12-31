@@ -286,8 +286,8 @@ inline constexpr std::string_view kExitMenuHost =
     "Все игроки будут отключены. Кампания сохранится.";
 inline constexpr std::string_view kExitMenuClient =
     "Соединение с хостом будет разорвано.";
-inline constexpr std::string_view kExitMenuHint =
-    "Enter — выйти в меню | Esc — остаться";
+inline constexpr std::string_view kExitMenuExit = "Выйти в меню";
+inline constexpr std::string_view kExitMenuStay = "Остаться";
 
 inline constexpr std::string_view kEditorTab = "Карта";
 inline constexpr std::string_view kOpenEditor = "Открыть редактор";

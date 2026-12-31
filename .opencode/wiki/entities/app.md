@@ -1,7 +1,7 @@
 ---
 title: Слой приложения (App)
 tags: [app, sdl, ui]
-sourceRefs: [src/app/app.h, src/app/app_text.h, src/app/strings.h, src/app/app_lifecycle.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_panels.cpp, src/app/app_ui.cpp, src/core/text_field.h, src/core/button.h]
+sourceRefs: [src/app/app.h, src/app/app_text.h, src/app/strings.h, src/app/app_lifecycle.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_panels.cpp, src/app/app_ui.cpp, src/core/text_field.h, src/core/button.h, src/core/exit_dialog.h]
 lastReviewed: 2026-12-31
 ---
 
@@ -19,6 +19,7 @@ lastReviewed: 2026-12-31
 - `strings.h` — все русские строки игрока.
 - Поля с кареткой: `menu_focus_` (индекс в `MenuFocusChain`), кэши метрик `menu_field_caches_`/`chat_field_cache_`, курсоры `text_cursor_`/`arrow_cursor_`, захват `menu_field_dragging_`. Состояние самого поля (`TextFieldState`) — в `core/text_field`.
 - Кнопки меню (этап 11.5): массив `menu_buttons_` (`ButtonState` на каждый `MenuWidget`) — единственный источник вида; `App::SyncMenuButtons` разносит по нему фокус цепочки (`MenuWidgetOfFocus`) и включённость (`MenuWidgetEnabled`), вызывается из `SetMenuFocus`, в начале `HandleMenuMouseDown` и в кадре меню. Наведение — `SetMenuHot` (в машины), `captured_widget_` — виджет, на котором зажата ЛКМ; клик выполняет `ReleaseMenuCapture` на `MOUSE_UP`, `Esc` и `SDL_EVENT_WINDOW_FOCUS_LOST` захват сбрасывают. Переходы машины — в `core/button`, тесты — `tests/core_tests_button.cpp`.
+- Диалог выхода (Esc без активного режима): `exit_confirm_active_` + `ExitDialogState exit_dialog_` (`core/exit_dialog`). `OpenExitDialog`/`CloseExitDialog`, `HandleExitDialogKeyDown` (Tab — фокус, Enter/KP_Enter/Space — кнопка в фокусе, Esc — закрыть), `HandleExitDialogMouseDown`/`Up`/`Motion` (фокус + захват, клик на `MOUSE_UP`, hover). Пока диалог открыт, остальные события не доходят до стола; `ExitToMenu()` закрывает диалог.
 
 ## Правило тонких методов (фаза 7b)
 

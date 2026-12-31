@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -16,6 +17,7 @@
 #include "core/abilities.h"
 #include "core/attack.h"
 #include "core/conditions.h"
+#include "core/exit_dialog.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/player_name.h"
@@ -23,6 +25,7 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/button.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
@@ -131,18 +134,20 @@ auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
              width - (2.0F * padding));
 }
 
-auto DrawExitToMenuPanel(SDL_Renderer* renderer, TextRenderer* text,
-                         bool is_host) -> void {
+auto ComputeExitDialogLayout(SDL_Renderer* renderer, TextRenderer* text,
+                             bool is_host) -> std::optional<ExitDialogLayout> {
   if (renderer == nullptr || text == nullptr) {
-    return;
+    return std::nullopt;
   }
   int window_width = 0;
   int window_height = 0;
   if (!RenderSize(renderer, window_width, window_height)) {
-    return;
+    return std::nullopt;
   }
   constexpr float padding = 24.0F;
   constexpr float gap = 10.0F;
+  constexpr float button_gap = 12.0F;
+  constexpr float button_height = 40.0F;
   const float width =
       std::min(560.0F, static_cast<float>(window_width) - 40.0F);
   const float content_width = width - (2.0F * padding);
@@ -150,22 +155,73 @@ auto DrawExitToMenuPanel(SDL_Renderer* renderer, TextRenderer* text,
       is_host ? strings::kExitMenuHost : strings::kExitMenuClient;
   const float line_height = text->LineHeight();
   const float message_height = text->Measure(message, content_width).height;
-  const float height =
-      (2.0F * padding) + (2.0F * line_height) + message_height + (2.0F * gap);
+  // Заголовок, сообщение и ряд из двух кнопок вместо прежней подсказки.
+  const float height = (2.0F * padding) + line_height + gap + message_height +
+                       gap + button_height;
   const float x = (static_cast<float>(window_width) - width) / 2.0F;
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
-  const SDL_FRect panel{x, y, width, height};
+  const float button_width = (content_width - button_gap) / 2.0F;
+  const float button_y = y + height - padding - button_height;
+  ExitDialogLayout layout{};
+  layout.panel = SDL_FRect{x, y, width, height};
+  layout.exit_button =
+      SDL_FRect{x + padding, button_y, button_width, button_height};
+  layout.stay_button = SDL_FRect{
+      x + padding + button_width + button_gap,
+      button_y,
+      button_width,
+      button_height,
+  };
+  return layout;
+}
+
+auto ExitDialogHitTest(const ExitDialogLayout& layout, float px, float py)
+    -> ExitDialogButton {
+  const auto inside = [px, py](const SDL_FRect& rect) -> bool {
+    return px >= rect.x && py >= rect.y && px < rect.x + rect.w &&
+           py < rect.y + rect.h;
+  };
+  if (inside(layout.exit_button)) {
+    return ExitDialogButton::kExit;
+  }
+  if (inside(layout.stay_button)) {
+    return ExitDialogButton::kStay;
+  }
+  return ExitDialogButton::kNone;
+}
+
+auto DrawExitToMenuPanel(SDL_Renderer* renderer, TextRenderer* text,
+                         bool is_host, const ExitDialogState& dialog) -> void {
+  const std::optional<ExitDialogLayout> layout =
+      ComputeExitDialogLayout(renderer, text, is_host);
+  if (!layout.has_value() || renderer == nullptr || text == nullptr) {
+    return;
+  }
+  constexpr float padding = 24.0F;
+  constexpr float gap = 10.0F;
+  const SDL_FRect& panel = layout->panel;
+  const float content_width = panel.w - (2.0F * padding);
+  const float line_height = text->LineHeight();
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
-  const float left = x + padding;
-  float top = y + padding;
+  const float left = panel.x + padding;
+  float top = panel.y + padding;
   text->Draw(strings::kExitMenuTitle, left, top, kInputText, content_width);
   top += line_height + gap;
-  top = text->DrawWrapped(message, left, top, kLogText, content_width);
-  top += gap;
-  text->Draw(strings::kExitMenuHint, left, top, kHintText, content_width);
+  text->DrawWrapped(is_host ? strings::kExitMenuHost : strings::kExitMenuClient,
+                    left, top, kLogText, content_width);
+  const auto draw_button = [&](const SDL_FRect& rect, std::string_view label,
+                               ExitDialogButton which) -> void {
+    const ButtonState& button = dialog.Button(which);
+    DrawButton(renderer, text, rect, label, button.Visual(), false,
+               button.Focused());
+  };
+  draw_button(layout->exit_button, strings::kExitMenuExit,
+              ExitDialogButton::kExit);
+  draw_button(layout->stay_button, strings::kExitMenuStay,
+              ExitDialogButton::kStay);
 }
 
 }  // namespace dnd

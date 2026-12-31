@@ -26,6 +26,7 @@
 #include "core/content_library.h"
 #include "core/delete_confirm.h"
 #include "core/editor_paint.h"
+#include "core/exit_dialog.h"
 #include "core/focus_order.h"
 #include "core/game_server.h"
 #include "core/local_transport.h"
@@ -225,6 +226,18 @@ class App {
   // Возвращает стол в стартовое меню: хост сохраняет кампанию и закрывает
   // порт, клиент разрывает соединение. Мир при этом не сбрасывается.
   auto ExitToMenu() -> void;
+  // Диалог подтверждения выхода: кнопки «Выйти в меню» и «Остаться».
+  // Фокус при открытии на «Выйти в меню», Tab его меняет, Enter/Space нажимают
+  // кнопку в фокусе, Esc закрывает диалог.
+  auto OpenExitDialog() -> void;
+  auto CloseExitDialog() -> void;
+  [[nodiscard]] auto ExitDialogButtonAt(float x, float y) const
+      -> ExitDialogButton;
+  auto ActivateExitDialog(ExitDialogButton button) -> void;
+  auto HandleExitDialogKeyDown(const SDL_KeyboardEvent& key) -> void;
+  auto HandleExitDialogMouseDown(const SDL_MouseButtonEvent& button) -> void;
+  auto HandleExitDialogMouseUp(const SDL_MouseButtonEvent& button) -> void;
+  auto HandleExitDialogMouseMotion(const SDL_MouseMotionEvent& motion) -> void;
   auto HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void;
   auto HandleMenuTextInput(const char* text) -> void;
   auto HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void;
@@ -517,6 +530,8 @@ class App {
   bool in_editor_ = false;
   // Esc без активного режима спрашивает подтверждение выхода в меню.
   bool exit_confirm_active_ = false;
+  // Кнопки диалога выхода: фокус и машины состояний.
+  ExitDialogState exit_dialog_;
   // Сцена, которую редактор сейчас правит и куда пишет F5.
   std::size_t editor_scene_ = 0;
   bool editor_scenes_active_ = false;

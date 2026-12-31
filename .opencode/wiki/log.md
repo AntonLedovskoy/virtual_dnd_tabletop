@@ -4,6 +4,16 @@ tags: [wiki]
 lastReviewed: 2026-12-31
 ---
 
+## [2026-12-31] ingest | Диалог выхода в меню: две кнопки вместо подсказки
+
+- `core/exit_dialog.{h,cpp}` — `ExitDialogButton` (`kExit`/`kStay`/`kNone`), `ExitDialogState`: две `ButtonState`, фокус по умолчанию на «Выйти в меню», `Open`/`Cancel`/`CycleFocus`/`Hover`/`Press`/`Release`, без SDL; `TestExitDialog` в `tests/core_tests_button.cpp`.
+- `render/ui_overlay.cpp` + `render/ui_renderer.h` — `ExitDialogLayout`, `ComputeExitDialogLayout`, `ExitDialogHitTest` (одна геометрия для рисунка и кликов), `DrawExitToMenuPanel(..., const ExitDialogState&)` рисует кнопки через `DrawButton`; строка подсказки заменена рядом из двух кнопок (`kExitMenuExit`, `kExitMenuStay`), `kExitMenuHint` удалена.
+- `app` — `OpenExitDialog`/`CloseExitDialog`/`HandleExitDialogKeyDown`/`HandleExitDialogMouse*`: Tab меняет фокус, Enter/KP_Enter/Space нажимают кнопку в фокусе (без смены фокуса Enter выходит, как раньше), Esc закрывает, мышь — hover/захват/клик на `MOUSE_UP`, потеря фокуса окна отменяет захват. `ExitToMenu()` закрывает диалог.
+- CMakeLists: `src/core/exit_dialog.cpp` в `dnd_core`. Сборка debug 0 ошибок, `ctest` 2/2. Живой GUI: фокус и `Tab` видно кольцом, `Esc`/клик «Остаться» закрывают, `Enter` и клик «Выйти в меню» возвращают в меню; hover подсвечивает только кнопку под курсором.
+- clang-tidy: в новом коде 3 находки в `ui_overlay.cpp` (trailing comma, два лямбда-возврата) — исправлены; повторный `build.bat -t` по `exit_dialog.*`, `ui_overlay.cpp`, `ui_renderer.h`, `core_tests_button.cpp`, изменённым хункам `app_events.cpp` — 0 находок (остальные — предсуществующие строки `strings.h:445/455`, `app_events.cpp:93/903`, `app_lifecycle.cpp:96/604/710/841` и чужие core-хедеры).
+- Wiki: обновлены `concepts/ui-input-widgets.md` (раздел «Диалог выхода», sourceRefs), `entities/app.md`, `entities/render.md`, `entities/tests.md`; README — строка `Esc`.
+- `wiki_lint`: 6 «stale» — только незакоммиченные файлы этой сессии, содержимое страниц обновлено; мёртвых sourceRefs, orphan и висячих ссылок нет.
+
 ## [2026-12-31] ingest | Фаза 1 UI: `core/text_edit` (каретка, выделение, слова) + расширение `core/utf8` — ГОТОВО
 
 - `core/text_edit.{h,cpp}` — `TextEdit` без SDL: текст в UTF-8, `caret_`/`anchor_` как байтовые смещения **только на границах символа** (`SnapToBoundary`), `Insert` / `DeleteBackward` / `DeleteForward` / `DeleteWordBackward` / `DeleteWordForward`, `MoveCaret(kCharLeft|kCharRight|kWordLeft|kWordRight|kHome|kEnd, extend)`, `SelectAll` / `SelectWordAt` / `Collapse` / `SelectedText`, лимит байтов (`kUnlimitedTextBytes == 0` — без предела) с обрезкой по границе символа.

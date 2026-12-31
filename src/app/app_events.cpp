@@ -126,6 +126,73 @@ auto App::HandleWheel(const SDL_MouseWheelEvent& wheel) -> void {
   ZoomCamera(camera_, wheel.mouse_x, wheel.mouse_y, wheel.y);
 }
 
+auto App::OpenExitDialog() -> void {
+  exit_confirm_active_ = true;
+  exit_dialog_.Open();
+}
+
+auto App::CloseExitDialog() -> void {
+  exit_confirm_active_ = false;
+  exit_dialog_.Cancel();
+}
+
+auto App::ExitDialogButtonAt(float x, float y) const -> ExitDialogButton {
+  const std::optional<ExitDialogLayout> layout = ComputeExitDialogLayout(
+      renderer_, text_.get(), options_.mode == AppMode::kHost);
+  if (!layout.has_value()) {
+    return ExitDialogButton::kNone;
+  }
+  return ExitDialogHitTest(*layout, x, y);
+}
+
+auto App::ActivateExitDialog(ExitDialogButton button) -> void {
+  if (button == ExitDialogButton::kExit) {
+    ExitToMenu();
+  } else if (button == ExitDialogButton::kStay) {
+    CloseExitDialog();
+  }
+}
+
+auto App::HandleExitDialogKeyDown(const SDL_KeyboardEvent& key) -> void {
+  if (key.key == SDLK_TAB) {
+    // Tab и Shift+Tab ходят по кнопкам диалога, как по цепочке меню.
+    exit_dialog_.CycleFocus();
+    return;
+  }
+  if (key.key == SDLK_ESCAPE) {
+    CloseExitDialog();
+    return;
+  }
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER ||
+      key.key == SDLK_SPACE) {
+    ActivateExitDialog(exit_dialog_.Focused());
+  }
+}
+
+auto App::HandleExitDialogMouseDown(const SDL_MouseButtonEvent& button)
+    -> void {
+  const ExitDialogButton target = ExitDialogButtonAt(button.x, button.y);
+  if (target == ExitDialogButton::kNone) {
+    return;
+  }
+  // Клик переводит фокус на кнопку и захватывает жест: клик будет на MOUSE_UP
+  // внутри той же кнопки.
+  exit_dialog_.SetFocus(target);
+  (void)exit_dialog_.Press(target);
+}
+
+auto App::HandleExitDialogMouseUp(const SDL_MouseButtonEvent& button) -> void {
+  const ExitDialogButton target = ExitDialogButtonAt(button.x, button.y);
+  if (exit_dialog_.Release(target)) {
+    ActivateExitDialog(target);
+  }
+}
+
+auto App::HandleExitDialogMouseMotion(const SDL_MouseMotionEvent& motion)
+    -> void {
+  exit_dialog_.Hover(ExitDialogButtonAt(motion.x, motion.y));
+}
+
 auto App::HandleEvent(SDL_Event event) -> void {
   // События мыши приходят в координатах окна: при масштабе интерфейса
   // переводим их в координаты отрисовки, иначе панели не попадут под курсор.
@@ -152,14 +219,34 @@ auto App::HandleEvent(SDL_Event event) -> void {
     }
   }
   // Подтверждение выхода — верхняя модальная панель стола: пока она открыта,
-  // остальной ввод не проходит.
+  // остальной ввод не проходит. Мышь работает по кнопкам диалога, клавиши —
+  // по фокусу: Tab меняет кнопку, Enter/Space нажимают, Esc закрывает.
   if (exit_confirm_active_) {
-    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-      if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
-        ExitToMenu();
-      } else if (event.key.key == SDLK_ESCAPE) {
-        exit_confirm_active_ = false;
-      }
+    switch (event.type) {
+      case SDL_EVENT_KEY_DOWN:
+        if (!event.key.repeat) {
+          HandleExitDialogKeyDown(event.key);
+        }
+        break;
+      case SDL_EVENT_MOUSE_MOTION:
+        HandleExitDialogMouseMotion(event.motion);
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_LEFT) {
+          HandleExitDialogMouseDown(event.button);
+        }
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.button == SDL_BUTTON_LEFT) {
+          HandleExitDialogMouseUp(event.button);
+        }
+        break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+        // Потеря фокуса окна снимает захват: клик не случается.
+        exit_dialog_.CancelPress();
+        break;
+      default:
+        break;
     }
     return;
   }
@@ -519,7 +606,7 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
       measure_end_.reset();
       ClearAoe();
       if (!had_mode) {
-        exit_confirm_active_ = true;
+        OpenExitDialog();
       }
     }
     return;

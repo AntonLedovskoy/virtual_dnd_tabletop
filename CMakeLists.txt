@@ -140,6 +140,7 @@ add_library(dnd_core STATIC
   src/core/editor_token.cpp
   src/core/equipment.cpp
   src/core/equipment_catalog.cpp
+  src/core/exit_dialog.cpp
   src/core/focus_order.cpp
   src/core/game_server_chat.cpp
   src/core/game_server_combat.cpp

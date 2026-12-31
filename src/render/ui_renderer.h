@@ -1,6 +1,9 @@
 #pragma once
 
+#include <SDL3/SDL.h>
+
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,6 +12,7 @@
 #include "core/campaign.h"
 #include "core/encounter.h"
 #include "core/equipment.h"
+#include "core/exit_dialog.h"
 #include "core/log_history.h"
 #include "core/log_line.h"
 #include "core/sheet.h"
@@ -174,9 +178,26 @@ auto DrawConnectionBanner(SDL_Renderer* renderer, TextRenderer* text,
 auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
     -> void;
 
+// Геометрия диалога подтверждения выхода: одна для отрисовки и попадания
+// мышью. Пустой optional — размеров окна ещё нет (или нет текста).
+struct ExitDialogLayout {
+  SDL_FRect panel;
+  SDL_FRect exit_button;
+  SDL_FRect stay_button;
+};
+
+[[nodiscard]] auto ComputeExitDialogLayout(SDL_Renderer* renderer,
+                                           TextRenderer* text, bool is_host)
+    -> std::optional<ExitDialogLayout>;
+
+// Кнопка диалога выхода под точкой; kNone — мимо обеих кнопок.
+[[nodiscard]] auto ExitDialogHitTest(const ExitDialogLayout& layout, float px,
+                                     float py) -> ExitDialogButton;
+
 // Подтверждение выхода в стартовое меню. is_host меняет текст: хост
-// предупреждает, что отключит игроков.
+// предупреждает, что отключит игроков. Кнопки «Выйти в меню» и «Остаться»
+// рисуются по машинам диалога: вид и кольцо фокуса из одного источника.
 auto DrawExitToMenuPanel(SDL_Renderer* renderer, TextRenderer* text,
-                         bool is_host) -> void;
+                         bool is_host, const ExitDialogState& dialog) -> void;
 
 }  // namespace dnd
