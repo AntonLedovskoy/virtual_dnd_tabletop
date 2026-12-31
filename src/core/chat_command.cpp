@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <system_error>
 
+#include "core/chat_suggest.h"
 #include "core/conditions.h"
 #include "core/dice.h"
 #include "core/equipment_types.h"
@@ -105,10 +106,17 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     command.error = error;
     return command;
   };
+  // Имена команд берутся из общего списка chat_suggest, чтобы подсказка и
+  // разбор не разошлись.
+  const auto name_of = [](ChatCommandKind kind,
+                          std::size_t alt = 0) -> std::string_view {
+    return ChatCommandName(kind, alt);
+  };
 
-  if (MatchesCommand(text, "/roll")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kRoll);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kRoll;
-    command.text = std::string(CommandArgs(text, "/roll"));
+    command.text = std::string(CommandArgs(text, name));
     DiceExpression expression;
     if (!ParseDiceExpression(command.text, expression)) {
       return reject(ChatCommandError::kBadRoll);
@@ -116,18 +124,19 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (text == "/claim") {
+  if (text == name_of(ChatCommandKind::kClaim)) {
     command.kind = ChatCommandKind::kClaim;
     return command;
   }
 
-  if (text == "/ping") {
+  if (text == name_of(ChatCommandKind::kPing)) {
     command.kind = ChatCommandKind::kPing;
     return command;
   }
 
-  if (MatchesCommand(text, "/map")) {
-    const std::string_view args = CommandArgs(text, "/map");
+  if (const std::string_view name = name_of(ChatCommandKind::kMapImage);
+      MatchesCommand(text, name)) {
+    const std::string_view args = CommandArgs(text, name);
     command.kind = ChatCommandKind::kMapImage;
     command.text = std::string(args);
     if (args == "off") {
@@ -160,17 +169,19 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/kick")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kKick);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kKick;
-    command.text = std::string(CommandArgs(text, "/kick"));
+    command.text = std::string(CommandArgs(text, name));
     if (command.text.empty()) {
       return reject(ChatCommandError::kBadKick);
     }
     return command;
   }
 
-  if (MatchesCommand(text, "/scene")) {
-    const std::string_view args = CommandArgs(text, "/scene");
+  if (const std::string_view name = name_of(ChatCommandKind::kSceneList);
+      MatchesCommand(text, name)) {
+    const std::string_view args = CommandArgs(text, name);
     if (args.empty()) {
       command.kind = ChatCommandKind::kSceneList;
       command.text.clear();
@@ -189,9 +200,10 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/aoe")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kAoe);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kAoe;
-    std::string_view args = CommandArgs(text, "/aoe");
+    std::string_view args = CommandArgs(text, name);
     // Необязательный тип урона идёт последним словом: «2d6 15 огонь».
     const std::size_t last_space = args.find_last_of(' ');
     if (last_space != std::string_view::npos) {
@@ -216,25 +228,28 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/owner")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kOwner);
+      MatchesCommand(text, name)) {
     // Пустой хвост — снять владельца, это допустимо.
     command.kind = ChatCommandKind::kOwner;
-    command.text = std::string(CommandArgs(text, "/owner"));
+    command.text = std::string(CommandArgs(text, name));
     return command;
   }
 
-  if (MatchesCommand(text, "/rename")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kRename);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kRename;
-    command.text = std::string(CommandArgs(text, "/rename"));
+    command.text = std::string(CommandArgs(text, name));
     if (command.text.empty()) {
       return reject(ChatCommandError::kBadRename);
     }
     return command;
   }
 
-  if (MatchesCommand(text, "/portrait")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kPortrait);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kPortrait;
-    command.text = std::string(CommandArgs(text, "/portrait"));
+    command.text = std::string(CommandArgs(text, name));
     if (command.text == "off") {
       command.text.clear();
       return command;
@@ -245,18 +260,22 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/maxhp")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kMaxHp);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kMaxHp;
-    if (!ParsePositiveNumber(CommandArgs(text, "/maxhp"), command.value)) {
+    if (!ParsePositiveNumber(CommandArgs(text, name), command.value)) {
       return reject(ChatCommandError::kBadMaxHp);
     }
     return command;
   }
 
-  if (MatchesCommand(text, "/damage") || MatchesCommand(text, "/heal")) {
-    const bool heal = MatchesCommand(text, "/heal");
+  const std::string_view damage_name = name_of(ChatCommandKind::kDamage);
+  const std::string_view heal_name = name_of(ChatCommandKind::kHeal);
+  if (MatchesCommand(text, damage_name) || MatchesCommand(text, heal_name)) {
+    const bool heal = MatchesCommand(text, heal_name);
     command.kind = heal ? ChatCommandKind::kHeal : ChatCommandKind::kDamage;
-    const std::string_view args = CommandArgs(text, heal ? "/heal" : "/damage");
+    const std::string_view args =
+        CommandArgs(text, heal ? heal_name : damage_name);
     // Тип урона необязателен: «/damage 7 огонь».
     const std::size_t space = args.find(' ');
     const std::string_view number =
@@ -275,75 +294,79 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (text == "/deathsave") {
+  if (text == name_of(ChatCommandKind::kDeathSave)) {
     command.kind = ChatCommandKind::kDeathSave;
     return command;
   }
 
-  if (text == "/stabilize") {
+  if (text == name_of(ChatCommandKind::kStabilize)) {
     command.kind = ChatCommandKind::kStabilize;
     return command;
   }
 
-  if (MatchesCommand(text, "/rest") || MatchesCommand(text, "/longrest")) {
-    const bool long_rest = MatchesCommand(text, "/longrest");
+  const std::string_view rest_name = name_of(ChatCommandKind::kRest, 0);
+  const std::string_view long_rest_name = name_of(ChatCommandKind::kRest, 1);
+  if (MatchesCommand(text, rest_name) || MatchesCommand(text, long_rest_name)) {
+    const bool long_rest = MatchesCommand(text, long_rest_name);
     command.kind = ChatCommandKind::kRest;
     command.long_rest = long_rest;
     const std::string_view args =
-        CommandArgs(text, long_rest ? "/longrest" : "/rest");
+        CommandArgs(text, long_rest ? long_rest_name : rest_name);
     // /rest N — сколько костей хитов тратить; без N — до полного HP.
-    if (!args.empty()) {
-      if (long_rest || !ParsePositiveNumber(args, command.value) ||
-          command.value > kMaxLevel) {
-        return reject(ChatCommandError::kBadRest);
-      }
+    if (!args.empty() &&
+        (long_rest || !ParsePositiveNumber(args, command.value) ||
+         command.value > kMaxLevel)) {
+      return reject(ChatCommandError::kBadRest);
     }
     return command;
   }
 
-  if (MatchesCommand(text, "/fall")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kFall);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kFall;
-    if (!ParsePositiveNumber(CommandArgs(text, "/fall"), command.value) ||
+    if (!ParsePositiveNumber(CommandArgs(text, name), command.value) ||
         command.value > kMaxFallFeet) {
       return reject(ChatCommandError::kBadFall);
     }
     return command;
   }
 
-  if (MatchesCommand(text, "/time")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kTime);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kTime;
-    if (!ParseTimeSeconds(CommandArgs(text, "/time"), command.value)) {
+    if (!ParseTimeSeconds(CommandArgs(text, name), command.value)) {
       return reject(ChatCommandError::kBadTime);
     }
     return command;
   }
 
-  if (text == "/reveal") {
+  const std::string_view reveal_name = name_of(ChatCommandKind::kReveal);
+  const std::string_view unreveal_name = name_of(ChatCommandKind::kUnreveal);
+  if (text == reveal_name) {
     command.kind = ChatCommandKind::kReveal;
     return command;
   }
 
-  if (text == "/unreveal") {
+  if (text == unreveal_name) {
     command.kind = ChatCommandKind::kUnreveal;
     return command;
   }
 
-  if (text == "/reveal off") {
+  if (MatchesCommand(text, reveal_name) &&
+      CommandArgs(text, reveal_name) == "off") {
     command.kind = ChatCommandKind::kRevealOff;
     return command;
   }
 
-  if (MatchesCommand(text, "/unreveal")) {
+  if (MatchesCommand(text, unreveal_name) ||
+      MatchesCommand(text, reveal_name)) {
     return reject(ChatCommandError::kBadReveal);
   }
 
-  if (MatchesCommand(text, "/reveal")) {
-    return reject(ChatCommandError::kBadReveal);
-  }
-
-  if (MatchesCommand(text, "/light")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kLight);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kLight;
-    const std::string_view args = CommandArgs(text, "/light");
+    const std::string_view args = CommandArgs(text, name);
     if (args == "off") {
       return command;
     }
@@ -371,9 +394,10 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/check")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kCheck);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kCheck;
-    const std::string_view args = CommandArgs(text, "/check");
+    const std::string_view args = CommandArgs(text, name);
     // «/check восприятие», «/check скрытность 18»: КС необязательна, а имя
     // навыка может состоять из двух слов, поэтому число ищем в конце.
     std::string_view skill_text = args;
@@ -403,9 +427,10 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/xp")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kXp);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kXp;
-    const std::string_view args = CommandArgs(text, "/xp");
+    const std::string_view args = CommandArgs(text, name);
     const std::size_t space = args.find(' ');
     int amount = 0;
     if (space == std::string_view::npos) {
@@ -423,24 +448,26 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/equip")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kEquip);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kEquip;
-    command.text = std::string(CommandArgs(text, "/equip"));
+    command.text = std::string(CommandArgs(text, name));
     if (command.text.empty() || command.text.size() > kMaxItemNameBytes) {
       return reject(ChatCommandError::kBadEquip);
     }
     return command;
   }
 
-  if (text == "/unequip") {
+  if (text == name_of(ChatCommandKind::kUnequip)) {
     command.kind = ChatCommandKind::kUnequip;
     command.text.clear();
     return command;
   }
 
-  if (MatchesCommand(text, "/armor")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kArmor);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kArmor;
-    const std::string_view args = CommandArgs(text, "/armor");
+    const std::string_view args = CommandArgs(text, name);
     // «/armor off» снимает доспех и возвращает ручной КД.
     command.text = args == "off" ? std::string{} : std::string(args);
     if (command.text.empty() && args != "off") {
@@ -452,9 +479,10 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
-  if (MatchesCommand(text, "/shield")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kShield);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kShield;
-    const std::string_view args = CommandArgs(text, "/shield");
+    const std::string_view args = CommandArgs(text, name);
     if (args == "on" || args == "да") {
       command.shield = true;
       return command;
@@ -468,9 +496,10 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
 
   // /cast ID [ЯЧЕЙКА] — сотворить заклинание из книги выбранного токена.
   // Без числа — заговор (ячейка не тратится); уровень ячейки 0..9.
-  if (MatchesCommand(text, "/cast")) {
+  if (const std::string_view name = name_of(ChatCommandKind::kCast);
+      MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kCast;
-    const std::string_view args = CommandArgs(text, "/cast");
+    const std::string_view args = CommandArgs(text, name);
     if (args.empty()) {
       return reject(ChatCommandError::kBadCast);
     }

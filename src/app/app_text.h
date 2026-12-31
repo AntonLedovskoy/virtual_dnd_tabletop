@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -146,6 +147,52 @@ inline auto ChatUsageText(ChatCommandError error) -> std::string_view {
       return strings::kCastUsage;
     case ChatCommandError::kNone:
       break;
+  }
+  return {};
+}
+
+// Короткое назначение команды для автодополнения чата (имя — из
+// core/chat_suggest, текст — из strings.h, чтобы ядро не тянуло русский UI).
+inline auto ChatSuggestPurpose(std::string_view name) -> std::string_view {
+  struct Entry {
+    std::string_view name;
+    std::string_view purpose;
+  };
+  static constexpr std::array<Entry, 29> purposes{{
+      {"/roll", strings::kSuggestRoll},
+      {"/claim", strings::kSuggestClaim},
+      {"/ping", strings::kSuggestPing},
+      {"/cast", strings::kSuggestCast},
+      {"/light", strings::kSuggestLight},
+      {"/equip", strings::kSuggestEquip},
+      {"/unequip", strings::kSuggestUnequip},
+      {"/armor", strings::kSuggestArmor},
+      {"/shield", strings::kSuggestShield},
+      {"/portrait", strings::kSuggestPortrait},
+      {"/damage", strings::kSuggestDamage},
+      {"/heal", strings::kSuggestHeal},
+      {"/maxhp", strings::kSuggestMaxHp},
+      {"/deathsave", strings::kSuggestDeathSave},
+      {"/map", strings::kSuggestMap},
+      {"/kick", strings::kSuggestKick},
+      {"/scene", strings::kSuggestScene},
+      {"/aoe", strings::kSuggestAoe},
+      {"/owner", strings::kSuggestOwner},
+      {"/rename", strings::kSuggestRename},
+      {"/xp", strings::kSuggestXp},
+      {"/rest", strings::kSuggestRest},
+      {"/longrest", strings::kSuggestLongRest},
+      {"/time", strings::kSuggestTime},
+      {"/fall", strings::kSuggestFall},
+      {"/stabilize", strings::kSuggestStabilize},
+      {"/reveal", strings::kSuggestReveal},
+      {"/unreveal", strings::kSuggestUnreveal},
+      {"/check", strings::kSuggestCheck},
+  }};
+  for (const Entry& entry : purposes) {
+    if (entry.name == name) {
+      return entry.purpose;
+    }
   }
   return {};
 }

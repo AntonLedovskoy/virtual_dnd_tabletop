@@ -1,7 +1,7 @@
 ---
 title: Слой отрисовки (render)
 tags: [render, sdl, ttf, ui]
-sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h]
+sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h, src/render/ui_chat.cpp]
 lastReviewed: 2026-12-31
 ---
 
@@ -11,7 +11,7 @@ lastReviewed: 2026-12-31
 
 ## Состав (фаза 4 декомпозиции)
 
-- UI: 8 TU — `ui_log`, `ui_initiative`, `ui_tokens`, `ui_sheet`, `ui_bestiary`, `ui_conditions`, `ui_scenes`, `ui_overlay` (было 2042 строки `ui_renderer.cpp`).
+- UI: 9 TU — `ui_log`, `ui_initiative`, `ui_tokens`, `ui_sheet`, `ui_bestiary`, `ui_conditions`, `ui_scenes`, `ui_overlay` (было 2042 строки `ui_renderer.cpp`), `ui_chat` (`DrawChatSuggestPanel` — список автодополнения команд прямо над полем ввода, верх поля — `ChatInputTop` из `ui_log.cpp`, §11.12; `ChatSuggestEntry` объявлен в `ui_renderer.h`).
 - Доска: `grid_board` (доска/рельеф/свойства клетки) + `grid_tokens` (токены/линейка/aoe/пинги/свет/туман) — было 785 строк `grid_renderer.cpp`.
 - `ui_common.h`/`grid_common.h` — inline внутренние функции и `k*`-константы, нужные ≥2 TU; без `namespace dnd` (TU оборачивает include).
 - `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).

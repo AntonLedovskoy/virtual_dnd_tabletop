@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/chat_command.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -64,6 +64,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | 3 | Кнопки — **готово** | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y,tab) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + `MenuHitTest`), `app/app_menu.cpp`, `app/app.h` (`hot_widget_`/`captured_widget_`), `app/app_events.cpp` (`WINDOW_FOCUS_LOST`) | новый `tests/core_tests_button.cpp` (`RunButtonTests`: клик, отмена, возврат курсора, выключенная кнопка, фокус) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus — снимки частично (см. «Фаза 3»: opened findings) |
 | 4 | Полировка — **готово** | история команд в чате (`↑`/`↓` при пустом поле), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo вне полей), `Ctrl+Backspace` в полях редактора, композиция IME (`SDL_EVENT_TEXT_EDITING`); старые буфера полей листа/условий/инспектора/журнала переведены на `TextFieldState` | `core/chat_history.{h,cpp}`, `core/text_edit.{h,cpp}`, `core/text_field.{h,cpp}`, `core/number_input.{h,cpp}`, `core/sheet_update.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/*` | `TestChatHistory`, `TestUndo`, `TestTextFieldState` (композиция), `TestNumberInput`, `TestSheetTextInput` | сборка+ctest+tidy, снимки: чат `↑`/`↓`, `Ctrl+Z` в поле и вне, `Ctrl+Backspace` в редакторе — пройдено (IME живьём не проверялся: нет IME в системе) |
 | 5 | Сведение — **готово** | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor` (остался только в `grid_common.h` для доски), короткие подсказки панелей без многоточия, `core/ui_hint` (нижняя строка, разделение `kSpellbook`/`kSpellbookKeys`), справка `F1` в `strings.h`, инспектор редактора по правилу фокуса, таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `src/app/app_editor_map.cpp`, `README.md`, `tests/core_tests_ui_model.cpp` | `TestUiHint` (нет дублей, клавиши режимов не протекают в подсказку стола) | сборка+ctest+tidy, полный прогон + снимки — пройдено |
+| 6 | §11.12 автодополнение команд чата — **готово** | список команд по алфавиту прямо над полем ввода чата при строке с `/`: префикс без учёта регистра, скрытие DM-команд от игрока, `↑`/`↓` — выбор, `Enter` — подстановка (с пробелом, если команда ждёт аргумент), `Esc` — закрыть список; `core/chat_suggest` — один список имён и для `ParseChatCommand` | `core/chat_suggest.{h,cpp}`, `core/chat_command.cpp`, `render/ui_chat.cpp`, `render/ui_renderer.h`, `app/app.h`, `app/app_chat.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_text.h`, `app/strings.h`, `tests/core_tests_chat.cpp` | `TestChatSuggest` | сборка+ctest+tidy, снимки хост+клиент — пройдено |
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
 но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
@@ -544,6 +545,51 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 (Vulkan) и рисует те же фигуры фрагментным SDF-шейдером со сглаживанием по
 `fwidth`. Радиусы: `kPanelRadius=10`, `kFieldRadius=6`, `kButtonRadius=8`,
 `kChipRadius=4`, `kShadowSpread=8`.
+
+## §11.12: автодополнение команд чата (готово)
+
+Пока строка чата начинается с `/`, вплотную над полем ввода рисуется список
+доступных команд по алфавиту: имя и короткое назначение, до
+`kChatSuggestVisibleRows` (6) строк, окно следует за выбором (`FollowRow`),
+выбранная строка подсвечена плашкой `FillRoundedRect` с `kChipRadius`, внизу —
+подсказка клавиш (`kSuggestHint`). Верх рамки поля даёт `ChatInputTop` —
+та же раскладка `ComputeLogPanelMetrics`, что у `DrawLogPanel` (`field_top`),
+поэтому список стоит над полем, а не над всей панелью лога.
+
+- **Один список имён.** `core/chat_suggest` (без SDL): `ChatCommandInfo{name,
+  kind, dm_only, has_args, alias}`, `ChatCommands()` (29 имён по алфавиту —
+  в этом порядке и строки подсказки), `ChatCommandName(kind, alternative)`
+  (`alias` отличает синоним `/longrest` от основного `/rest`, чтобы основное
+  имя не зависело от алфавитного порядка; `alternative` 1 — второе имя).
+  `ParseChatCommand` берёт имена оттуда же (локальная `name_of`), поэтому
+  подсказка и разбор не расходятся; `TestChatSuggest` проверяет, что каждое имя
+  таблицы разбирается в свой вид. Русские назначения — не в ядре:
+  `strings.h` (`kSuggest*`) + `ChatSuggestPurpose(name)` в `app_text.h`.
+- **`ChatSuggest`** держит текст, роль, список индексов совпадений, выбор и
+  первую строку окна. `Update(text, is_dm)` рано выходит, если текст **и роль**
+  не изменились (иначе смена роли не пересобирала список — на этом упали
+  4 проверки первого прогона); подбор по префиксу без учёта регистра
+  (`PlayerNameKey`), без ведущего `/` или без совпадений список закрыт.
+  `Accept(out)` пишет имя (с пробелом, если `has_args`) и ставит `dismissed_`,
+  чтобы повторный `Enter` отправлял команду, а не подставлял её снова; `Close()`
+  закрывает до следующей правки текста.
+- **Роли.** Только DM: `/map`, `/kick`, `/scene`, `/aoe`, `/owner`, `/rename`,
+  `/xp`, `/rest`, `/longrest`, `/time`, `/fall`, `/stabilize`, `/reveal`,
+  `/unreveal`, `/check`. Игрок видит `/roll`, `/claim`, `/ping`, `/cast`,
+  `/light`, `/equip`, `/unequip`, `/armor`, `/shield`, `/portrait`, `/damage`,
+  `/heal`, `/maxhp`, `/deathsave`.
+- **Ввод** (`App::HandleKeyDown`, `HandleChatSuggestKey`, `RefreshChatSuggest`):
+  подсказка перехватывает `Enter` (подстановка, поле остаётся активным,
+  `chat_.Field().edit.SetText` + `ClearComposition` + `Touch`) и `Esc` (закрывает
+  только список), `↑`/`↓` листают список до `HandleChatHistoryKey` — история
+  остаётся для пустого поля. `RefreshChatSuggest` зовётся после `Open`,
+  `OpenWith`, `Append`, `HandleFieldKey` и `HandleChatHistoryKey`.
+- **Проверено живьём:** хост — `/` даёт список из 6 строк, `/re` сужает до
+  `/rename`, `/rest`, `/reveal`, `↓` переводит подсветку на `/rest`, `Enter`
+  подставляет `/rest` и закрывает список, набор `zz` список не открывает; `Esc`
+  при открытом списке закрывает только список. Клиент (копия `.exe` в отдельной
+  папке — лок мьютекса держит один экземпляр на папку) — `/` показывает список
+  без `/kick`, `/owner`, `/scene`, `/xp`, `/aoe`, `/map`; `/k` списка не даёт.
 
 ## Риски и подводные камни (закрыто 31.12.2026)
 

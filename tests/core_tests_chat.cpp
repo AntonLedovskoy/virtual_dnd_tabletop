@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -30,6 +29,7 @@
 #include "core/chacha20.h"
 #include "core/chat_command.h"
 #include "core/chat_input.h"
+#include "core/chat_suggest.h"
 #include "core/client_view.h"
 #include "core/conditions.h"
 #include "core/content_library.h"
@@ -73,6 +73,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestChatAndDice() -> void {
@@ -183,7 +184,6 @@ auto TestChatAndDice() -> void {
   Expect(view.AppendedLogLines() == 3,
          "cleared lines are not counted twice for the session log");
 }
-
 
 auto TestChatCommandParsing() -> void {
   using dnd::ChatCommandError;
@@ -434,7 +434,6 @@ auto TestChatCommandParsing() -> void {
          "/shield without on or off is an error");
 }
 
-
 auto TestSessionLog() -> void {
   const dnd::LogLine chat{
       .author = "alice", .text = "привет", .timestamp = 1763650000};
@@ -491,7 +490,6 @@ auto TestSessionLog() -> void {
          "unwritable session log reports failure");
 }
 
-
 auto TestSessionLogHistory() -> void {
   const std::string content =
       "\n=== сессия 2026-11-20 18:40:12 ===\n"
@@ -547,7 +545,6 @@ auto TestSessionLogHistory() -> void {
   std::filesystem::remove(path);
 }
 
-
 auto TestPing() -> void {
   const dnd::GridMap map(10, 10);
   const dnd::GameSnapshot snapshot{.map = map, .next_token_id = 1};
@@ -590,7 +587,6 @@ auto TestPing() -> void {
                               .fog = server.FogState("alice")});
   Expect(view.Pings().empty(), "world refresh clears pings");
 }
-
 
 auto TestMapBackground() -> void {
   Expect(dnd::IsSafeImageName("dungeon.png"), "a plain png name is safe");
@@ -724,7 +720,6 @@ auto TestMapBackground() -> void {
       "map background event survives serialization");
 }
 
-
 auto TestTokenPortrait() -> void {
   const dnd::GameSnapshot snapshot{
       .map = dnd::GridMap(8, 8),
@@ -798,11 +793,144 @@ auto TestTokenPortrait() -> void {
       "an unsafe portrait is rejected by the decoder");
 }
 
+auto TestChatSuggest() -> void {
+  const auto names = [](dnd::ChatSuggest& suggest) -> std::vector<std::string> {
+    std::vector<std::string> result;
+    for (const std::size_t index : suggest.Matches()) {
+      result.emplace_back(dnd::ChatCommands()[index].name);
+    }
+    return result;
+  };
+  const auto contains = [](const std::vector<std::string>& list,
+                           std::string_view name) -> bool {
+    return std::ranges::find(list, name) != list.end();
+  };
+
+  // Без ведущего «/» подсказки нет.
+  dnd::ChatSuggest suggest;
+  suggest.Update("roll", true);
+  Expect(!suggest.Open() && suggest.Matches().empty(),
+         "suggest stays closed without a leading slash");
+  suggest.Update("", true);
+  Expect(!suggest.Open(), "an empty field has no suggestions");
+
+  // «/» — весь список роли: DM видит и мастерские команды.
+  suggest.Update("/", true);
+  Expect(suggest.Open(), "a slash opens the command list");
+  Expect(suggest.Matches().size() == dnd::ChatCommands().size(),
+         "the DM sees every command");
+  Expect(
+      !suggest.Move(-1) || suggest.Selected() == suggest.Matches().size() - 1,
+      "the up arrow wraps to the last row");
+
+  // Игрок не видит DM-команд.
+  suggest.Update("/", false);
+  const std::vector<std::string> player_all = names(suggest);
+  Expect(!contains(player_all, "/kick") && !contains(player_all, "/xp") &&
+             !contains(player_all, "/scene") &&
+             !contains(player_all, "/owner") && !contains(player_all, "/aoe"),
+         "the player does not see DM commands");
+  Expect(contains(player_all, "/roll") && contains(player_all, "/cast"),
+         "the player sees their own commands");
+  suggest.Update("/k", false);
+  Expect(suggest.Matches().empty() && !suggest.Open(),
+         "a DM command prefix yields nothing for a player");
+  suggest.Update("/k", true);
+  Expect(names(suggest) == std::vector<std::string>{"/kick"},
+         "the same prefix finds the command for the DM");
+
+  // Префикс в одну букву и несколько совпадений.
+  suggest.Update("/r", true);
+  const std::vector<std::string> r_commands = names(suggest);
+  Expect(contains(r_commands, "/roll") && contains(r_commands, "/rename") &&
+             contains(r_commands, "/rest") && contains(r_commands, "/reveal"),
+         "one-letter prefix keeps every matching command");
+  Expect(!contains(r_commands, "/light"), "a non-matching command is dropped");
+  suggest.Update("/re", true);
+  Expect(
+      names(suggest) == std::vector<std::string>{"/rename", "/rest", "/reveal"},
+      "a longer prefix narrows the list");
+  suggest.Update("/roll", false);
+  Expect(names(suggest) == std::vector<std::string>{"/roll"},
+         "the full name matches only that command");
+  suggest.Update("/zzz", false);
+  Expect(suggest.Matches().empty() && !suggest.Open(),
+         "no match closes the list");
+
+  // Регистр не важен.
+  suggest.Update("/RO", false);
+  Expect(names(suggest) == std::vector<std::string>{"/roll"},
+         "case does not matter in the prefix");
+
+  // Enter подставляет команду: с пробелом для команд с аргументом.
+  std::string accepted;
+  suggest.Update("/ro", false);
+  Expect(suggest.Accept(accepted) && accepted == "/roll ",
+         "a command with arguments is inserted with a trailing space");
+  Expect(!suggest.Open(), "accepting closes the list");
+  suggest.Update("/roll ", false);
+  Expect(!suggest.Open(), "the inserted text does not reopen the list");
+  suggest.Update("/cl", false);
+  Expect(suggest.Accept(accepted) && accepted == "/claim",
+         "a command without arguments is inserted as is");
+
+  // Esc закрывает до следующей правки текста.
+  suggest.Update("/lo", true);
+  Expect(suggest.Open(), "the list opens again on a new text");
+  suggest.Close();
+  Expect(!suggest.Open() && !suggest.Move(1),
+         "Esc closes the list and releases the arrows");
+  suggest.Update("/lo", true);
+  Expect(!suggest.Open(), "the same text stays closed after Esc");
+
+  // Выбор стрелками и окно прокрутки.
+  suggest.Update("/", true);
+  const std::size_t total = suggest.Matches().size();
+  Expect(suggest.FirstRow() == 0, "the window starts at the first row");
+  for (std::size_t i = 0; i < dnd::kChatSuggestVisibleRows; ++i) {
+    suggest.Move(1);
+  }
+  Expect(suggest.Selected() == dnd::kChatSuggestVisibleRows &&
+             suggest.FirstRow() == 1,
+         "moving past the window scrolls it by one row");
+  Expect(suggest.FirstRow() + dnd::kChatSuggestVisibleRows <= total,
+         "the window stays inside the list");
+
+  // Таблица имён по алфавиту: в этом же порядке идут строки подсказки.
+  const std::span<const dnd::ChatCommandInfo> commands = dnd::ChatCommands();
+  for (std::size_t i = 1; i < commands.size(); ++i) {
+    Expect(commands[i - 1].name < commands[i].name,
+           "the command table is sorted alphabetically");
+  }
+  // Полный список подсказки — та же алфавитная таблица.
+  suggest.Update("/", true);
+  Expect(names(suggest).size() >= 2 && names(suggest).front() == "/aoe" &&
+             names(suggest).back() == "/xp",
+         "the full suggestion list starts with /aoe and ends with /xp");
+
+  // Таблица имён и разбор не расходятся: каждое имя узнаётся своим видом.
+  for (const dnd::ChatCommandInfo& info : dnd::ChatCommands()) {
+    const dnd::ChatCommand parsed = dnd::ParseChatCommand(info.name);
+    Expect(parsed.kind == info.kind,
+           "every listed command name parses to its listed kind");
+    Expect(!dnd::ChatCommandName(info.kind).empty() ||
+               dnd::ChatCommandName(info.kind, 1) == info.name,
+           "every listed command name is reachable by its kind");
+  }
+  Expect(dnd::ChatCommandName(dnd::ChatCommandKind::kRest) == "/rest",
+         "/rest is the primary name of rest");
+  Expect(dnd::ChatCommandName(dnd::ChatCommandKind::kRest, 1) == "/longrest",
+         "/longrest is the second name of rest");
+  Expect(dnd::ChatCommandName(dnd::ChatCommandKind::kSay).empty(),
+         "a kind without a name yields an empty name");
+}
+
 }  // namespace
 
 auto RunChatTests() -> void {
   TestChatAndDice();
   TestChatCommandParsing();
+  TestChatSuggest();
   TestSessionLog();
   TestSessionLogHistory();
   TestPing();

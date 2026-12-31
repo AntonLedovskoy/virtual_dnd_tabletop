@@ -127,6 +127,7 @@ add_library(dnd_core STATIC
   src/core/chat_history.cpp
   src/core/chat_input.cpp
   src/core/chat_route.cpp
+src/core/chat_suggest.cpp
   src/core/client_view.cpp
   src/core/conditions.cpp
   src/core/conditions_draft.cpp
@@ -268,7 +269,8 @@ add_executable(${PROJECT_NAME}
   src/render/text_field.cpp
   src/render/text_renderer.cpp
   src/render/ui_bestiary.cpp
-  src/render/ui_conditions.cpp
+  src/render/ui_chat.cpp
+src/render/ui_conditions.cpp
   src/render/ui_initiative.cpp
   src/render/ui_log.cpp
   src/render/ui_overlay.cpp

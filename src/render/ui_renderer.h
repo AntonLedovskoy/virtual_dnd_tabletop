@@ -51,6 +51,26 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   TextFieldState* field, TextFieldCache& cache, double now,
                   std::string_view hint, int scroll) -> float;
 
+// Верх рамки поля ввода чата при активном наборе (нижняя панель нарисована
+// DrawLogPanel). На него опирается список автодополнения, чтобы стоять прямо
+// над полем, а не над всей панелью лога. 0 — панели нет.
+auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float;
+
+// Строка автодополнения чата: имя команды и её короткое назначение.
+struct ChatSuggestEntry {
+  std::string_view name;
+  std::string_view purpose;
+};
+
+// Список автодополнения команд прямо над полем ввода чата: field_top — верх
+// рамки поля (ChatInputTop), entries — уже отфильтрованные видимые команды,
+// selected — выбранная строка, first_row — первая строка окна (не больше
+// kChatSuggestVisibleRows строк).
+auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
+                          const std::vector<ChatSuggestEntry>& entries,
+                          std::size_t selected, std::size_t first_row,
+                          float field_top) -> void;
+
 // Модальный журнал стола: строки session.log всех сессий, найденные по
 // запросу. matches — индексы в lines, scroll — на сколько строк прокручено
 // вверх от самых свежих.

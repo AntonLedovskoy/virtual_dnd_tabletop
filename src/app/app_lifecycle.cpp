@@ -919,6 +919,19 @@ auto App::Iterate() -> void {
   log_top_ = DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
                           &chat_.Field(), chat_field_cache_, NowSeconds(),
                           BottomHintText(), log_scroll_.Offset());
+  if (chat_.Active() && chat_suggest_.Open()) {
+    std::vector<ChatSuggestEntry> entries;
+    const std::vector<std::size_t>& matches = chat_suggest_.Matches();
+    entries.reserve(matches.size());
+    for (const std::size_t index : matches) {
+      const std::string_view name = ChatCommands()[index].name;
+      entries.push_back(
+          ChatSuggestEntry{.name = name, .purpose = ChatSuggestPurpose(name)});
+    }
+    DrawChatSuggestPanel(renderer_, text_.get(), entries,
+                         chat_suggest_.Selected(), chat_suggest_.FirstRow(),
+                         ChatInputTop(renderer_, text_.get()));
+  }
   DrawActiveSheet();
   if (spellbook_active_) {
     DrawSpellbookPanel(renderer_, text_.get(), SpellbookEntries(),

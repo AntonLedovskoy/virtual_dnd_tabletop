@@ -646,6 +646,42 @@ inline constexpr std::string_view kShieldUsage =
 inline constexpr std::string_view kCastUsage =
     "Использование: /cast fire_bolt [1] (id заклинания и уровень ячейки, 0 — "
     "заговор)";
+// Автодополнение команд чата: короткое назначение команды в списке под полем
+// ввода. Список имён и признак роли — в core/chat_suggest.
+inline constexpr std::string_view kSuggestHint =
+    "↑ ↓ — выбор | Enter — подставить | Esc — закрыть";
+inline constexpr std::string_view kSuggestRoll = "бросок: d20+5, 2d6, adv";
+inline constexpr std::string_view kSuggestClaim = "забрать персонажа";
+inline constexpr std::string_view kSuggestPing = "метка «сюда»";
+inline constexpr std::string_view kSuggestCast = "сотворить: id [ячейка]";
+inline constexpr std::string_view kSuggestLight = "свет токена: яркий, тусклый";
+inline constexpr std::string_view kSuggestEquip = "надеть оружие по id";
+inline constexpr std::string_view kSuggestUnequip = "снять оружие";
+inline constexpr std::string_view kSuggestArmor = "надеть доспех по id";
+inline constexpr std::string_view kSuggestShield = "щит: on или off";
+inline constexpr std::string_view kSuggestPortrait =
+    "портрет токена: файл или off";
+inline constexpr std::string_view kSuggestDamage = "урон токену (с типом)";
+inline constexpr std::string_view kSuggestHeal = "лечение токена";
+inline constexpr std::string_view kSuggestMaxHp = "максимум HP токена";
+inline constexpr std::string_view kSuggestDeathSave = "спасбросок от смерти";
+inline constexpr std::string_view kSuggestMap = "подложка карты (редактор)";
+inline constexpr std::string_view kSuggestKick = "исключить игрока (бан)";
+inline constexpr std::string_view kSuggestScene = "сцены: список или имя";
+inline constexpr std::string_view kSuggestAoe =
+    "урон по области: выражение, КС";
+inline constexpr std::string_view kSuggestOwner = "владелец выбранного токена";
+inline constexpr std::string_view kSuggestRename = "переименовать токен";
+inline constexpr std::string_view kSuggestXp = "опыт токену или всей партии";
+inline constexpr std::string_view kSuggestRest = "короткий отдых по костям";
+inline constexpr std::string_view kSuggestLongRest = "длинный отдых";
+inline constexpr std::string_view kSuggestTime = "сдвинуть время вне боя";
+inline constexpr std::string_view kSuggestFall = "урон от падения, футы";
+inline constexpr std::string_view kSuggestStabilize =
+    "стабилизировать при 0 HP";
+inline constexpr std::string_view kSuggestReveal = "открыть область игрокам";
+inline constexpr std::string_view kSuggestUnreveal = "закрыть открытую область";
+inline constexpr std::string_view kSuggestCheck = "проверка навыка: навык [КС]";
 inline constexpr std::string_view kSpellbookTitle = "Книга заклинаний";
 inline constexpr std::string_view kSpellSlotsLabel = "Ячейки";
 inline constexpr std::string_view kSpellSlotsEmpty = "нет ячеек";

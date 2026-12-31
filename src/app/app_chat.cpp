@@ -171,6 +171,20 @@ auto App::HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool {
   return true;
 }
 
+auto App::RefreshChatSuggest() -> void {
+  chat_suggest_.Update(chat_.Text(), IsDm());
+}
+
+auto App::HandleChatSuggestKey(const SDL_KeyboardEvent& key) -> bool {
+  if (key.key == SDLK_UP) {
+    return chat_suggest_.Move(-1);
+  }
+  if (key.key == SDLK_DOWN) {
+    return chat_suggest_.Move(1);
+  }
+  return false;
+}
+
 auto App::SubmitChat() -> void {
   const std::string text = chat_.Take();
   if (text.empty()) {

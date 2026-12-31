@@ -32,6 +32,69 @@ namespace dnd {
 
 #include "render/ui_common.h"
 
+namespace {
+
+// Раскладка нижней панели: её верх, строка ввода под логом и верх рамки поля
+// чата. Вынесена, чтобы DrawLogPanel и ChatInputTop мерили одинаково.
+struct LogPanelMetrics {
+  float panel_top = 0.0F;
+  float input_y = 0.0F;
+  float field_top = 0.0F;
+  float max_text_width = 0.0F;
+  int line_height = 16;
+};
+
+auto ComputeLogPanelMetrics(int window_width, int window_height,
+                            TextRenderer* text, bool typing,
+                            std::string_view hint) -> LogPanelMetrics {
+  LogPanelMetrics layout;
+  layout.max_text_width =
+      static_cast<float>(window_width - (2 * kPadding)) - 160.0F;
+  layout.line_height =
+      text != nullptr ? static_cast<int>(text->LineHeight()) : 16;
+  // При вводе на месте подсказки стоит строка чата: место под неё всё равно
+  // нужно, поэтому по умолчанию считаем одну строку.
+  int hint_line_count = 1;
+  if (!typing && text != nullptr) {
+    hint_line_count = 0;
+    if (!hint.empty()) {
+      const float hint_height =
+          text->Measure(hint, layout.max_text_width).height;
+      const float row_height =
+          std::max(1.0F, text->LineHeight() + kLineSpacing);
+      hint_line_count =
+          std::max(1, static_cast<int>(std::ceil(hint_height / row_height)));
+    }
+  }
+  const int content_height =
+      (kLogVisibleLines * (layout.line_height + kLineSpacing)) +
+      (hint_line_count * (layout.line_height + kLineSpacing));
+  const int panel_height = content_height + (2 * kPadding);
+  layout.panel_top = static_cast<float>(window_height - panel_height);
+  layout.input_y = layout.panel_top + static_cast<float>(kPadding) +
+                   static_cast<float>(kLogVisibleLines *
+                                      (layout.line_height + kLineSpacing));
+  // Рамка поля выступает на 3 px выше строки ввода.
+  layout.field_top = layout.input_y - 3.0F;
+  return layout;
+}
+
+}  // namespace
+
+auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float {
+  int window_width = 0;
+  int window_height = 0;
+  if (renderer == nullptr ||
+      !RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
+    return 0.0F;
+  }
+  // При активном наборе подсказки нет — на её месте строка чата, поэтому
+  // раскладка панели от текста не зависит.
+  return ComputeLogPanelMetrics(window_width, window_height, text, true, {})
+      .field_top;
+}
+
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
                   TextFieldState* field, TextFieldCache& cache, double now,
@@ -45,27 +108,11 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
     return 0.0F;
   }
 
-  const auto max_text_width =
-      static_cast<float>(window_width - (2 * kPadding)) - 160.0F;
-  const int line_height =
-      text != nullptr ? static_cast<int>(text->LineHeight()) : 16;
-  // При вводе на месте подсказки стоит строка чата: место под неё всё равно
-  // нужно, поэтому по умолчанию считаем одну строку.
-  int hint_line_count = 1;
-  if (!typing && text != nullptr) {
-    hint_line_count = 0;
-    if (!hint.empty()) {
-      const float hint_height = text->Measure(hint, max_text_width).height;
-      const float row_height =
-          std::max(1.0F, text->LineHeight() + kLineSpacing);
-      hint_line_count =
-          std::max(1, static_cast<int>(std::ceil(hint_height / row_height)));
-    }
-  }
-  const int content_height = (kLogVisibleLines * (line_height + kLineSpacing)) +
-                             (hint_line_count * (line_height + kLineSpacing));
-  const int panel_height = content_height + (2 * kPadding);
-  const auto panel_top = static_cast<float>(window_height - panel_height);
+  const LogPanelMetrics layout =
+      ComputeLogPanelMetrics(window_width, window_height, text, typing, hint);
+  const float max_text_width = layout.max_text_width;
+  const int line_height = layout.line_height;
+  const auto panel_top = layout.panel_top;
 
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   // Лог во всю ширину окна: панель выходит за края на радиус скругления,
@@ -111,9 +158,7 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
     y += static_cast<float>(line_height + kLineSpacing);
   }
 
-  const float input_y =
-      panel_top + static_cast<float>(kPadding) +
-      static_cast<float>(kLogVisibleLines * (line_height + kLineSpacing));
+  const float input_y = layout.input_y;
   if (text != nullptr) {
     if (typing && field != nullptr) {
       // Строка чата — обычное поле: каретка мигает, выделение видно, длинная
@@ -126,7 +171,7 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
       const float field_width = max_text_width - prompt_width + 4.0F;
       const SDL_FRect rect{
           .x = static_cast<float>(kPadding) + prompt_width,
-          .y = input_y - 3.0F,
+          .y = layout.field_top,
           .w = std::max(40.0F, field_width),
           .h = static_cast<float>(line_height) + 8.0F,
       };

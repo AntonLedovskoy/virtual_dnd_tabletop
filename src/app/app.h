@@ -23,6 +23,7 @@
 #include "core/chat_command.h"
 #include "core/chat_history.h"
 #include "core/chat_input.h"
+#include "core/chat_suggest.h"
 #include "core/client_view.h"
 #include "core/conditions.h"
 #include "core/content_library.h"
@@ -292,6 +293,10 @@ class App {
   auto HandleTextEditing(const SDL_TextEditingEvent& edit) -> void;
   // ↑/↓ в чате: история отправленных строк при пустом поле.
   auto HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool;
+  // ↑/↓ при открытой подсказке команд: выбор строки подсказки.
+  auto HandleChatSuggestKey(const SDL_KeyboardEvent& key) -> bool;
+  // Пересчитывает подсказку команд под текст поля чата и роль игрока.
+  auto RefreshChatSuggest() -> void;
   // I-beam над полем ввода, стрелка в остальном окне.
   auto UpdateTextCursor(bool over_field) -> void;
   // Баннер обновления в меню: что показать и что делает кнопка.
@@ -677,6 +682,8 @@ class App {
   ChatInput chat_;
   // История отправленных строк чата: ↑/↓ при пустом поле.
   ChatHistory chat_history_;
+  // Автодополнение команд чата: список под полем, пока строка начинается с «/».
+  ChatSuggest chat_suggest_;
   // Кэш метрик строки чата: TTF не пересчитывается на каждый кадр каретки.
   TextFieldCache chat_field_cache_;
   // Кэш метрик активного поля листа (каретка, выделение, прокрутка).

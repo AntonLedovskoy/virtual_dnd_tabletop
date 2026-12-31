@@ -579,6 +579,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
         chat_.Append(event.text.text, NowSeconds());
         // Набор текста выводит из просмотра истории.
         chat_history_.Reset();
+        RefreshChatSuggest();
       }
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -657,20 +658,37 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
       aoe_mode_ && options_.mode == AppMode::kHost) {
     chat_.OpenWith("/aoe ", NowSeconds());
     chat_history_.Reset();
+    RefreshChatSuggest();
     return;
   }
   if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
     if (chat_.Active()) {
+      // Открытая подсказка команд перехватывает Enter: выбранная команда
+      // подставляется в поле, строка остаётся активной.
+      std::string subcommand;
+      if (chat_suggest_.Open() && chat_suggest_.Accept(subcommand)) {
+        chat_.Field().edit.SetText(subcommand);
+        chat_.Field().ClearComposition();
+        chat_.Field().Touch(NowSeconds());
+        chat_history_.Reset();
+        RefreshChatSuggest();
+        return;
+      }
       SubmitChat();
       chat_.Close();
     } else {
       chat_.Open(NowSeconds());
     }
     chat_history_.Reset();
+    RefreshChatSuggest();
     return;
   }
   if (key.key == SDLK_ESCAPE) {
     if (chat_.Active()) {
+      if (chat_suggest_.Open()) {
+        chat_suggest_.Close();
+        return;
+      }
       chat_.Close();
       chat_history_.Reset();
     } else {
@@ -692,14 +710,20 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     return;
   }
   if (chat_.Active()) {
+    // Пока открыта подсказка команд, стрелки листают её, а не историю.
+    if (HandleChatSuggestKey(key)) {
+      return;
+    }
     // ↑/↓ при пустом поле листают историю отправленных строк.
     if (HandleChatHistoryKey(key)) {
+      RefreshChatSuggest();
       return;
     }
     // Строка чата — обычное поле: стрелки, Home/End, Delete, буфер обмена и
     // Ctrl+Z работают по каретке текста, мировый undo сюда не доходит.
     if (HandleFieldKey(chat_.Field(), key)) {
       chat_history_.Reset();
+      RefreshChatSuggest();
     }
     return;
   }
