@@ -244,10 +244,18 @@ add_executable(${PROJECT_NAME}
   src/app/instance_lock.cpp
   src/app/update_service.cpp
   src/render/editor_renderer.cpp
-  src/render/grid_renderer.cpp
+  src/render/grid_board.cpp
+  src/render/grid_tokens.cpp
   src/render/menu_renderer.cpp
   src/render/text_renderer.cpp
-  src/render/ui_renderer.cpp
+  src/render/ui_bestiary.cpp
+  src/render/ui_conditions.cpp
+  src/render/ui_initiative.cpp
+  src/render/ui_log.cpp
+  src/render/ui_overlay.cpp
+  src/render/ui_scenes.cpp
+  src/render/ui_sheet.cpp
+  src/render/ui_tokens.cpp
 )
 
 # GUI-сборка без окна консоли: диагностика идёт в virtual_dnd_tabletop.log

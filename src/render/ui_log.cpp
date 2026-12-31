@@ -1,0 +1,241 @@
+#include "render/ui_renderer.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <ranges>
+#include <span>
+#include <string>
+#include <system_error>
+
+#include "app/strings.h"
+#include "core/abilities.h"
+#include "core/attack.h"
+#include "core/conditions.h"
+#include "core/hit_points.h"
+#include "core/levels.h"
+#include "core/player_name.h"
+#include "core/skills.h"
+#include "core/snapshot.h"
+#include "core/spell.h"
+#include "core/units.h"
+#include "render/text_renderer.h"
+
+namespace dnd {
+
+#include "render/ui_common.h"
+
+auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
+                  const std::vector<LogLine>& lines, bool typing,
+                  const std::string& input, std::string_view hint, int scroll)
+    -> float {
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer, window_width, window_height)) {
+    return 0.0F;
+  }
+  if (window_width <= 0 || window_height <= 0) {
+    return 0.0F;
+  }
+
+  const auto max_text_width =
+      static_cast<float>(window_width - (2 * kPadding)) - 160.0F;
+  const int line_height =
+      text != nullptr ? static_cast<int>(text->LineHeight()) : 16;
+  // При вводе на месте подсказки стоит строка чата: место под неё всё равно
+  // нужно, поэтому по умолчанию считаем одну строку.
+  int hint_line_count = 1;
+  if (!typing && text != nullptr) {
+    hint_line_count = 0;
+    if (!hint.empty()) {
+      const float hint_height = text->Measure(hint, max_text_width).height;
+      const float row_height =
+          std::max(1.0F, text->LineHeight() + kLineSpacing);
+      hint_line_count =
+          std::max(1, static_cast<int>(std::ceil(hint_height / row_height)));
+    }
+  }
+  const int content_height = (kLogVisibleLines * (line_height + kLineSpacing)) +
+                             (hint_line_count * (line_height + kLineSpacing));
+  const int panel_height = content_height + (2 * kPadding);
+  const auto panel_top = static_cast<float>(window_height - panel_height);
+
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  const SDL_FRect panel{
+      .x = 0.0F,
+      .y = panel_top,
+      .w = static_cast<float>(window_width),
+      .h = static_cast<float>(panel_height),
+  };
+  SetDrawColor(renderer, kPanelBackground);
+  SDL_RenderFillRect(renderer, &panel);
+  SetDrawColor(renderer, kPanelBorder);
+  SDL_RenderLine(renderer, 0.0F, panel_top, static_cast<float>(window_width),
+                 panel_top);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+  const int total = static_cast<int>(lines.size());
+  const int max_scroll = std::max(0, total - kLogVisibleLines);
+  const int offset = std::clamp(scroll, 0, max_scroll);
+  const int first_line = std::max(0, total - kLogVisibleLines - offset);
+  const int last_line = std::min(total, first_line + kLogVisibleLines);
+  auto y = panel_top + static_cast<float>(kPadding);
+  for (int i = first_line; i < last_line; ++i) {
+    const LogLine& line = lines[static_cast<std::size_t>(i)];
+    const auto left = static_cast<float>(kPadding);
+    auto x = left;
+    const std::string time = FormatLogTime(line.timestamp);
+    if (!time.empty() && text != nullptr) {
+      const std::string prefix = "[" + time + "] ";
+      text->Draw(prefix, x, y, kHintText, max_text_width);
+      x += text->Measure(prefix).width;
+    }
+    if (!line.author.empty() && text != nullptr) {
+      const std::string author = line.author + ":";
+      const float available = max_text_width - (x - left);
+      if (available > 0.0F) {
+        text->Draw(author, x, y, kAuthorText, available);
+      }
+      x += text->Measure(author + " ").width;
+    }
+    const float text_width = max_text_width - (x - left);
+    if (text != nullptr && text_width > 0.0F) {
+      text->Draw(line.text, x, y, kLogText, text_width);
+    }
+    y += static_cast<float>(line_height + kLineSpacing);
+  }
+
+  const float input_y =
+      panel_top + static_cast<float>(kPadding) +
+      static_cast<float>(kLogVisibleLines * (line_height + kLineSpacing));
+  if (text != nullptr) {
+    if (typing) {
+      text->Draw("> " + input + "_", static_cast<float>(kPadding), input_y,
+                 kInputText, max_text_width);
+    } else if (offset > 0) {
+      const std::string scrolled = std::string(strings::kLogScrolledPrefix) +
+                                   std::to_string(offset) +
+                                   std::string(strings::kLogScrolledSuffix);
+      text->Draw(scrolled, static_cast<float>(kPadding), input_y, kHintText,
+                 max_text_width);
+    } else if (!hint.empty()) {
+      text->DrawWrapped(hint, static_cast<float>(kPadding), input_y, kHintText,
+                        max_text_width);
+    }
+  }
+  return panel_top;
+}
+
+
+auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
+                         const std::vector<HistoryLine>& lines,
+                         const std::vector<std::size_t>& matches,
+                         std::string_view query, int scroll) -> void {
+  if (renderer == nullptr || text == nullptr) {
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer, window_width, window_height)) {
+    return;
+  }
+  const HistoryLayout layout =
+      BuildHistoryLayout(text, window_width, window_height);
+  const float line_height = layout.line_height;
+  const float width = layout.width;
+  const float height = layout.height;
+  const float x = (static_cast<float>(window_width) - width) / 2.0F;
+  const float y = (static_cast<float>(window_height) - height) / 2.0F;
+  const SDL_FRect panel{x, y, width, height};
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  SetDrawColor(renderer, kModalBackground);
+  SDL_RenderFillRect(renderer, &panel);
+  SetDrawColor(renderer, kPanelBorder);
+  SDL_RenderRect(renderer, &panel);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+
+  const float left = x + kHistoryPadding;
+  const float content_width = width - (2.0F * kHistoryPadding);
+  auto cursor_y = y + kHistoryPadding;
+  text->Draw(strings::kLogHistoryTitle, left, cursor_y, kInputText,
+             content_width);
+  cursor_y += line_height;
+  text->Draw(std::string(strings::kLogHistorySearch) + std::string(query) + "_",
+             left, cursor_y, kInputText, content_width);
+  cursor_y += line_height;
+
+  std::string count;
+  if (lines.empty()) {
+    count = std::string(strings::kLogHistoryEmpty);
+  } else if (query.empty()) {
+    count =
+        std::string(strings::kLogHistoryCount) + std::to_string(lines.size());
+  } else {
+    count = std::string(strings::kLogHistoryFound) +
+            std::to_string(matches.size()) +
+            std::string(strings::kLogHistoryOf) + std::to_string(lines.size());
+  }
+  text->Draw(count, left, cursor_y, kHintText, content_width);
+  cursor_y += line_height;
+
+  const int total = static_cast<int>(matches.size());
+  const int max_scroll = std::max(0, total - layout.rows);
+  const int offset = std::clamp(scroll, 0, max_scroll);
+  const int first = std::max(0, total - layout.rows - offset);
+  const int last = std::min(total, first + layout.rows);
+  for (int i = first; i < last; ++i) {
+    const HistoryLine& line = lines[matches[static_cast<std::size_t>(i)]];
+    if (line.header) {
+      const std::string header =
+          std::string(strings::kLogHistorySessionPrefix) + line.time +
+          std::string(strings::kLogHistorySessionSuffix);
+      text->Draw(header, left, cursor_y, kAuthorText, content_width);
+    } else {
+      auto row_x = left;
+      if (!line.time.empty()) {
+        const std::string stamp = "[" + line.time + "] ";
+        text->Draw(stamp, left, cursor_y, kHintText, content_width);
+        row_x += text->Measure(stamp).width;
+      }
+      if (!line.author.empty()) {
+        const std::string author = line.author + ":";
+        const float available = content_width - (row_x - left);
+        if (available > 0.0F) {
+          text->Draw(author, row_x, cursor_y, kAuthorText, available);
+        }
+        row_x += text->Measure(author + " ").width;
+      }
+      const float available = content_width - (row_x - left);
+      if (available > 0.0F) {
+        text->Draw(line.text, row_x, cursor_y, kLogText, available);
+      }
+    }
+    cursor_y += line_height;
+  }
+
+  const float hint_y = y + height - kHistoryPadding - layout.hint_height;
+  text->DrawWrapped(strings::kLogHistoryHint, left, hint_y, kHintText,
+                    content_width);
+}
+
+
+auto LogHistoryVisibleRows(SDL_Renderer* renderer, TextRenderer* text) -> int {
+  if (renderer == nullptr || text == nullptr) {
+    return kLogHistoryVisibleRows;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
+    return kLogHistoryVisibleRows;
+  }
+  return BuildHistoryLayout(text, window_width, window_height).rows;
+}
+
+}  // namespace dnd
