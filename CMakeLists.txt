@@ -145,7 +145,10 @@ add_library(dnd_core STATIC
   src/core/game_server_spell.cpp
   src/core/game_server_tokens.cpp
   src/core/game_server_vision.cpp
-  src/core/game_state.cpp
+  src/core/state_lifecycle.cpp
+  src/core/state_fields.cpp
+  src/core/state_economy.cpp
+  src/core/state_turn_time.cpp
   src/core/grid_map.cpp
   src/core/hit_points.cpp
   src/core/image_name.cpp
