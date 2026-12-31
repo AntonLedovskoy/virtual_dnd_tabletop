@@ -172,6 +172,7 @@ lastReviewed: 2026-12-31
 - Осталось: поля листа/условий/инспектора/журнала (`edit_text_`, `token_edit_buffer_`, `conditions_dc_buffer_`, `history_query_`) — на старых буферах, перевод на `TextFieldState` следующим шагом.
 - Версии `kSaveVersion`/`kCampaignVersion`/`kOverlayVersion`/`kProtocolVersion` не тронуты.
 - Коммит «Этап 2 UI: виджет поля — каретка, выделение, фокус в меню и чате» (27 файлов, 6 новых TU).
+- План этапа перенесён в `PLAN.md`: «Этап 11. Интерфейс: поля ввода, кнопки и скругления» (11.1 правило фокуса, 11.2–11.4 готовые фазы 0–2, 11.5–11.7 план фаз 3–5, 11.8 валидация, 11.9 риски, 11.10 проверка, 11.11 что не входит) плюс пункт 8 в «Порядок работ» и четыре строки в «Журнал решений».
 - `tests/core_tests.cpp` — только `main()`, вызывает 20 `Run*Tests()` в прежнем порядке (try/catch + g_failures как в оригинале).
 - `CMakeLists.txt`: `dnd_core_tests` — явный список из 21 файла (core_tests.cpp + 20 доменных). glob не вводился.
 - Проверено: `cmake --build .build/debug --target dnd_core_tests` собирается начисто (22 объекта), `dnd_core_tests.exe` → «all core checks passed», `ctest -R core_tests` → 100%.
