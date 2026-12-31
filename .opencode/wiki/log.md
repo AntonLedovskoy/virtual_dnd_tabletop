@@ -204,3 +204,32 @@ lastReviewed: 2026-12-31
 - Вкладки меню становятся кнопками в цепочке `Tab` (активация `Enter`/`Space`); `↑`/`↓` больше не выбирают поля листа, условий и инспектора редактора.
 - «Два режима поля» (навигация/правка) из плана удалены: поле всегда редактируется, поэтому конфликт стрелок исчезает. В архитектуру добавлен `core/focus_order` (`NextFocus`), в фазу 5 — переписывание подсказок (`core/ui_hint`, `F1` в `strings.h`, `README.md`), в проверку — сценарий «Tab обходит поля/вкладки/кнопку, стрелки фокус не меняют».
 - Риски обновлены: вместо «конфликта стрелок» — смена привычки игрока и необходимость единого `focus_` на экран.
+
+## [2026-12-31] review | Этап 11.5 фаза 3 (кнопки меню): находки и обновление вики
+
+- Ревью коммита `c83244a`: сборка `-p debug` чистая, `ctest` 2/2, живой GUI подтвердил заливки idle `#0C0C12` → hover `#262632` → pressed `#1E1E28` и возврат в idle при уводе курсора/отпускании снаружи, вкладка переключается на `MOUSE_UP`.
+- **Регресс**: `HandleMenuMouseDown` при `update.visible` выходит сразу — пока на экране баннер «доступна версия», мышь не работает ни для вкладок, ни для полей, ни для кнопки действия. До коммита глотались только клики внутри `layout.update_banner`.
+- **Мёртвая часть машины**: `ButtonState::Focus()`/`SetEnabled()` не вызываются, поэтому `ButtonVisual::kFocused`/`kDisabled` из `Visual()` не приходят; `DrawMenu` передаёт `kDisabled` для `busy` и `focused` отдельным `bool`. Два источника правды о фокусе.
+- **Дубли палитры**: `kButtonHoverFill`/`kButtonPressedFill`/`kButtonActiveBorder` продублированы в `render/button.cpp` и `render/menu_renderer.cpp` одинаковыми значениями.
+- **Стиль**: `clang-format` не применён к новым файлам (`core/button.{h,cpp}`, `render/button.cpp` — 11 строк палитры длиннее 80, `tests/core_tests_button.cpp` — длинные `Expect`); `menu_renderer.cpp` (14) и `app_menu.cpp` (2) имели грязную базу ещё до коммита. tidy по новому коду: `PointInRect` вне анонимного пространства (`misc-use-internal-linkage` в `misc`), клоны ветвей `kMismatchAction`/`kMismatchClose` (`bugprone-branch-clone`).
+- **Документация отстала**: `AGENTS.md` не знает про `core/button` и клик на `MOUSE_UP`, `README.md` про мышь в меню молчит; снимки disabled/focus/клика по полю не сделаны.
+- Вики обновлена: `concepts/ui-input-widgets` — строка фазы 3 «готово», раздел переписан в «Фаза 3: кнопки (как сделано)» + «Открытые находки ревью»; `entities/render` — TU `button` и `MenuHitTest`; `entities/app` — `hot_widget_`/`captured_widget_`/`menu_buttons_`; `index.md` — 0–3 готовы.
+
+## [2026-12-31] fix | Этап 11.5 переписан: кнопки на одной машине состояний
+
+- Коммит `c83244a` переписан целиком: находки ревью закрыты, поведение доснято на живом GUI.
+- **Баннер обновления снова не модальный**: `HandleMenuMouseDown` при `update.visible` пропускает клики мимо своей полосы (`PointInside(layout.update_banner, …)`), модален только диалог версий.
+- **Один источник состояния**: `App::SyncMenuButtons` (`MenuWidgetOfFocus` + `MenuWidgetEnabled`) разносит фокус и включённость по `menu_buttons_` из `SetMenuFocus`, `HandleMenuMouseDown` и кадра меню; `ButtonVisual` лишился `kFocused` (фокус — отдельный признак для кольца), `DrawMenu` не принимает `hot_widget`/`captured_widget`, проверки `busy`/`action_enabled` из `CaptureMenuWidget` убраны.
+- **Палитра одна**: `ButtonBoxFor` в `render/button.cpp`, строки кампании/партии красятся им же (`DrawRowHighlight`), дубли из `menu_renderer.cpp` удалены.
+- **Стиль и tidy**: `clang-format` по новым файлам (0 нарушений), `PointInRect` в анонимном пространстве, клоны ветвей диалога версий слиты, вложенные тернарники подписи кнопки заменены `ActionLabel`.
+- **Документация**: `AGENTS.md` — `core/focus_order`, `core/text_field`, `core/button` и абзац про меню-виджеты (`SyncMenuButtons`, клик на `MOUSE_UP`, немодальный баннер); `PLAN.md` §11.5 переписан под итоговое устройство.
+- **Живая проверка**: кольцо фокуса на «Начать игру» (и не гаснет при наведении), disabled `#323240` во время попытки подключения — наведение и нажатие вид не меняют, после неудачи снова hover `#262632`; оффлайн-манифест `DND_UPDATE_MANIFEST` даёт баннер, под ним работают клик по вкладке, клик по полю адреса (рамка фокуса) и hover кнопок баннера, «Позже» баннер закрывает. Снимки — `%TEMP%\opencode\btn2|btn3|btn5`.
+- Проверки: `build.bat -p debug` чистая, `ctest` 2/2, `clang-format --dry-run --Werror` 0 по 10 файлам, `clang-tidy -p .build/debug` по изменённым TU — новых предупреждений нет, остаётся базовая линия репозитория (`readability-trailing-comma` в designated-инициализаторах `SDL_Color`, `bugprone-signed-bitwise`, `performance-string-view-conversions`, старые `misc-const-correctness`/`readability-redundant-nested-if`).
+
+## [2026-12-31] fix | Строки кампании/партии в меню: подсветка только там, где клик работает
+
+- Вопрос по живой проверке: почему «Кампания: …» и «Партия: …» подсвечиваются при наведении. Ответ: строки стали виджетами фазы 3 (`kCampaignLine`/`kPartyLine`), но плашка обещала больше, чем делают клики.
+- `kPartyLine` → `AcceptParty()`, а он выходит без `party_mismatch_`; `kCampaignLine` → `SelectCampaign(1)`, а при одном файле листать некуда. Плашка партии (44 px) накрывала подсказку «N — новая партия | R — сбросить…».
+- Исправлено: `MenuWidgetEnabled` считает строку включённой только когда клик работает (кампаний больше одной, партия с расхождением версии), плашка рисуется `RowHighlightRect` по измеренной высоте текста — подсказка в неё не попадает, попадание осталось на всей строке.
+- Живая проверка (`%TEMP%\opencode\btn6`): два файла кампании — плашка `#262632` есть; один файл — нет; строка партии без расхождения — нет; после проверки временная копия `zz_campaign2.dndcamp` из `.build/debug` удалена.
+- Сборка `-p debug` чистая, `ctest` 2/2, `clang-format` 0.

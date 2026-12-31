@@ -5,13 +5,142 @@
 #include <string>
 
 #include "app/strings.h"
+#include "core/button.h"
 #include "core/focus_order.h"
+#include "render/button.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
 namespace dnd {
 namespace {
+
+[[nodiscard]] auto PointInRect(const SDL_FRect& rect, float x, float y)
+    -> bool {
+  return x >= rect.x && x < rect.x + rect.w && y >= rect.y &&
+         y < rect.y + rect.h;
+}
+
+}  // namespace
+
+// Какой виджет меню под точкой (пиксельные координаты события, та же
+// геометрия, что у DrawMenu). Видимость баннера обновления и диалога версий
+// проверяет вызывающий (они модальные): прямоугольники в раскладке есть
+// всегда, но попадание в них живо только когда виджет на экране.
+[[nodiscard]] auto MenuHitTest(const MenuLayout& layout, float x, float y,
+                               MenuTab tab) -> MenuWidget {
+  if (PointInRect(layout.update_action, x, y)) {
+    return MenuWidget::kUpdateAction;
+  }
+  if (PointInRect(layout.update_dismiss, x, y)) {
+    return MenuWidget::kUpdateDismiss;
+  }
+  if (PointInRect(layout.host_tab, x, y)) {
+    return MenuWidget::kHostTab;
+  }
+  if (PointInRect(layout.join_tab, x, y)) {
+    return MenuWidget::kJoinTab;
+  }
+  if (PointInRect(layout.editor_tab, x, y)) {
+    return MenuWidget::kEditorTab;
+  }
+  if (PointInRect(layout.action_button, x, y)) {
+    return MenuWidget::kActionButton;
+  }
+  if (tab == MenuTab::kHost) {
+    if (PointInRect(layout.campaign_line, x, y)) {
+      return MenuWidget::kCampaignLine;
+    }
+    if (PointInRect(layout.party_line, x, y)) {
+      return MenuWidget::kPartyLine;
+    }
+  }
+  if (PointInRect(layout.mismatch_action, x, y)) {
+    return MenuWidget::kMismatchAction;
+  }
+  if (PointInRect(layout.mismatch_close, x, y)) {
+    return MenuWidget::kMismatchClose;
+  }
+  return MenuWidget::kNone;
+}
+
+auto MenuWidgetOfFocus(int focus, MenuTab tab) -> MenuWidget {
+  const std::span<const MenuFocusItem> chain = MenuFocusChain(tab);
+  if (!FocusIndexValid(focus, static_cast<int>(chain.size()))) {
+    return MenuWidget::kNone;
+  }
+  const MenuFocusItem& item = chain[static_cast<std::size_t>(focus)];
+  if (item.field != MenuField::kNone) {
+    return MenuWidget::kNone;
+  }
+  if (item.action) {
+    return MenuWidget::kActionButton;
+  }
+  switch (item.tab) {
+    case MenuTab::kHost:
+      return MenuWidget::kHostTab;
+    case MenuTab::kJoin:
+      return MenuWidget::kJoinTab;
+    case MenuTab::kEditor:
+      return MenuWidget::kEditorTab;
+  }
+  return MenuWidget::kNone;
+}
+
+namespace {
+
+[[nodiscard]] auto ButtonVisualOf(
+    const std::array<ButtonState, kMenuWidgetCount>& buttons, MenuWidget widget)
+    -> ButtonVisual {
+  return buttons[static_cast<std::size_t>(widget)].Visual();
+}
+
+[[nodiscard]] auto ButtonFocused(
+    const std::array<ButtonState, kMenuWidgetCount>& buttons, MenuWidget widget)
+    -> bool {
+  return buttons[static_cast<std::size_t>(widget)].Focused();
+}
+
+// Подпись кнопки действия: вкладка выбирает команду, во время подключения
+// кнопка серая и говорит «Подключение…».
+[[nodiscard]] auto ActionLabel(const MenuState& state) -> std::string {
+  if (state.busy) {
+    return std::string(strings::kConnecting);
+  }
+  switch (state.tab) {
+    case MenuTab::kHost:
+      return std::string(strings::kStartHost);
+    case MenuTab::kEditor:
+      return std::string(strings::kOpenEditor);
+    case MenuTab::kJoin:
+      break;
+  }
+  return std::string(strings::kConnect);
+}
+
+// Строка кампании/партии — тоже кнопка: плашка видна только в hover/pressed,
+// цвета берутся из общей палитры кнопок.
+auto DrawRowHighlight(SDL_Renderer* renderer, const SDL_FRect& rect,
+                      ButtonVisual visual) -> void {
+  if (visual != ButtonVisual::kHover && visual != ButtonVisual::kPressed) {
+    return;
+  }
+  const ButtonBox box = ButtonBoxFor(visual, false);
+  DrawPanelBox(renderer, rect, box.fill, box.border, kChipRadius);
+}
+
+// Плашка строки по высоте её текста: подсказка, которую строка печатает ниже
+// себя, в плашку не попадает. Прямоугольник попадания при этом остаётся
+// прежним (вся строка целиком).
+[[nodiscard]] auto RowHighlightRect(const SDL_FRect& row, float text_height)
+    -> SDL_FRect {
+  return SDL_FRect{
+      .x = row.x - 4.0F,
+      .y = row.y - 2.0F,
+      .w = row.w + 8.0F,
+      .h = text_height + 4.0F,
+  };
+}
 
 constexpr SDL_Color kBackground{
     .r = 0x18, .g = 0x18, .b = 0x20, .a = SDL_ALPHA_OPAQUE};
@@ -105,7 +234,8 @@ auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
 // Модальный диалог поверх меню: версии сторон, вердикт и кнопки. Рисуется
 // последним, чтобы шапка и поля меню под ним не перекрывали текст.
 auto DrawMismatch(SDL_Renderer* renderer, TextRenderer* text,
-                  const MenuLayout& layout, const MenuMismatch& mismatch)
+                  const MenuLayout& layout, const MenuMismatch& mismatch,
+                  const std::array<ButtonState, kMenuWidgetCount>& buttons)
     -> void {
   if (text == nullptr || !mismatch.visible) {
     return;
@@ -128,17 +258,12 @@ auto DrawMismatch(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(std::string(strings::kMismatchHint), left,
              layout.mismatch_action.y - 28.0F, kHint, width);
 
-  SetDrawColor(renderer, kButtonDisabled);
-  SDL_RenderFillRect(renderer, &layout.mismatch_close);
-  SetDrawColor(renderer, kBorder);
-  SDL_RenderRect(renderer, &layout.mismatch_close);
-  text->DrawCentered(mismatch.close, layout.mismatch_close, kText);
+  DrawButton(renderer, text, layout.mismatch_close, mismatch.close,
+             ButtonVisualOf(buttons, MenuWidget::kMismatchClose), false, false);
   if (!mismatch.action.empty()) {
-    SetDrawColor(renderer, kButton);
-    SDL_RenderFillRect(renderer, &layout.mismatch_action);
-    SetDrawColor(renderer, kBorder);
-    SDL_RenderRect(renderer, &layout.mismatch_action);
-    text->DrawCentered(mismatch.action, layout.mismatch_action, kButtonText);
+    DrawButton(renderer, text, layout.mismatch_action, mismatch.action,
+               ButtonVisualOf(buttons, MenuWidget::kMismatchAction), false,
+               false);
   }
 }
 
@@ -236,7 +361,9 @@ auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect {
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
               MenuFieldCaches& caches, int focus, double now,
               const std::vector<std::string>& local_addresses,
-              const MenuUpdate& update, const MenuMismatch& mismatch) -> void {
+              const MenuUpdate& update, const MenuMismatch& mismatch,
+              const std::array<ButtonState, kMenuWidgetCount>& buttons)
+    -> void {
   int window_width = 0;
   int window_height = 0;
   if (text == nullptr || !RenderSize(renderer, window_width, window_height)) {
@@ -280,31 +407,27 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                layout.update_banner.y +
                    ((layout.update_banner.h - metrics.height) / 2.0F),
                kText, text_width);
-    SetDrawColor(renderer, update.action_enabled ? kButton : kButtonDisabled);
-    SDL_RenderFillRect(renderer, &layout.update_action);
-    SetDrawColor(renderer, kBorder);
-    SDL_RenderRect(renderer, &layout.update_action);
-    SDL_RenderRect(renderer, &layout.update_dismiss);
-    text->DrawCentered(update.action, layout.update_action, kButtonText);
-    text->DrawCentered(update.dismiss, layout.update_dismiss, kText);
+    DrawButton(renderer, text, layout.update_action, update.action,
+               ButtonVisualOf(buttons, MenuWidget::kUpdateAction), false,
+               false);
+    DrawButton(renderer, text, layout.update_dismiss, update.dismiss,
+               ButtonVisualOf(buttons, MenuWidget::kUpdateDismiss), false,
+               false);
   }
 
-  SetDrawColor(renderer, state.tab == MenuTab::kHost ? kActive : kPanel);
-  SDL_RenderFillRect(renderer, &layout.host_tab);
-  SetDrawColor(renderer, state.tab == MenuTab::kJoin ? kActive : kPanel);
-  SDL_RenderFillRect(renderer, &layout.join_tab);
-  SetDrawColor(renderer, state.tab == MenuTab::kEditor ? kActive : kPanel);
-  SDL_RenderFillRect(renderer, &layout.editor_tab);
-  SetDrawColor(renderer, kBorder);
-  SDL_RenderRect(renderer, &layout.host_tab);
-  SDL_RenderRect(renderer, &layout.join_tab);
-  SDL_RenderRect(renderer, &layout.editor_tab);
-  text->DrawCentered(std::string(strings::kHostTab), layout.host_tab,
-                     state.tab == MenuTab::kHost ? kButtonText : kText);
-  text->DrawCentered(std::string(strings::kJoinTab), layout.join_tab,
-                     state.tab == MenuTab::kJoin ? kButtonText : kText);
-  text->DrawCentered(std::string(strings::kEditorTab), layout.editor_tab,
-                     state.tab == MenuTab::kEditor ? kButtonText : kText);
+  DrawButton(renderer, text, layout.host_tab, std::string(strings::kHostTab),
+             ButtonVisualOf(buttons, MenuWidget::kHostTab),
+             state.tab == MenuTab::kHost,
+             ButtonFocused(buttons, MenuWidget::kHostTab));
+  DrawButton(renderer, text, layout.join_tab, std::string(strings::kJoinTab),
+             ButtonVisualOf(buttons, MenuWidget::kJoinTab),
+             state.tab == MenuTab::kJoin,
+             ButtonFocused(buttons, MenuWidget::kJoinTab));
+  DrawButton(renderer, text, layout.editor_tab,
+             std::string(strings::kEditorTab),
+             ButtonVisualOf(buttons, MenuWidget::kEditorTab),
+             state.tab == MenuTab::kEditor,
+             ButtonFocused(buttons, MenuWidget::kEditorTab));
 
   if (state.tab == MenuTab::kHost) {
     DrawField(renderer, text, caches.port, layout.port_field,
@@ -315,12 +438,18 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
     // Что именно начнётся по кнопке: файл кампании, активная сцена и размер.
     const std::string campaign =
         state.campaign_file.empty() ? "—" : state.campaign_file;
-    text->Draw(
+    const std::string campaign_text =
         std::string(strings::kCampaignFile) + campaign + " (" +
-            std::to_string(
-                state.campaign_count == 0 ? 0 : state.campaign_index + 1) +
-            "/" + std::to_string(state.campaign_count) + ")",
-        layout.campaign_line.x, layout.campaign_line.y, kText, field_width);
+        std::to_string(state.campaign_count == 0 ? 0
+                                                 : state.campaign_index + 1) +
+        "/" + std::to_string(state.campaign_count) + ")";
+    DrawRowHighlight(
+        renderer,
+        RowHighlightRect(layout.campaign_line,
+                         text->Measure(campaign_text, field_width).height),
+        ButtonVisualOf(buttons, MenuWidget::kCampaignLine));
+    text->Draw(campaign_text, layout.campaign_line.x, layout.campaign_line.y,
+               kText, field_width);
     const std::string scene = state.scene_name.empty() ? "—" : state.scene_name;
     text->Draw(std::string(strings::kCampaignScene) + scene + " | " +
                    std::string(strings::kCampaignSceneCount) +
@@ -330,11 +459,16 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
     text->Draw(std::string(strings::kCampaignHint), panel_x + 40.0F,
                layout.campaign_line.y + 46.0F, kHint, field_width);
     const bool mismatch = state.party_state == PartyState::kMismatch;
-    text->Draw(PartyText(state), layout.party_line.x, layout.party_line.y,
-               mismatch ? kError : kText, field_width);
-    // Высота строки партии для правильного смещения подсказки
+    // Плашка строки партии — только по самому тексту: подсказка под ней
+    // (N/R) клика не обещает и в плашку не входит.
+    const std::string party_text = PartyText(state);
     const float party_text_height =
-        text->Measure(PartyText(state), field_width).height;
+        text->Measure(party_text, field_width).height;
+    DrawRowHighlight(renderer,
+                     RowHighlightRect(layout.party_line, party_text_height),
+                     ButtonVisualOf(buttons, MenuWidget::kPartyLine));
+    text->Draw(party_text, layout.party_line.x, layout.party_line.y,
+               mismatch ? kError : kText, field_width);
     const std::string_view hint =
         mismatch ? strings::kPartyMismatchHint : strings::kPartyHint;
     text->Draw(hint, layout.party_line.x,
@@ -354,18 +488,9 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                       panel_y + 160.0F, kText, field_width);
   }
 
-  SetDrawColor(renderer, state.busy ? kButtonDisabled : kButton);
-  SDL_RenderFillRect(renderer, &layout.action_button);
-  SetDrawColor(renderer, kBorder);
-  SDL_RenderRect(renderer, &layout.action_button);
-  std::string action = std::string(strings::kConnect);
-  if (state.tab == MenuTab::kHost) {
-    action = std::string(strings::kStartHost);
-  } else if (state.tab == MenuTab::kEditor) {
-    action = std::string(strings::kOpenEditor);
-  }
-  text->DrawCentered(state.busy ? std::string(strings::kConnecting) : action,
-                     layout.action_button, kButtonText);
+  DrawButton(renderer, text, layout.action_button, ActionLabel(state),
+             ButtonVisualOf(buttons, MenuWidget::kActionButton), false,
+             ButtonFocused(buttons, MenuWidget::kActionButton));
 
   auto status_y = layout.action_button.y + layout.action_button.h + 12.0F;
   if (state.tab == MenuTab::kHost) {
@@ -405,36 +530,23 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
              field_width);
 
   // Кольцо фокуса: видно, какой виджет заберёт Enter, Space и стрелки. Клик
-  // и Tab ставят его на вкладки, поля и кнопку действия.
-  const std::span<const MenuFocusItem> chain = MenuFocusChain(state.tab);
-  if (FocusIndexValid(focus, static_cast<int>(chain.size()))) {
-    const MenuFocusItem& item = chain[static_cast<std::size_t>(focus)];
-    SDL_FRect target{};
-    if (item.action) {
-      target = layout.action_button;
-    } else if (item.field != MenuField::kNone) {
-      target = MenuFieldRect(layout, item.field);
-    } else {
-      switch (item.tab) {
-        case MenuTab::kHost:
-          target = layout.host_tab;
-          break;
-        case MenuTab::kJoin:
-          target = layout.join_tab;
-          break;
-        case MenuTab::kEditor:
-          target = layout.editor_tab;
-          break;
-      }
+  // и Tab ставят его на вкладки, поля и кнопку действия. У кнопок кольцо
+  // рисует сам DrawButton (параметр focused), здесь остаются только поля —
+  // у них рамка фокуса рисуется внутри поля, а кольцо снаружи.
+  const std::span<const MenuFocusItem> ring_chain = MenuFocusChain(state.tab);
+  if (FocusIndexValid(focus, static_cast<int>(ring_chain.size()))) {
+    const MenuFocusItem& item = ring_chain[static_cast<std::size_t>(focus)];
+    if (item.field != MenuField::kNone) {
+      const SDL_FRect target = MenuFieldRect(layout, item.field);
+      const SDL_FRect ring{.x = target.x - 2.0F,
+                           .y = target.y - 2.0F,
+                           .w = target.w + 4.0F,
+                           .h = target.h + 4.0F};
+      StrokeRoundedRect(renderer, ring, kButtonRadius, 2.0F, kActive);
     }
-    const SDL_FRect ring{.x = target.x - 2.0F,
-                         .y = target.y - 2.0F,
-                         .w = target.w + 4.0F,
-                         .h = target.h + 4.0F};
-    StrokeRoundedRect(renderer, ring, kButtonRadius, 2.0F, kActive);
   }
 
-  DrawMismatch(renderer, text, layout, mismatch);
+  DrawMismatch(renderer, text, layout, mismatch, buttons);
 }
 
 }  // namespace dnd

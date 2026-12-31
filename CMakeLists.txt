@@ -116,6 +116,7 @@ add_library(dnd_core STATIC
   src/core/attack.cpp
   src/core/autosave.cpp
   src/core/bestiary.cpp
+  src/core/button.cpp
   src/core/byte_io.cpp
   src/core/camera.cpp
   src/core/campaign.cpp
@@ -259,6 +260,7 @@ add_executable(${PROJECT_NAME}
   src/render/grid_board.cpp
   src/render/grid_tokens.cpp
   src/render/menu_renderer.cpp
+  src/render/button.cpp
   src/render/shape_renderer.cpp
   src/render/shape_shader.cpp
   src/render/text_field.cpp
@@ -386,6 +388,7 @@ add_executable(dnd_core_tests
   tests/core_tests_equipment.cpp
   tests/core_tests_campaign.cpp
   tests/core_tests_chat.cpp
+  tests/core_tests_button.cpp
   tests/core_tests_protocol.cpp
   tests/core_tests_crypto.cpp
   tests/core_tests_ui_model.cpp

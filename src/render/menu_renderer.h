@@ -2,15 +2,38 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <string>
 #include <vector>
 
+#include "core/button.h"
 #include "core/menu_model.h"
 #include "render/text_field.h"
 
 namespace dnd {
 
 class TextRenderer;
+
+// Кликабельный виджет меню (фаза 3): hit test и отрисовка берут одну геометрию
+// из ComputeMenuLayout. Поля ввода в перечисление не входят — у них свой цикл
+// попадания (MenuFieldRect), а hover у них — I-beam курсор.
+enum class MenuWidget : std::uint8_t {
+  kNone,
+  kHostTab,
+  kJoinTab,
+  kEditorTab,
+  kActionButton,
+  kCampaignLine,
+  kPartyLine,
+  kUpdateAction,
+  kUpdateDismiss,
+  kMismatchAction,
+  kMismatchClose,
+  kCount,
+};
+
+inline constexpr std::size_t kMenuWidgetCount =
+    static_cast<std::size_t>(MenuWidget::kCount);
 
 struct MenuLayout {
   SDL_FRect host_tab;
@@ -34,6 +57,13 @@ struct MenuLayout {
   SDL_FRect mismatch_action;
   SDL_FRect mismatch_close;
 };
+
+// Какой виджет меню под точкой (пиксельные координаты события, та же
+// геометрия, что у DrawMenu). Видимость баннера обновления и диалога версий
+// проверяет вызывающий (они модальные): прямоугольники в раскладке есть
+// всегда, но попадание в них живо только когда виджет на экране.
+[[nodiscard]] auto MenuHitTest(const MenuLayout& layout, float x, float y,
+                               MenuTab tab) -> MenuWidget;
 
 // Баннер обновления над вкладками. Пока он виден, подзаголовок меню уступает
 // место версии и кнопкам: места в шапке ровно на одну строку.
@@ -80,10 +110,20 @@ auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect;
 
 // now — время для мигания каретки. Прокрутка полей правится здесь же: каретка
 // не должна уезжать за край, а метрики известны только отрисовке.
-// focus — индекс виджета в MenuFocusChain: по нему рисуется кольцо фокуса.
+// focus — индекс виджета в MenuFocusChain: по нему рисуется кольцо фокуса
+// полей. buttons — фаза 3: вид, наведение и фокус кнопок и строк
+// кампании/партии берутся из одного массива состояний, который гоняет App по
+// событиям мыши и по смене фокуса (кольцо кнопки живёт в машине, а не в этом
+// параметре).
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
               MenuFieldCaches& caches, int focus, double now,
               const std::vector<std::string>& local_addresses,
-              const MenuUpdate& update, const MenuMismatch& mismatch) -> void;
+              const MenuUpdate& update, const MenuMismatch& mismatch,
+              const std::array<ButtonState, kMenuWidgetCount>& buttons) -> void;
+
+// Виджет, который сейчас держит фокус цепочки (вкладка или кнопка действия).
+// Поля фокуса-виджета не имеют: у них своя рамка. kNone — фокуса нет или он на
+// поле.
+[[nodiscard]] auto MenuWidgetOfFocus(int focus, MenuTab tab) -> MenuWidget;
 
 }  // namespace dnd

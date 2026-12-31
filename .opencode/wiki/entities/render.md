@@ -1,7 +1,7 @@
 ---
 title: Слой отрисовки (render)
 tags: [render, sdl, ttf, ui]
-sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/shape_renderer.h]
+sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h]
 lastReviewed: 2026-12-31
 ---
 
@@ -17,6 +17,8 @@ lastReviewed: 2026-12-31
 - `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).
 - `shape_renderer` + `shape_shader` — скругления всех панелей и полей: запечённые SDF-тайлы по умолчанию, фрагментный SDF-шейдер под `--gpu-ui`; шейдер собирается в SPIR-V на этапе сборки (`src/render/shaders/`, `tools/embed_binary.cmake`). Детали — [[concepts/sdf-rounded-shapes]].
 - `text_field` — виджет однострочного поля (`DrawTextField`, `TextFieldCache`, `TextFieldTextRect`, `CaretByteAt`): рамка через `DrawPanelBox`, клип на текст, плашка выделения, мигающая каретка, placeholder и маска пароля по code point. Состояние поля (`TextFieldState`) живёт в `core/text_field`, кэш метрик — в `App`. Детали — [[concepts/ui-input-widgets]].
+- `button` — `DrawButton(renderer, text, rect, label, ButtonVisual, selected, focused)` на `shape_renderer` (`kButtonRadius`): заливки по виду (idle/hover/pressed/disabled/активная вкладка), «продавленная» подпись, кольцо фокуса. `ButtonBoxFor(visual, selected)` — единственная палитра кнопок, её же берут плашки строк кампании/партии (`DrawRowHighlight` в `menu_renderer`). Вид (`ButtonVisual`) приходит из машины `core/button`. Детали — [[concepts/ui-input-widgets]].
+- `menu_renderer` держит ещё и геометрию меню: `ComputeMenuLayout` + `MenuHitTest` (попадание) + `MenuWidget`/`kMenuWidgetCount` — ввод не дублирует координаты; там же `MenuWidgetOfFocus` (виджет, который держит фокус цепочки) и `ActionLabel` (подпись кнопки действия по вкладке). Кэши полей меню (`MenuFieldCaches`) живут в `App`.
 
 ## Ключевые правила
 
@@ -27,4 +29,4 @@ lastReviewed: 2026-12-31
 
 См. [[entities/app]] и [[concepts/file-decomposition]].
 Скругления панелей — [[concepts/sdf-rounded-shapes]].
-Планируемые виджеты (`text_field`, `button`, кнопки на базе `shape_renderer`) — в [[concepts/ui-input-widgets]].
+Виджеты ввода (`text_field`, `button`) и их план по фазам — [[concepts/ui-input-widgets]].

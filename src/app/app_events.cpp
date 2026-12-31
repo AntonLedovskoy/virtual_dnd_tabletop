@@ -470,6 +470,18 @@ auto App::HandleEvent(SDL_Event event) -> void {
         HandleMenuKeyDown(event.key);
       }
       break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      // Потеря фокуса отпускает кнопку мыши, не дожидаясь MOUSE_UP: захват
+      // кнопки меню отменяется (клик не случается), как у перетаскивания
+      // токена и панорамирования в игре.
+      if (!in_game_) {
+        ReleaseMenuCapture();
+      } else {
+        editor_state_.drag_token_ = 0;
+        EndEditorStroke();
+        panning_ = false;
+      }
+      break;
     default:
       break;
   }

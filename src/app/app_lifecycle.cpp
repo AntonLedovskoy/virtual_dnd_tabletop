@@ -737,9 +737,12 @@ auto App::Iterate() -> void {
         SummarizeParty(overlay_, party_exists_, party_mismatch_);
     menu_.party_state = party.state;
     menu_.party_scenes = party.changed_scenes;
+    // Вид кнопок и кольцо фокуса берутся из машин: синхронизация перед
+    // отрисовкой подхватывает busy, ход загрузки обновления и диалог версий.
+    SyncMenuButtons();
     DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_, menu_focus_,
              NowSeconds(), local_addresses_, MenuUpdateState(),
-             MenuMismatchState());
+             MenuMismatchState(), menu_buttons_);
     SDL_RenderPresent(renderer_);
     return;
   }

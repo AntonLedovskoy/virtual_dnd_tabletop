@@ -230,6 +230,18 @@ class App {
   auto HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void;
   auto HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void;
   auto HandleMenuMouseUp(const SDL_MouseButtonEvent& button) -> void;
+  // Фаза 3: кнопки меню — виджет под точкой, hover/захват, клик на MOUSE_UP.
+  [[nodiscard]] auto MenuWidgetAt(float x, float y) const -> MenuWidget;
+  // Включённость виджета из состояния экрана: серая кнопка не берёт захват.
+  [[nodiscard]] auto MenuWidgetEnabled(MenuWidget widget) const -> bool;
+  // Разносит фокус цепочки и включённость по машинам кнопок — единственный
+  // источник вида кнопки для отрисовки.
+  auto SyncMenuButtons() -> void;
+  auto SetMenuHot(MenuWidget widget) -> void;
+  auto CaptureMenuWidget(MenuWidget widget) -> bool;
+  auto ReleaseMenuCapture() -> void;
+  auto ReleaseMenuCapture(float x, float y) -> void;
+  auto PerformMenuWidget(MenuWidget widget) -> void;
   // Каретка в поле меню по координате мыши: select_word — двойной клик,
   // extend — Shift+клик и перетаскивание.
   auto PlaceMenuCaret(MenuField field, const SDL_FRect& rect, float x,
@@ -481,6 +493,12 @@ class App {
   MenuState menu_;
   // Фокус меню: индекс виджета в цепочке MenuFocusChain или kNoFocus.
   int menu_focus_ = kNoFocus;
+  // Фаза 3: кнопки меню. menu_buttons_ — машины состояний виджетов, по одной
+  // на MenuWidget: наведение, захват, включённость и фокус цепочки Tab.
+  // captured_widget_ — виджет, на котором зажата ЛКМ: клик срабатывает на
+  // MOUSE_UP внутри него, отпускание снаружи отменяет жест.
+  MenuWidget captured_widget_ = MenuWidget::kNone;
+  std::array<ButtonState, kMenuWidgetCount> menu_buttons_;
   // Кэши метрик полей меню: TTF пересчитывается только при смене текста.
   MenuFieldCaches menu_field_caches_;
   // ЛКМ в поле тянет выделение до MOUSE_UP.

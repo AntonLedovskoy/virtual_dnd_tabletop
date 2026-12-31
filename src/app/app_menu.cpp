@@ -188,16 +188,17 @@ auto App::SetMenuFocus(int index) -> void {
   if (!FocusIndexValid(index, static_cast<int>(chain.size()))) {
     menu_focus_ = kNoFocus;
     BlurMenuFields();
-    return;
+  } else {
+    menu_focus_ = index;
+    const MenuFocusItem& item = chain[static_cast<std::size_t>(index)];
+    if (item.field != MenuField::kNone) {
+      FocusMenuField(item.field);
+    } else {
+      // Вкладка и кнопка действия поля не держат: фокус рисуется кольцом.
+      BlurMenuFields();
+    }
   }
-  menu_focus_ = index;
-  const MenuFocusItem& item = chain[static_cast<std::size_t>(index)];
-  if (item.field != MenuField::kNone) {
-    FocusMenuField(item.field);
-    return;
-  }
-  // Вкладка и кнопка действия поля не держат: фокус рисуется кольцом.
-  BlurMenuFields();
+  SyncMenuButtons();
 }
 
 auto App::SwitchMenuTab(MenuTab tab) -> void {
@@ -386,7 +387,139 @@ auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
   if (key.key == SDLK_ESCAPE) {
     // Esc снимает фокус, но текст поля остаётся: игрок ничего не теряет.
+    // Захват кнопки тоже отменяется: жест без MOUSE_UP не кликает.
+    ReleaseMenuCapture();
     SetMenuFocus(kNoFocus);
+    return;
+  }
+}
+
+auto App::MenuWidgetAt(float x, float y) const -> MenuWidget {
+  MenuLayout layout{};
+  if (!MenuLayoutNow(layout)) {
+    return MenuWidget::kNone;
+  }
+  return MenuHitTest(layout, x, y, menu_.tab);
+}
+
+auto App::SetMenuHot(MenuWidget widget) -> void {
+  // Наведение живёт в машинах: вид под курсором получает hover, остальные его
+  // теряют. И отрисовка, и отпускание берут вид оттуда же.
+  for (std::size_t i = 0; i < kMenuWidgetCount; ++i) {
+    menu_buttons_[i].Hover(static_cast<MenuWidget>(i) == widget);
+  }
+}
+
+auto App::MenuWidgetEnabled(MenuWidget widget) const -> bool {
+  switch (widget) {
+    case MenuWidget::kActionButton:
+      // Пока идёт подключение, кнопка серая.
+      return !menu_.busy;
+    case MenuWidget::kUpdateAction:
+      return MenuUpdateState().action_enabled;
+    case MenuWidget::kMismatchAction:
+      return !MenuMismatchState().action.empty();
+    case MenuWidget::kCampaignLine:
+      // Клик листает кампании: при единственном файле листать некуда, и
+      // строка не подсвечивается при наведении.
+      return campaign_files_.size() > 1;
+    case MenuWidget::kPartyLine:
+      // Клик принимает чужую партию: он что-то делает только тогда, когда
+      // версия кампании не совпала с оверлеем.
+      return party_mismatch_;
+    default:
+      return true;
+  }
+}
+
+auto App::SyncMenuButtons() -> void {
+  const MenuWidget focused = MenuWidgetOfFocus(menu_focus_, menu_.tab);
+  for (std::size_t i = 0; i < kMenuWidgetCount; ++i) {
+    const auto widget = static_cast<MenuWidget>(i);
+    menu_buttons_[i].SetEnabled(MenuWidgetEnabled(widget));
+    menu_buttons_[i].Focus(widget == focused);
+  }
+}
+
+auto App::CaptureMenuWidget(MenuWidget widget) -> bool {
+  if (widget == MenuWidget::kNone) {
+    return false;
+  }
+  // Захват только у включённой кнопки: включённость разносит SyncMenuButtons,
+  // поэтому второй проверки состояния экрана здесь нет.
+  if (!menu_buttons_[static_cast<std::size_t>(widget)].Press(true)) {
+    return false;
+  }
+  captured_widget_ = widget;
+  return true;
+}
+
+auto App::ReleaseMenuCapture() -> void {
+  for (std::size_t i = 0; i < kMenuWidgetCount; ++i) {
+    menu_buttons_[i].CancelPress();
+  }
+  captured_widget_ = MenuWidget::kNone;
+}
+
+auto App::ReleaseMenuCapture(float x, float y) -> void {
+  const MenuWidget widget = MenuWidgetAt(x, y);
+  const bool inside = widget == captured_widget_;
+  const MenuWidget captured = captured_widget_;
+  captured_widget_ = MenuWidget::kNone;
+  if (captured == MenuWidget::kNone) {
+    SetMenuHot(widget);
+    return;
+  }
+  // Модальный диалог версий перехватывает отпускание: пока он на экране,
+  // кнопки под ним не кликают (попадание всё равно снимается).
+  const MenuMismatch mismatch = MenuMismatchState();
+  if (mismatch.visible && captured != MenuWidget::kMismatchAction &&
+      captured != MenuWidget::kMismatchClose) {
+    menu_buttons_[static_cast<std::size_t>(captured)].CancelPress();
+    SetMenuHot(widget);
+    return;
+  }
+  if (menu_buttons_[static_cast<std::size_t>(captured)].Release(inside)) {
+    PerformMenuWidget(captured);
+  }
+  SetMenuHot(widget);
+}
+
+auto App::PerformMenuWidget(MenuWidget widget) -> void {
+  switch (widget) {
+    case MenuWidget::kHostTab:
+      SwitchMenuTab(MenuTab::kHost);
+      break;
+    case MenuWidget::kJoinTab:
+      SwitchMenuTab(MenuTab::kJoin);
+      break;
+    case MenuWidget::kEditorTab:
+      SwitchMenuTab(MenuTab::kEditor);
+      break;
+    case MenuWidget::kActionButton:
+      SubmitMenu();
+      break;
+    case MenuWidget::kCampaignLine:
+      SelectCampaign(1);
+      break;
+    case MenuWidget::kPartyLine:
+      AcceptParty();
+      break;
+    case MenuWidget::kUpdateAction:
+      HandleUpdateAction();
+      break;
+    case MenuWidget::kUpdateDismiss:
+      update_state_.dismissed_ = true;
+      break;
+    case MenuWidget::kMismatchAction:
+      HandleMismatchAction();
+      break;
+    case MenuWidget::kMismatchClose:
+      CloseMismatch();
+      break;
+    case MenuWidget::kNone:
+    case MenuWidget::kCount:
+      break;
   }
 }
 
@@ -401,64 +534,61 @@ auto App::HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void {
   }
   const MenuLayout layout =
       ComputeMenuLayout(window_width, window_height, menu_.tab);
+  // Включённость и фокус кнопок живут в машинах: без синхронизации серая
+  // кнопка (идёт подключение, нет действия) взяла бы захват.
+  SyncMenuButtons();
+  const MenuWidget widget = MenuHitTest(layout, button.x, button.y, menu_.tab);
   const MenuMismatch mismatch = MenuMismatchState();
   if (mismatch.visible) {
-    if (!mismatch.action.empty() &&
-        PointInside(layout.mismatch_action, button.x, button.y)) {
-      HandleMismatchAction();
-      return;
+    // Диалог модальный: клики мимо его кнопок в меню не проходят.
+    if (widget == MenuWidget::kMismatchAction ||
+        widget == MenuWidget::kMismatchClose) {
+      SetMenuHot(widget);
+      CaptureMenuWidget(widget);
     }
-    if (PointInside(layout.mismatch_close, button.x, button.y)) {
-      CloseMismatch();
-    }
-    // Клики мимо кнопок в меню не проходят: диалог модальный.
     return;
   }
   const MenuUpdate update = MenuUpdateState();
   if (update.visible) {
-    if (PointInside(layout.update_action, button.x, button.y)) {
-      if (update.action_enabled) {
-        HandleUpdateAction();
-      }
+    if (widget == MenuWidget::kUpdateAction ||
+        widget == MenuWidget::kUpdateDismiss) {
+      SetMenuHot(widget);
+      CaptureMenuWidget(widget);
       return;
     }
-    if (PointInside(layout.update_dismiss, button.x, button.y)) {
-      update_state_.dismissed_ = true;
-      return;
-    }
+    // Баннер — полоса в шапке панели, а не модальное окно: под ним проходят
+    // только клики мимо остальных виджетов меню.
     if (PointInside(layout.update_banner, button.x, button.y)) {
       return;
     }
   }
-  if (PointInside(layout.host_tab, button.x, button.y)) {
-    SwitchMenuTab(MenuTab::kHost);
-    return;
-  }
-  if (PointInside(layout.join_tab, button.x, button.y)) {
-    SwitchMenuTab(MenuTab::kJoin);
-    return;
-  }
-  if (PointInside(layout.editor_tab, button.x, button.y)) {
-    SwitchMenuTab(MenuTab::kEditor);
-    return;
-  }
-  if (PointInside(layout.action_button, button.x, button.y)) {
-    // Кнопка действия — последний виджет цепочки: клик ставит на неё фокус.
-    SetMenuFocus(static_cast<int>(MenuFocusChain(menu_.tab).size()) - 1);
-    SubmitMenu();
-    return;
-  }
-
-  if (menu_.tab == MenuTab::kHost) {
-    if (party_mismatch_ && PointInside(layout.party_line, button.x, button.y)) {
-      AcceptParty();
+  switch (widget) {
+    case MenuWidget::kHostTab:
+    case MenuWidget::kJoinTab:
+    case MenuWidget::kEditorTab:
+      SetMenuHot(widget);
+      if (CaptureMenuWidget(widget)) {
+        // Индекс вкладки в цепочке равен её значению (порядок MenuTab).
+        SetMenuFocus(static_cast<int>(widget) - 1);
+      }
       return;
-    }
-    if (PointInside(layout.campaign_line, button.x, button.y)) {
-      SelectCampaign(1);
+    case MenuWidget::kActionButton:
+      SetMenuHot(widget);
+      if (CaptureMenuWidget(widget)) {
+        // Кнопка действия — последний виджет цепочки: клик ставит на неё
+        // фокус, активация — на MOUSE_UP внутри кнопки.
+        SetMenuFocus(static_cast<int>(MenuFocusChain(menu_.tab).size()) - 1);
+      }
       return;
-    }
+    case MenuWidget::kCampaignLine:
+    case MenuWidget::kPartyLine:
+      SetMenuHot(widget);
+      CaptureMenuWidget(widget);
+      return;
+    default:
+      break;
   }
+  SetMenuHot(widget);
   if (menu_.tab != MenuTab::kEditor) {
     for (const MenuField field : MenuFieldOrder(menu_.tab)) {
       const SDL_FRect rect = MenuFieldRect(layout, field);
@@ -516,6 +646,9 @@ auto App::HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
     }
   }
   UpdateTextCursor(over_field);
+  if (has_layout) {
+    SetMenuHot(MenuWidgetAt(motion.x, motion.y));
+  }
   if (!menu_field_dragging_ || !has_layout ||
       ActiveMenuEdit(menu_) == nullptr) {
     return;
@@ -527,6 +660,11 @@ auto App::HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
 
 auto App::HandleMenuMouseUp(const SDL_MouseButtonEvent& button) -> void {
   if (button.button == SDL_BUTTON_LEFT) {
+    if (captured_widget_ != MenuWidget::kNone) {
+      ReleaseMenuCapture(button.x, button.y);
+    } else {
+      SetMenuHot(MenuWidgetAt(button.x, button.y));
+    }
     menu_field_dragging_ = false;
   }
 }

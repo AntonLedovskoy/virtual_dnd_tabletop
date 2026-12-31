@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, tests/core_tests_text_edit.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -61,7 +61,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | 0 | SDF-скругления (фундамент) — **готово** | `FillRoundedRect`/`StrokeRoundedRect`/`FillRoundedShadow`/`DrawPanelBox`: кэш текстур по `{вид, радиус, поле}`, CPU-SDF-тайл, `SDL_RenderTexture9Grid`, tint через `SDL_SetTextureColorMod/AlphaMod`; опция `--gpu-ui` поднимает рендерер `gpu` и фрагментный SDF-шейдер, отступление шейдер → тайл → прямоугольник | `render/shape_renderer.{h,cpp}`, `render/shape_shader.{h,cpp}`, `render/shaders/rounded_rect.frag`, `tools/embed_binary.cmake`, `render/ui_common.h` (`DrawPanelBox`), `CMakeLists.txt`, все `ui_*.cpp`/`menu_renderer`/`editor_renderer` | визуально | сборка+ctest+tidy, снимки панелей 100 %/125 % на d3d11 и `gpu` |
 | 1 | Текстовый движок — **готово** | `TextEdit`: каретка+якорь (byte-смещения на границе code point), `Insert`/`DeleteBackward`/`DeleteForward`/`DeleteWord*`, `MoveCaret(kChar/kWord/kHome/kEnd, extend)`, `SelectAll`/`SelectWordAt`/`Collapse`/`SelectedText`, лимит в байтах с обрезкой по границе; расширение `core/utf8` (`IsCodePointBoundary`, `NextCodePointStart`, `CountCodePoints`, `Utf8PrefixLength`, `IsWordByte`, `PrevWordStart`, `NextWordEnd`) | `core/text_edit.{h,cpp}`, `core/utf8.{h,cpp}` | новый `tests/core_tests_text_edit.cpp` (`RunTextEditTests`, 7 групп), CMake + `core_tests.cpp` | сборка+ctest+tidy — пройдено |
 | 2 | Виджет поля — **готово для меню и чата** (лист/инспектор — далее) | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging, CaretBlink blink}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextFieldCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_SYSTEM_CURSOR_TEXT` по наведению, `SDL_SetTextInputArea` под поле; фокус — `core/focus_order` + цепочка меню, `Tab`/`Shift+Tab` — единственный переход | `core/text_field.{h,cpp}`, `core/focus_order.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/app.h`, `app/app_menu.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `core/menu_model.{h,cpp}`, `core/chat_input.{h,cpp}` | `core_tests_ui_model.cpp` (`TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain`), обновлены `TestMenuModel`/`TestChatInput` | сборка+ctest+tidy, снимки полей — пройдено |
-| 3 | Кнопки | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), активация `Enter`/`Space`, `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + hit-test), `app/app_menu.cpp`, `app/app.h` (`hovered_`/`captured_`) | `tests/core_tests_ui_model.cpp` (переходы состояний) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus |
+| 3 | Кнопки — **готово** | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y,tab) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + `MenuHitTest`), `app/app_menu.cpp`, `app/app.h` (`hot_widget_`/`captured_widget_`), `app/app_events.cpp` (`WINDOW_FOCUS_LOST`) | новый `tests/core_tests_button.cpp` (`RunButtonTests`: клик, отмена, возврат курсора, выключенная кнопка, фокус) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus — снимки частично (см. «Фаза 3»: opened findings) |
 | 4 | Полировка | история команд в чате (`↑`/`↓`), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo остаётся вне полей), `Ctrl+Backspace` в редакторе карты, IME (`SDL_EVENT_TEXT_EDITING`) | `app/*`, `render/text_field.cpp` | по месту | снимки |
 | 5 | Сведение | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor`, обновление подсказок: `core/ui_hint` (нижняя строка), `strings.h` (справка `F1`), таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `README.md` | `core_tests_ui_model.cpp` (`ui_hint`) | полный прогон + снимки |
 
@@ -216,7 +216,7 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 разрешён всегда. `AppendBoundedNumber` из `core/number_input` остаётся для
 стрелок и не конфликтует с кареткой.
 
-## Кнопки: автомат
+## Фаза 3: кнопки (как сделано)
 
 ```
                     enter
@@ -230,19 +230,113 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
                                  отмена
 ```
 
-- Состояния: `kIdle`, `kHover`, `kPressed`, `kPressedOutside`, `kFocused`
-  (+`enabled=false` — серый, захвата нет; `kFocused` — кольцо фокуса и
-  активация `Space`/`Enter` с визуальным `kPressed`).
-- Клик срабатывает только на `MOUSE_UP` внутри кнопки: сейчас меню срабатывает
-  на `MOUSE_DOWN` и жест нельзя отменить (плохой UX на тачах и при дрожании).
-- Захват: `App` хранит `hot_widget_` (наведение из `MOUSE_MOTION`) и
-  `captured_widget_` (кнопка/поле/ползунок), `WINDOW_FOCUS_LOST` и `ESC`
-  сбрасывают захват (как уже сделано для `drag_token_`/`panning_`).
-- Геометрия: `ComputeMenuLayout` остаётся в `render/menu_renderer.cpp`, к нему
-  добавляется `MenuHitTest` — попадание и отрисовка перестают дублироваться
-  (сейчас координаты сверяются вручную в `HandleMenuMouseDown`).
-- Кнопки добавляются только там, где действие уже есть; модальные панели
-  (справка, выход, журнал) на этом этапе остаются клавиатурными.
+- **Машина** — `core/button.{h,cpp}`, без SDL: `ButtonState` с `Hover(bool)`,
+  `Press(bool) -> bool` (захват), `Release(bool) -> bool` (клик только при
+  «нажали внутри и отпустили внутри»), `CancelPress()`, `Focus(bool)`,
+  `SetEnabled(bool)`, `Visual()`. Вид (`ButtonVisual`): `kIdle`, `kHover`,
+  `kPressed`, `kPressedOutside`, `kDisabled`; приоритет в `Visual()`:
+  disabled → pressed+outside → pressed → hover → idle. Фокуса в виде нет: он
+  отдельный признак `Focused()` для кольца, поэтому наведение его не гасит.
+- **Один источник состояния.** `App::SyncMenuButtons()` разносит по машинам
+  фокус цепочки (`MenuWidgetOfFocus` в `render/menu_renderer`) и включённость
+  (`MenuWidgetEnabled`: `busy` у кнопки действия, `action_enabled` у
+  обновления, пустое действие у диалога версий). Вызывается из
+  `SetMenuFocus`, в начале `HandleMenuMouseDown` и в кадре меню перед
+  `DrawMenu`; поэтому серая кнопка не берёт захват, а кольцо рисуется из
+  машины (`ButtonFocused`), без отдельных параметров.
+- **Клик по `MOUSE_UP`.** `App` держит `captured_widget_`; наведение живёт в
+  машинах (`SetMenuHot` → `Hover`), `MOUSE_UP` вызывает
+  `ReleaseMenuCapture(x, y)`: отпускание внутри захваченного виджета →
+  `PerformMenuWidget`, снаружи — отмена. `Esc` и
+  `SDL_EVENT_WINDOW_FOCUS_LOST` сбрасывают захват (`ReleaseMenuCapture()`), как
+  уже было для `drag_token_`/`panning_`.
+- **Одна геометрия.** `MenuHitTest(layout, x, y, tab) -> MenuWidget` рядом с
+  `ComputeMenuLayout`; `MenuWidget`: `kNone`, `kHostTab`, `kJoinTab`,
+  `kEditorTab`, `kActionButton`, `kCampaignLine`, `kPartyLine`,
+  `kUpdateAction`, `kUpdateDismiss`, `kMismatchAction`, `kMismatchClose`,
+  `kCount`. Поля ввода в перечисление не входят — у них свой цикл попадания
+  (`MenuFieldRect`) и I-beam. Модален только диалог версий; баннер обновления
+  глушит клики лишь внутри своей полосы.
+- **Фокус.** `kHostTab`..`kEditorTab` идут в перечислении в порядке `MenuTab`,
+  поэтому индекс фокуса вкладки = `static_cast<int>(widget) - 1`, кнопка
+  действия — последний виджет цепочки. Нажатие мыши на вкладку/кнопку ставит
+  фокус. Клавиатурная активация не идёт через машину: `Enter`/`Space` читают
+  `MenuFocusItemNow()` — вкладку переключает `SwitchMenuTab`, кнопку действия
+  запускает `SubmitMenu`, кольцо фокуса берётся из `ButtonState::Focused()`.
+- **Отрисовка.** `DrawButton(renderer, text, rect, label, visual, selected,
+  focused)` в `render/button.h` на `shape_renderer` (`kButtonRadius`):
+  idle `#0c0c12`, hover `#262632`, pressed `#1e1e28` (подпись сдвинута на
+  пиксель), disabled `#323240`, активная вкладка `#6ca8ff`, рамка `#3a3a48`,
+  кольцо фокуса отдельным `StrokeRoundedRect`. Палитра одна —
+  `ButtonBoxFor` в `render/button.cpp`, им же пользуются плашки строк
+  кампании/партии (`DrawRowHighlight` + `RowHighlightRect` — по высоте текста).
+  Строки подсвечиваются только когда клик что-то делает: кампания — при двух и
+  более файлах (`SelectCampaign`), партия — при расхождении версии кампании
+  (`AcceptParty` иначе сразу выходит); это решает `MenuWidgetEnabled`, серая
+  строка в `Visual()` даёт `kDisabled` и плашки нет. Пары
+  `SDL_RenderFillRect`+`SDL_RenderRect` у вкладок, кнопки действия, кнопок
+  баннера и диалога версий заменены.
+- **Тесты** — `tests/core_tests_button.cpp` (`RunButtonTests`): клик, отмена
+  уходом курсора, возврат курсора, выключенная кнопка (в том числе выключение
+  во время нажатия), фокус, отмена захвата. Попадание (`MenuHitTest`) тестами
+  не покрыто — оно живёт в `render` с SDL.
+- **Живая проверка (31.12.2026).** Заливка кнопки действия в снимках меняется
+  `#0C0C12` (idle) → `#262632` (hover) → `#1E1E28` (pressed) → обратно в
+  `#0C0C12` при уводе курсора и после отпускания снаружи; вкладка
+  переключается на отпускании. Кольцо фокуса видно на «Начать игру»
+  (`StrokeRoundedRect` на 2 px наружу) и не гаснет при наведении — заливка
+  становится hover, кольцо остаётся. Серая кнопка: во время попытки
+  подключения заливка `#323240`, наведение и нажатие её не меняют, после
+  неудачи она снова `#262632` под курсором. Баннер обновления (оффлайн-манифест
+  `DND_UPDATE_MANIFEST` с версией 99.9.9): клик по вкладке «Игрок» под баннером
+  переключает вкладку, поле адреса получает рамку фокуса, hover кнопок баннера
+  `#262632`, «Позже» закрывает баннер. Снимки:
+  `C:\Users\anton\AppData\Local\Temp\opencode\btn2|btn3|btn5`.
+
+### Находки ревью и что исправлено (31.12.2026)
+
+Первая версия фазы 3 прошла с четырьмя долгами; коммит переписан:
+
+- **Баннер обновления был модальным для мыши** — `HandleMenuMouseDown` при
+  `update.visible` выходил сразу, и пока на экране «доступна версия», мышь не
+  работала ни для вкладок, ни для полей. Теперь модален только диалог версий;
+  баннер глотает клики лишь внутри своей полосы, а его кнопки обрабатываются
+  как раньше.
+- **Два источника правды.** `Focus()`/`SetEnabled()` не вызывались, `kFocused`/
+  `kDisabled` из `Visual()` были недостижимы, а `DrawMenu` подсовывал
+  `kDisabled` для `busy` и отдельный `bool focused`. Теперь `SyncMenuButtons`
+  разносит фокус и включённость по машинам, `kFocused`/`kDisabled` из
+  перечисления убраны (фокус — отдельный признак для кольца), второй проверки
+  состояния в `CaptureMenuWidget` нет.
+- **Дубли палитры** (hover/pressed/active-border в `render/button.cpp` и
+  `render/menu_renderer.cpp`) сведены в `ButtonBoxFor`.
+- **Форматирование и tidy**: `clang-format` применён к новым файлам
+  (`core/button.{h,cpp}`, `render/button.{h,cpp}`, `tests/core_tests_button.cpp`),
+  `PointInRect` ушёл в анонимное пространство, клоны ветвей диалога версий и
+  вложенные тернарники подписи кнопки заменены общими ветками и `ActionLabel`.
+- **Документация**: `AGENTS.md` получил строки про `core/button`,
+  `core/focus_order`, `core/text_field` и про клик на `MOUSE_UP`; `PLAN.md`
+  §11.5 описывает итоговое устройство.
+
+### Строки кампании и партии: подсветка только там, где клик работает (31.12.2026)
+
+После коммита всплыл вопрос: почему строки «Кампания: …» и «Партия: …»
+подсвечиваются при наведении. Подсветка — наследие того же коммита (строки
+стали виджетами `kCampaignLine`/`kPartyLine`), но она обещала больше, чем есть:
+
+- `kPartyLine` → `AcceptParty()`, а тот сразу выходит, пока `party_mismatch_`
+  (чужая версия кампании) не выставлен. В обычной партии строка кликабельности
+  не имеет, хотя подсвечивалась.
+- `kCampaignLine` → `SelectCampaign(1)`: при единственном файле листать некуда.
+- Прямоугольник строки партии был 44 px и накрывал подсказку «N — новая
+  партия | R — сбросить…», рамка выглядела выше текста.
+
+Теперь включённость строк идёт через `MenuWidgetEnabled` (кампания — больше
+одного файла, партия — только расхождение версии), а плашка рисуется
+`RowHighlightRect` по измеренной высоте текста; попадание остаётся на всей
+строке. Проверено на живом GUI: два файла кампании — плашка есть, один файл —
+нет; партия без расхождения — плашки нет.
+
 
 ## SDF-скругления: как именно
 

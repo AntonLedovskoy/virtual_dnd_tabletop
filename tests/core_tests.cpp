@@ -25,6 +25,7 @@ auto main() -> int {
     RunUiModelTests();
     RunAppLogicTests();
     RunTextEditTests();
+    RunButtonTests();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;
