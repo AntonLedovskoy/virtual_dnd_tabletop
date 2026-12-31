@@ -203,6 +203,9 @@ auto App::SetMenuFocus(int index) -> void {
 
 auto App::SwitchMenuTab(MenuTab tab) -> void {
   menu_.tab = tab;
+  // Наведение относится к площадкам прежней вкладки: до следующего движения
+  // мыши подсветки нет.
+  menu_hovered_field_ = MenuField::kNone;
   menu_.status.clear();
   new_party_confirm_.Clear();
   // Индекс вкладки в цепочке равен самой вкладке: фокус остаётся на ней.
@@ -636,16 +639,17 @@ auto App::PlaceMenuCaret(MenuField field, const SDL_FRect& rect, float x,
 auto App::HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
   MenuLayout layout{};
   const bool has_layout = MenuLayoutNow(layout);
-  bool over_field = false;
+  MenuField hovered_field = MenuField::kNone;
   if (has_layout && menu_.tab != MenuTab::kEditor && !menu_.busy) {
     for (const MenuField field : MenuFieldOrder(menu_.tab)) {
       if (PointInside(MenuFieldRect(layout, field), motion.x, motion.y)) {
-        over_field = true;
+        hovered_field = field;
         break;
       }
     }
   }
-  UpdateTextCursor(over_field);
+  menu_hovered_field_ = hovered_field;
+  UpdateTextCursor(hovered_field != MenuField::kNone);
   if (has_layout) {
     SetMenuHot(MenuWidgetAt(motion.x, motion.y));
   }

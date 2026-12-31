@@ -200,7 +200,7 @@ auto PartyText(const MenuState& state) -> std::string {
 auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
                TextFieldCache& cache, const SDL_FRect& rect,
                std::string_view label, TextFieldState& field, bool password,
-               double now) -> void {
+               bool hovered, double now) -> void {
   if (text == nullptr || rect.w <= 0.0F || rect.h <= 0.0F) {
     return;
   }
@@ -223,6 +223,7 @@ auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
       .anchor = field.edit.Anchor(),
       .scroll_x = field.scroll_x,
       .focused = field.focused,
+      .hovered = hovered,
       .caret_visible = field.blink.Visible(now),
       .password = password,
       .placeholder = {},
@@ -359,7 +360,7 @@ auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect {
 }
 
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
-              MenuFieldCaches& caches, double now,
+              MenuFieldCaches& caches, MenuField hovered_field, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch,
               const std::array<ButtonState, kMenuWidgetCount>& buttons)
@@ -431,10 +432,11 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
 
   if (state.tab == MenuTab::kHost) {
     DrawField(renderer, text, caches.port, layout.port_field,
-              std::string(strings::kPort), state.port, false, now);
+              std::string(strings::kPort), state.port, false,
+              hovered_field == MenuField::kPort, now);
     DrawField(renderer, text, caches.password, layout.password_field,
               std::string(strings::kPasswordOptional), state.password, true,
-              now);
+              hovered_field == MenuField::kPassword, now);
     // Что именно начнётся по кнопке: файл кампании, активная сцена и размер.
     const std::string campaign =
         state.campaign_file.empty() ? "—" : state.campaign_file;
@@ -476,13 +478,17 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                field_width);
   } else if (state.tab == MenuTab::kJoin) {
     DrawField(renderer, text, caches.address, layout.address_field,
-              std::string(strings::kAddress), state.address, false, now);
+              std::string(strings::kAddress), state.address, false,
+              hovered_field == MenuField::kAddress, now);
     DrawField(renderer, text, caches.port, layout.port_field,
-              std::string(strings::kPort), state.port, false, now);
+              std::string(strings::kPort), state.port, false,
+              hovered_field == MenuField::kPort, now);
     DrawField(renderer, text, caches.name, layout.name_field,
-              std::string(strings::kPlayerName), state.name, false, now);
+              std::string(strings::kPlayerName), state.name, false,
+              hovered_field == MenuField::kName, now);
     DrawField(renderer, text, caches.password, layout.password_field,
-              std::string(strings::kPassword), state.password, true, now);
+              std::string(strings::kPassword), state.password, true,
+              hovered_field == MenuField::kPassword, now);
   } else {
     text->DrawWrapped(std::string(strings::kEditorDescription), panel_x + 40.0F,
                       panel_y + 160.0F, kText, field_width);

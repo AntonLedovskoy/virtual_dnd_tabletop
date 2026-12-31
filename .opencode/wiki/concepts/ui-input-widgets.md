@@ -139,7 +139,12 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
   `Shift+клик` продлевает выделение от якоря, двойной клик выделяет слово,
   drag тянет выделение (`menu_field_dragging_`). I-beam включается по наведению
   (`text_cursor_`, `arrow_cursor_`, `cursor_is_text_`), область IME —
-  `SDL_SetTextInputArea` под поле и сброс `nullptr` при снятии фокуса.
+  `SDL_SetTextInputArea` под поле и сброс `nullptr` при снятии фокуса. Наведение
+  даёт полю рамку и подпись светлее покоя (`menu_hovered_field_` →
+  `DrawMenu(hovered_field)` → `TextFieldView::hovered`, `border_hovered`
+  `#5a5a72`, 1 px), фокус остаётся 2 px `#6ca8ff`. Меню стартует и
+  возвращается из игры с фокусом на активной вкладке (`SetMenuFocus(menu_.tab)`
+  в `Initialize` и `ExitToMenu`).
 - **Маска пароля** считается по code point (`CountCodePoints`): кириллица даёт
   столько же звёздочек, сколько символов, а не байт.
 - **Чат.** `DrawLogPanel` получает `TextFieldState*`, `TextFieldCache&` и `now`

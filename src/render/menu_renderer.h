@@ -114,9 +114,10 @@ auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect;
 // берутся из одного массива состояний, который гоняет App по событиям мыши и
 // по смене фокуса. У полей фокус живёт в самом поле (`TextFieldState::focused`)
 // и виден по его двухпиксельной рамке, поэтому индекс фокуса сюда не
-// передаётся.
+// передаётся. hovered_field — поле под курсором: рамка и подпись светлее
+// покоя, фокус при этом остаётся ярче.
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
-              MenuFieldCaches& caches, double now,
+              MenuFieldCaches& caches, MenuField hovered_field, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch,
               const std::array<ButtonState, kMenuWidgetCount>& buttons) -> void;

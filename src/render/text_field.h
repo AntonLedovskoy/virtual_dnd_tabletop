@@ -59,6 +59,7 @@ class TextFieldCache {
 struct TextFieldStyle {
   SDL_Color background{};
   SDL_Color border{};
+  SDL_Color border_hovered{};
   SDL_Color border_focused{};
   SDL_Color text{};
   SDL_Color placeholder{};
@@ -76,13 +77,16 @@ struct TextFieldView {
   std::size_t anchor = 0;
   float scroll_x = 0.0F;
   bool focused = false;
+  // Курсор над полем: рамка светлее покоя и подпись тем же цветом.
+  bool hovered = false;
   bool caret_visible = true;
   bool password = false;
   std::string_view placeholder;
   std::string_view label;
 };
 
-// Скруглённое поле: фон и рамка (в фокусе рамка толще и ярче), подпись сверху,
+// Скруглённое поле: фон и рамка (в фокусе рамка толще и ярче, под курсором
+// светлее покоя), подпись сверху,
 // текст с обрезкой по внутреннему прямоугольнику, плашка выделения и каретка
 // с миганием. Выделение и каретка рисуются только в фокусе.
 auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,

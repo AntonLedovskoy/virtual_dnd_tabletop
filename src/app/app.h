@@ -503,6 +503,8 @@ class App {
   MenuFieldCaches menu_field_caches_;
   // ЛКМ в поле тянет выделение до MOUSE_UP.
   bool menu_field_dragging_ = false;
+  // Поле меню под курсором: подсветка рамки и подписи (hover).
+  MenuField menu_hovered_field_ = MenuField::kNone;
   // Курсор окна: I-beam над полем ввода и стрелка в остальном меню.
   SDL_Cursor* text_cursor_ = nullptr;
   SDL_Cursor* arrow_cursor_ = nullptr;

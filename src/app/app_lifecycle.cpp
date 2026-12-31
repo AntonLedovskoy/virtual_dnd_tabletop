@@ -244,6 +244,11 @@ auto App::Initialize() -> bool {
       SDL_Log("host start failed: %s", menu_.status.c_str());
     }
   }
+  // Меню стартует с фокусом на активной вкладке: Tab и Enter работают сразу,
+  // игрок видит, с какого виджета идёт обход.
+  if (!in_game_ && !in_editor_) {
+    SetMenuFocus(static_cast<int>(menu_.tab));
+  }
   return true;
 }
 
@@ -560,7 +565,10 @@ auto App::ExitToMenu() -> void {
   client_is_dm_ = false;
   claimed_once_ = false;
   menu_.tab = was_host ? MenuTab::kHost : MenuTab::kJoin;
-  SetMenuFocus(kNoFocus);
+  // Фокус возвращается на активную вкладку: в меню всегда есть виджет,
+  // который заберёт Enter, а не пустой экран.
+  menu_hovered_field_ = MenuField::kNone;
+  SetMenuFocus(static_cast<int>(menu_.tab));
   menu_.busy = false;
   menu_.status.clear();
   if (!party_saved) {
@@ -740,9 +748,9 @@ auto App::Iterate() -> void {
     // Вид кнопок и кольцо фокуса берутся из машин: синхронизация перед
     // отрисовкой подхватывает busy, ход загрузки обновления и диалог версий.
     SyncMenuButtons();
-    DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_, NowSeconds(),
-             local_addresses_, MenuUpdateState(), MenuMismatchState(),
-             menu_buttons_);
+    DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_,
+             menu_hovered_field_, NowSeconds(), local_addresses_,
+             MenuUpdateState(), MenuMismatchState(), menu_buttons_);
     SDL_RenderPresent(renderer_);
     return;
   }

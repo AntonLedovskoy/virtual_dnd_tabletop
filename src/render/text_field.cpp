@@ -14,6 +14,10 @@ constexpr SDL_Color kFieldBackground{
     .r = 0x0c, .g = 0x0c, .b = 0x12, .a = SDL_ALPHA_OPAQUE};
 constexpr SDL_Color kFieldBorder{
     .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+// Наведение: заметно светлее покоя, но не спорит с двухпиксельной рамкой
+// фокуса — она остаётся единственным ярким синим акцентом.
+constexpr SDL_Color kFieldBorderHovered{
+    .r = 0x5a, .g = 0x5a, .b = 0x72, .a = SDL_ALPHA_OPAQUE};
 constexpr SDL_Color kFieldBorderFocused{
     .r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
 constexpr SDL_Color kFieldText{
@@ -141,6 +145,7 @@ auto DefaultTextFieldStyle() -> TextFieldStyle {
   return TextFieldStyle{
       .background = kFieldBackground,
       .border = kFieldBorder,
+      .border_hovered = kFieldBorderHovered,
       .border_focused = kFieldBorderFocused,
       .text = kFieldText,
       .placeholder = kFieldPlaceholder,
@@ -161,16 +166,22 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
   }
   // Рамка фокуса — два пикселя: у однопиксельной рамки на дуге скругления нет
   // ни одного пикселя с полным покрытием, и угол выглядит выщербленным.
+  const SDL_Color border = view.focused   ? style.border_focused
+                           : view.hovered ? style.border_hovered
+                                          : style.border;
   if (view.focused) {
     FillRoundedRect(renderer, rect, kFieldRadius, style.background);
     StrokeRoundedRect(renderer, rect, kFieldRadius, 2.0F * kShapeBorder,
                       style.border_focused);
   } else {
-    DrawPanelBox(renderer, rect, style.background, style.border, kFieldRadius);
+    DrawPanelBox(renderer, rect, style.background, border, kFieldRadius);
   }
   if (!view.label.empty()) {
     text->Draw(view.label, rect.x, rect.y - 24.0F,
-               view.focused ? style.border_focused : style.placeholder, rect.w);
+               view.focused   ? style.border_focused
+               : view.hovered ? style.border_hovered
+                              : style.placeholder,
+               rect.w);
   }
 
   const SDL_FRect inner = TextFieldTextRect(rect);

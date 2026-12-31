@@ -241,3 +241,10 @@ lastReviewed: 2026-12-31
 - Живая проверка (`%TEMP%\opencode\field1|field2`, значения пикселей): верхняя грань — ровно две строки `#6CA8FF`, угол — одна непрерывная дуга (`38547F`, `5989D0`, `6AA4F9`, `6CA8FF`) без тёмных пикселей внутри линии; без фокуса рамка прежняя — 1 px `#3A3A48`. Кнопки не менялись: их кольцо снаружи осталось.
 - Документация: `PLAN.md` §11.4/§11.5, `AGENTS.md` (строка про меню-виджеты), `concepts/ui-input-widgets` (фаза 2 и раздел «Фокус поля: одна рамка вместо двух»), эта запись.
 - Сборка `-p debug` чистая, `ctest` 2/2.
+
+## [2026-12-31] fix | Фокус на старте и hover у полей меню
+
+- Фокус меню при запуске был пуст: `Initialize` не звал `SetMenuFocus`, а `ExitToMenu` ставил `kNoFocus`. Теперь оба ставят фокус на активную вкладку (`SetMenuFocus(static_cast<int>(menu_.tab))`); при `--host`/`--connect`/`--editor` строка не выполняется, если приложение уже ушло с меню.
+- У полей не было hover: `TextFieldView` получил `hovered`, `TextFieldStyle` — `border_hovered` (`#5a5a72`), `DrawTextField` красит рамку и подпись наведения (1 px, фокус остаётся 2 px `#6ca8ff`). `DrawMenu` принимает `MenuField hovered_field`; `App` хранит `menu_hovered_field_`, заполняет его в `HandleMenuMouseMotion` и сбрасывает в `ExitToMenu`.
+- Живая проверка: при старте у вкладки «Хост» видно кольцо фокуса (2 px `#6ca8ff` снаружи заливки), наведение на «Порт» даёт рамку `#5A5A72`, «Пароль» остаётся `#3A3A48`. Снимки в `%TEMP%\opencode\menu_launch.png`, `menu_hover.png`.
+- Документация: `PLAN.md` §11.4/§11.5, `AGENTS.md` (меню-виджеты), `concepts/ui-input-widgets`. Сборка `-p debug` чистая, `ctest` 2/2, `clang-format` 0.
