@@ -25,6 +25,7 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 
 namespace dnd {
@@ -68,10 +69,7 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kModalBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   std::string title(strings::kBestiaryTitle);
@@ -137,10 +135,7 @@ auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kModalBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   std::string title(strings::kSpellbookTitle);

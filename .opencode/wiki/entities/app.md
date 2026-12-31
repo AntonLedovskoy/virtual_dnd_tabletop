@@ -9,6 +9,8 @@ lastReviewed: 2026-12-31
 
 `src/app` — единственное место с SDL-окнами и вводом. `App` держит окно, рендерер, меню Host/Join, шрифт, `GameServer` (host) или `NetClient`, и переводит события SDL в команды/функции core.
 
+Рендерер создаётся в `app_lifecycle.cpp`: без флага — драйвер по умолчанию (d3d11), с `--gpu-ui` — `gpu` на Vulkan с тихим откатом; сразу после создания поднимается SDF-шейдер скруглений ([[concepts/sdf-rounded-shapes]]), а `Shutdown` зовёт `ReleaseShapeTextures()` до `SDL_DestroyRenderer`.
+
 ## Состав (после фаз 3 и 7 декомпозиции)
 
 - `app.h` — публичный API `App` (не режется). Фаза 7 добавила композиции полей: `EditorState` (30), `UpdateState` (3), `SheetState` (9) и члены `editor_state_`/`update_state_`/`sheet_state_`.
@@ -29,3 +31,4 @@ lastReviewed: 2026-12-31
 Рисующие методы остаются в `App` (они меняют пиксели — проверка живым GUI-снимком по AGENTS.md).
 
 См. [[concepts/file-decomposition]] (фазы 3, 7), [[entities/render]] и [[entities/tests]].
+План ввода текста (каретка/выделение, `app_text_input.cpp`, отслеживание наведения и захвата кнопок) — в [[concepts/ui-input-widgets]].

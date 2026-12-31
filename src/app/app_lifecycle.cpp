@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -47,6 +47,8 @@
 #include "net/tcp_socket.h"
 #include "render/grid_renderer.h"
 #include "render/menu_renderer.h"
+#include "render/shape_renderer.h"
+#include "render/shape_shader.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -78,7 +80,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -102,6 +103,25 @@ constexpr std::size_t kMaxLabelBytes = 64;
 
 // Следующий цвет палитры после текущего; токен без своего цвета начинает
 // с автоматического цвета по id.
+
+// Рендерер: без флага SDL выбирает драйвер сам (на Windows это d3d11). С
+// `--gpu-ui` пробуем бэкенд `gpu` на Vulkan — только он умеет SDF-шейдер
+// скруглений (D3D12 потребовал бы DXIL, а мы собираем SPIR-V). Если Vulkan на
+// машине недоступен, возвращаемся к обычному драйверу: интерфейс останется на
+// запечённых тайлах и продолжит работать.
+auto CreateRenderer(SDL_Window* window, bool gpu_ui) -> SDL_Renderer* {
+  if (!gpu_ui) {
+    return SDL_CreateRenderer(window, nullptr);
+  }
+  SDL_SetHint(SDL_HINT_GPU_DRIVER, "vulkan");
+  SDL_Renderer* renderer = SDL_CreateRenderer(window, "gpu");
+  if (renderer == nullptr) {
+    SDL_Log("gpu renderer unavailable (%s), falling back to the default driver",
+            SDL_GetError());
+    return SDL_CreateRenderer(window, nullptr);
+  }
+  return renderer;
+}
 }  // namespace
 
 #include "app/app_text.h"
@@ -130,7 +150,6 @@ App::App(AppOptions options)
   menu_.protocol = kProtocolVersion;
 }
 
-
 App::~App() noexcept {
   // Shutdown пишет партию и может не найти память: деструктор не бросает.
   try {
@@ -139,7 +158,6 @@ App::~App() noexcept {
     SDL_Log("shutdown failed");
   }
 }
-
 
 auto App::Initialize() -> bool {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -156,11 +174,14 @@ auto App::Initialize() -> bool {
     SDL_SetWindowIcon(window_, icon);
     SDL_DestroySurface(icon);
   }
-  renderer_ = SDL_CreateRenderer(window_, nullptr);
+  renderer_ = CreateRenderer(window_, options_.gpu_ui);
   if (renderer_ == nullptr) {
     SDL_Log("SDL_CreateRenderer failed: %s", SDL_GetError());
     return false;
   }
+  // SDF-шейдер скруглений живёт только на GPU-бэкенде: на d3d11 останутся
+  // запечённые тайлы, и вид интерфейса не изменится.
+  SetShapeShaderEnabled(InitShapeShader(renderer_));
   SDL_StartTextInput(window_);
   // Итерации по vsync; безопасно, если драйвер не поддерживает vsync.
   SDL_SetRenderVSync(renderer_, 1);
@@ -226,7 +247,6 @@ auto App::Initialize() -> bool {
   return true;
 }
 
-
 auto App::Shutdown() -> void {
   // Последние секунды партии не должны пропасть при закрытии окна.
   if (in_game_ && options_.mode == AppMode::kHost && campaign_file_loaded_) {
@@ -255,6 +275,8 @@ auto App::Shutdown() -> void {
     TTF_Quit();
     ttf_initialized_ = false;
   }
+  // SDF-текстуры скруглений принадлежат рендереру: освобождаем до него.
+  ReleaseShapeTextures();
   if (renderer_ != nullptr) {
     SDL_DestroyRenderer(renderer_);
     renderer_ = nullptr;
@@ -264,7 +286,6 @@ auto App::Shutdown() -> void {
     window_ = nullptr;
   }
 }
-
 
 auto App::StartHost() -> bool {
   std::uint16_t port = 0;
@@ -281,7 +302,8 @@ auto App::StartHost() -> bool {
     // Редактор отдаёт игру из текущей карты, а кампания становится авторским
     // файлом: игра дальше пишет только оверлей.
     if (editor_state_.scene_ < campaign_.scenes.size()) {
-      campaign_.scenes[editor_state_.scene_].snapshot = CleanTemplateSnapshot(scene_);
+      campaign_.scenes[editor_state_.scene_].snapshot =
+          CleanTemplateSnapshot(scene_);
       campaign_.active = editor_state_.scene_;
     }
     RequestCampaignSave();
@@ -387,7 +409,6 @@ auto App::StartHost() -> bool {
   return true;
 }
 
-
 auto App::StartClient() -> bool {
   std::uint16_t port = 0;
   if (!ParsePort(menu_.port, port)) {
@@ -439,7 +460,6 @@ auto App::StartClient() -> bool {
   return true;
 }
 
-
 auto App::StartEditor() -> void {
   // Недописанную партию не бросаем: вход в редактор перечитывает диск.
   if (overlay_write_failed_ && !SaveOverlay()) {
@@ -489,7 +509,6 @@ auto App::StartEditor() -> void {
   CenterCamera();
 }
 
-
 auto App::SubmitMenu() -> void {
   if (menu_.busy) {
     return;
@@ -502,7 +521,6 @@ auto App::SubmitMenu() -> void {
     StartEditor();
   }
 }
-
 
 auto App::ExitToMenu() -> void {
   exit_confirm_active_ = false;
@@ -570,7 +588,6 @@ auto App::ExitToMenu() -> void {
   SDL_Log("returned to menu");
 }
 
-
 auto App::LoadFont() -> void {
   if (!TTF_Init()) {
     SDL_Log("TTF_Init failed: %s", SDL_GetError());
@@ -604,7 +621,6 @@ auto App::LoadFont() -> void {
   SDL_Log("no usable font found; token labels are disabled");
 }
 
-
 auto App::Iterate() -> void {
   // Статусы панелей гаснут сами: подсказка возвращается через 3 секунды.
   const auto status_now = std::chrono::steady_clock::now();
@@ -635,9 +651,10 @@ auto App::Iterate() -> void {
     DrawTokens(renderer_, scene_.tokens, camera_.cell_size, camera_.x,
                camera_.y, text_.get(), selected_id_, 0, &editor_art);
     if (editor_state_.panel_visible_) {
-      const std::string map_name = editor_state_.scene_ < campaign_.scenes.size()
-                                       ? campaign_.scenes[editor_state_.scene_].name
-                                       : std::string{};
+      const std::string map_name =
+          editor_state_.scene_ < campaign_.scenes.size()
+              ? campaign_.scenes[editor_state_.scene_].name
+              : std::string{};
       std::string edit_label;
       std::string edit_buffer;
       if (editor_state_.background_edit_) {
@@ -657,8 +674,9 @@ auto App::Iterate() -> void {
                                          ? std::string(strings::kSceneNameLabel)
                                          : std::string{};
       DrawScenesPanel(renderer_, text_.get(), campaign_.scenes,
-                      campaign_.active, editor_state_.scenes_selected_, edit_label,
-                      editor_state_.scene_edit_buffer_, editor_state_.scenes_status_.Text(),
+                      campaign_.active, editor_state_.scenes_selected_,
+                      edit_label, editor_state_.scene_edit_buffer_,
+                      editor_state_.scenes_status_.Text(),
                       strings::kEditorScenesHint);
     }
     if (editor_state_.inspector_active_) {

@@ -15,6 +15,7 @@ lastReviewed: 2026-12-31
 - Доска: `grid_board` (доска/рельеф/свойства клетки) + `grid_tokens` (токены/линейка/aoe/пинги/свет/туман) — было 785 строк `grid_renderer.cpp`.
 - `ui_common.h`/`grid_common.h` — inline внутренние функции и `k*`-константы, нужные ≥2 TU; без `namespace dnd` (TU оборачивает include).
 - `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).
+- `shape_renderer` + `shape_shader` — скругления всех панелей и полей: запечённые SDF-тайлы по умолчанию, фрагментный SDF-шейдер под `--gpu-ui`; шейдер собирается в SPIR-V на этапе сборки (`src/render/shaders/`, `tools/embed_binary.cmake`). Детали — [[concepts/sdf-rounded-shapes]].
 
 ## Ключевые правила
 
@@ -24,3 +25,5 @@ lastReviewed: 2026-12-31
 - Порядок доски: `ClearBoard` → `DrawMapBackground` → `DrawGrid`, затем `DrawCellProps` (дороги/вода/течения/укрытия/опасности) и `DrawLight`, ниже токенов.
 
 См. [[entities/app]] и [[concepts/file-decomposition]].
+Скругления панелей — [[concepts/sdf-rounded-shapes]].
+Планируемые виджеты (`text_field`, `button`, кнопки на базе `shape_renderer`) — в [[concepts/ui-input-widgets]].

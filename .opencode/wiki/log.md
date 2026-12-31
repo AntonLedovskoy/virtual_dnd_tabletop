@@ -4,6 +4,15 @@ tags: [wiki]
 lastReviewed: 2026-12-31
 ---
 
+## [2026-12-31] ingest | Фаза 0 UI: скругления панелей — тайлы по умолчанию, SDF-шейдер под `--gpu-ui`
+
+- Новая страница `concepts/sdf-rounded-shapes.md`; `concepts/ui-input-widgets.md` — строка фазы 0 помечена ГОТОВО, раздел SDF сжат до выжимки со ссылкой (подробности не дублируются).
+- Код: `render/shape_renderer.{h,cpp}` (`FillRoundedRect`/`StrokeRoundedRect`/`FillRoundedRectWithBorder`/`FillRoundedShadow`/`DrawPanelBox`, кэш тайлов по `{вид, радиус, поле}`, `ReleaseShapeTextures` в `App::Shutdown` до `SDL_DestroyRenderer`), `render/shape_shader.{h,cpp}`, `render/shaders/rounded_rect.frag`, `tools/embed_binary.cmake` (SPIR-V → `std::array` в `generated/shape_shader_spirv.h`), CMake: `find_program(glslangValidator)` + `--target-env vulkan1.0`, при отсутствии — `DND_HAVE_SHAPE_SHADER 0` и предупреждение конфигурации. Все пары `SDL_RenderFillRect`+`SDL_RenderRect` в `ui_*.cpp`, `menu_renderer.cpp`, `editor_renderer.cpp` переведены на `DrawPanelBox`.
+- Флаг `--gpu-ui` (`AppOptions::gpu_ui`): `SDL_CreateRenderer(window, "gpu")` + `SDL_HINT_GPU_DRIVER=vulkan`, откат на драйвер по умолчанию при неудаче; шейдер поднимается только при наличии GPU-устройства у рендерера.
+- Проверка: сборка debug EXIT=0, `ctest` 2/2, clang-tidy по новым файлам — 0 находок (в старых файлах остались только предсуществующие); логи: `SDF shader enabled on 'gpu'` + `first widget drawn through the fragment shader` на `gpu`, `has no GPU device, keeping baked tiles` на d3d11; снимки меню и игрового стола при 100 % и 125 % — панели совпадают с d3d11 (различия только в сглаживании текста), углы плавные, внутренность заполнена.
+- Открытый вопрос на потом: 200 % на меню не проверить — панель 640×660 не влезает в логический экран, масштаб откатывается на 100 %; проверять в игровом виде.
+- `wiki_lint` после правок: 5 «stale» — это незакоммиченные правки этой же сессии (`shape_*`, `menu_renderer`, `ui_*.cpp`, `editor_renderer`, `app.h`/`app_lifecycle`, `CMakeLists`), содержимое страниц уже обновлено; мёртвых sourceRefs, orphan и висячих ссылок нет, покрытие index полное.
+
 ## [2026-12-31] lint | Вики: мёртвые sourceRefs, висячие ссылки на entities, дубль в index
 
 - До правки: 8 находок — 1 мёртвый sourceRef (`src/app/app.cpp`, `src/core/game_server.cpp`, `src/core/serialization.cpp` разрезаны фазами 1–3), 6 висячих ссылок на несуществующие `entities/*` (плюс `entities/game_server` был задублирован в `index.md`), 1 orphan.
@@ -154,3 +163,18 @@ lastReviewed: 2026-12-31
 - Механика разреза: PowerShell-скрипт по 1-based диапазонам строк оригинала (сохранён в `tests/_core_tests_orig.cpp` как страховка), CRLF/UTF-8 без BOM.
 - CMakeLists.txt: `dnd_core_tests` получил 20 файлов в явном списке.
 - Статус: ожидание сборки `dnd_core_tests`.
+## [2026-12-31] ingest | План доработки UI: поля ввода, кнопки, SDF-скругления
+
+- Разведка текущего состояния интерфейса: поля — одна строка с `Append`+`Backspace` (`core/chat_input.h`, `MenuState`, `SheetText`/`core/sheet_update`, `history_query_`, `dc_buffer`/`custom_buffer`, `editor_state_`), каретка — литерал `"_"` (`ui_log.cpp`, `ui_scenes.cpp`, `editor_renderer.cpp`), навигации/выделения/`Delete`/`Ctrl+C|V|A` нет нигде (`app_menu.cpp`, `app_events.cpp`), курсор I-beam и `SDL_SetTextInputArea` не выставляются, `SDL_EVENT_TEXT_EDITING` не обрабатывается.
+- Кнопки: только меню (`action_button`, вкладки, `update_action`/`update_dismiss`, `mismatch_action`/`mismatch_close`), клик по `MOUSE_DOWN`, состояния ограничены `busy`/`enabled`, наведения нет; геометрия дублируется в `ComputeMenuLayout` и `HandleMenuMouseDown`.
+- Скруглений нет: все панели — `SDL_RenderFillRect`+`SDL_RenderRect` (`ui_*.cpp`, `menu_renderer.cpp`, `editor_renderer.cpp`). SDL 3.4.20 содержит `SDL_RenderTexture9Grid` (проверено в `.build/debug/_deps/sdl3-src/include/SDL3/SDL_render.h`), кастомных шейдеров у `SDL_Renderer` нет → выбран путь «запечённый CPU-SDF-тайл + 9-grid» с tint через `SDL_SetTextureColorMod/AlphaMod` и fallback на прямоугольники.
+- Заведена страница [[concepts/ui-input-widgets]]: целевая архитектура (`core/text_edit`, `core/button`, `render/text_field`, `render/button`, `render/shape_renderer`, `app/app_text_input.cpp`), фазы 0–5 с гейтами (сборка + ctest 100% + tidy + GUI-снимки), матрица клавиш и два режима поля (навигация/правка), политика `AcceptSheetCandidate`, автомат `ButtonState`, спецификация SDF-кэша, риски (метрики `TextRenderer`, многоточие vs скролл, маска пароля по code point, конфликт стрелок, масштаб 125/200%, IME) и список того, что не входит.
+- Формат данных не трогается: ни одна фаза не меняет `Command`/`Event`/`Snapshot`, версии `kSaveVersion`/`kCampaignVersion`/`kOverlayVersion`/`kProtocolVersion` не бампаются.
+- `index.md` обновлён (новая страница в каталоге).
+
+## [2026-12-31] update | План UI: фокус только по Tab
+
+- Навигация по виджетам стрелками убрана: `Tab`/`Shift+Tab` — единственный переход фокуса, стрелки действуют на активный виджет (каретка в тексте, шаг значения числа/переключателя, выделение строки списка).
+- Вкладки меню становятся кнопками в цепочке `Tab` (активация `Enter`/`Space`); `↑`/`↓` больше не выбирают поля листа, условий и инспектора редактора.
+- «Два режима поля» (навигация/правка) из плана удалены: поле всегда редактируется, поэтому конфликт стрелок исчезает. В архитектуру добавлен `core/focus_order` (`NextFocus`), в фазу 5 — переписывание подсказок (`core/ui_hint`, `F1` в `strings.h`, `README.md`), в проверку — сценарий «Tab обходит поля/вкладки/кнопку, стрелки фокус не меняют».
+- Риски обновлены: вместо «конфликта стрелок» — смена привычки игрока и необходимость единого `focus_` на экран.

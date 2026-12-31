@@ -57,6 +57,7 @@ GUI проверяется вживую, не через `ctest`.
 virtual_dnd_tabletop [--menu] [--host] [--editor] [--port N]
                      [--name NAME] [--password PASS]
                      [--connect HOST[:PORT]] [--version] [--no-update-check]
+                     [--gpu-ui]
 ```
 
 - `--host` — открыть стол, хост всегда DM и играет локально, порт по
@@ -68,6 +69,9 @@ virtual_dnd_tabletop [--menu] [--host] [--editor] [--port N]
   challenge-response, дальше кадры шифруются).
 - `--version` — версия, версии протокола, сохранений и кампаний.
 - `--help` — справка. `--no-update-check` выключает проверку обновлений.
+- `--gpu-ui` — GPU-рендерер (Vulkan) и SDF-шейдер скруглений панелей вместо
+  запечённых тайлов; без Vulkan в системе игра тихо возвращается к обычному
+  драйверу и тайлам.
 
 Окно консоли у сборки нет: `SDL_Log` пишется в `virtual_dnd_tabletop.log`
 рядом с `.exe`, `--help` и ошибки запуска показываются диалогом.

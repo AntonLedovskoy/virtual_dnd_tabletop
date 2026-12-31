@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "app/strings.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 
 namespace dnd {
@@ -25,10 +26,6 @@ constexpr int kPanelY = 12;
 constexpr int kPanelWidth = 350;
 constexpr int kPanelHeight = 520;
 constexpr int kPadding = 12;
-
-auto SetDrawColor(SDL_Renderer* renderer, SDL_Color color) -> void {
-  SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-}
 
 auto BrushLabel(EditorBrush brush) -> std::string_view {
   switch (brush) {
@@ -84,10 +81,7 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
   }
   const SDL_FRect panel = EditorPanelBounds();
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kPanelBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const auto text_x = static_cast<float>(kPanelX + kPadding);
@@ -175,10 +169,7 @@ auto DrawEditorInspector(SDL_Renderer* renderer, TextRenderer* text,
       .h = height,
   };
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kPanelBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const auto text_x = static_cast<float>(inspector_x + inspector_padding);

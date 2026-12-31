@@ -1,0 +1,224 @@
+---
+title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
+tags: [ui, input, render, plan, sdl3, widgets]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
+lastReviewed: 2026-12-31
+---
+
+# Интерфейс: поля ввода, кнопки, скругления
+
+План доработки UI без изменения сейвов, кампаний и протокола. Версии
+`kSaveVersion`/`kCampaignVersion`/`kOverlayVersion`/`kProtocolVersion` не
+трогаются ни в одной фазе: меняется только ввод, отрисовка и локальное
+состояние виджетов.
+
+## Что есть сейчас (отправная точка)
+
+| Область | Текущее состояние | Где |
+|---|---|---|
+| Поля ввода | одна строка `std::string`, только «дописать в конец» + backspace последнего code point | `core/chat_input.h`, `core/menu_model.h` (`MenuState`), `core/sheet_update.h`, `history_query_`, `dc_buffer`/`custom_buffer`, `editor_state_.edit_text_`/`token_edit_`/`background_edit_` |
+| Каретка | литерал `"_"` в конце строки, отдельных каретки/блинка нет | `ui_log.cpp` (`"> " + input + "_"`), `ui_scenes.cpp`, `ui_log.cpp` (журнал), `editor_renderer.cpp` |
+| Навигация по тексту | нет: LEFT/RIGHT/HOME/END/DELETE в полях не обрабатываются, `key.repeat` для полей не используется | `app_menu.cpp::HandleMenuKeyDown`, `app_events.cpp::HandleKeyDown` (чат — только BACKSPACE) |
+| Выделение | нет ни программного, ни мышиного; копирование/вставка не подключены | — |
+| Мышь в поле | клик по прямоугольнику только переводит фокус (`menu_.active_field`), позиции каретки нет, двойного клика нет | `app_menu.cpp::HandleMenuMouseDown` |
+| Курсор/IМЕ | `SDL_SetCursor` не вызывается (нет I-beam), `SDL_SetTextInputArea` не вызывается (окно IME не позиционируется) | весь `src/app` |
+| Кнопки | прямоугольник + текст; клик срабатывает на `MOUSE_DOWN` (жест не отменяется); состояния — только `busy`/`enabled`; наведения нет | `menu_renderer.cpp` (`action_button`, вкладки, `update_action`/`update_dismiss`, `mismatch_action`/`mismatch_close`), `app_menu.cpp::HandleMenuMouseDown` |
+| Скругления | всё прямоугольное: `SDL_RenderFillRect` + `SDL_RenderRect`, плашки выделения строк тоже | `ui_*.cpp`, `menu_renderer.cpp`, `editor_renderer.cpp`, `ui_common.h::DrawEquipList` |
+| Текст | `TextRenderer` (`TTF_Text`, пул слотов, `BeginFrame()`), обрезка многоточием по `max_width`, клип-прямоугольник не выставляется | `render/text_renderer.cpp` |
+| Масштаб UI | `SDL_SetRenderLogicalPresentation` + `SDL_SetDefaultTextureScaleMode` (LINEAR при >100%) | `app_ui.cpp::ApplyUiScale` |
+| Тесты | `main()` + `Expect`, доменные `tests/core_tests_*.cpp`, явный список в `CMakeLists.txt` | `tests/` |
+
+SDL 3.4.20 / SDL_ttf 3.2.2 (`CMakeLists.txt`), `SDL_RenderTexture9Grid`
+доступен, `SDL_MouseButtonEvent::clicks` уже используется для двойного клика
+(`app_party.cpp`, `app_editor_map.cpp`) — готовые кирпичи для фаз 1–3.
+
+## Целевая архитектура
+
+```
+core/text_edit.h/.cpp      TextEdit, TextSelection, CaretMove (без SDL, тесты)
+core/utf8.h/.cpp (+API)    границы code point, следующий/предыдущий символ, слова
+core/button.h/.cpp         ButtonState + переходы (без SDL, тесты)
+core/focus_order.h         порядок виджетов экрана, NextFocus/Contains (без SDL)
+render/text_field.h/.cpp   DrawTextField + TextLayoutCache (метрики → x каретки)
+render/button.h/.cpp       DrawButton(rect, label, ButtonVisual)
+render/shape_renderer.h    скругления: запечённые SDF-тайлы 9-grid (fill/border/shadow)
+render/shape_shader.h      тот же контракт на фрагментном SDF-шейдере (`--gpu-ui`)
+render/shaders/*.frag      GLSL-исходник, на сборке → SPIR-V → заголовок
+app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь → TextEdit
+```
+
+Правило слоёв сохраняется: `dnd_core` без SDL, геометрия и пиксели — только
+в `render`, SDL-события и состояние фокуса — в `app`.
+
+## Фазы
+
+| # | Фаза | Содержание | Файлы | Тесты | Гейт |
+|---|---|---|---|---|---|
+| 0 | SDF-скругления (фундамент) — **готово** | `FillRoundedRect`/`StrokeRoundedRect`/`FillRoundedShadow`/`DrawPanelBox`: кэш текстур по `{вид, радиус, поле}`, CPU-SDF-тайл, `SDL_RenderTexture9Grid`, tint через `SDL_SetTextureColorMod/AlphaMod`; опция `--gpu-ui` поднимает рендерер `gpu` и фрагментный SDF-шейдер, отступление шейдер → тайл → прямоугольник | `render/shape_renderer.{h,cpp}`, `render/shape_shader.{h,cpp}`, `render/shaders/rounded_rect.frag`, `tools/embed_binary.cmake`, `render/ui_common.h` (`DrawPanelBox`), `CMakeLists.txt`, все `ui_*.cpp`/`menu_renderer`/`editor_renderer` | визуально | сборка+ctest+tidy, снимки панелей 100 %/125 % на d3d11 и `gpu` |
+| 1 | Текстовый движок | `TextEdit`: каретка+якорь (byte-смещения на границе code point), `Insert`/`DeleteBackward`/`DeleteForward`/`DeleteWord*`, `MoveCaret(kChar/kWord/kHome/kEnd, extend)`, `SelectAll`/`SelectWordAt`/`Collapse`/`SelectedText`, лимит в байтах с обрезкой по границе; расширение `core/utf8` (`IsCodePointBoundary`, `NextCodePointStart`, `PrevWordStart`, `NextWordEnd`, `CountCodePoints`) | `core/text_edit.{h,cpp}`, `core/utf8.{h,cpp}` | новый `tests/core_tests_text_edit.cpp` (`RunTextEditTests`), CMake + `core_tests.cpp` | сборка+ctest+tidy |
+| 2 | Виджет поля | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextLayoutCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT)` по наведению, `SDL_SetTextInputArea` под поле; фокус — единый `focus_` + `core/focus_order`, стрелочные переходы полей и инспектора удаляются | `render/text_field.{h,cpp}`, `core/focus_order.h`, `app/app_text_input.cpp`, `app/app.h` (+`TextFieldState`), `core/chat_input`, `core/menu_model` (`MenuState` поля → `TextFieldState`), `app_menu.cpp`, `app_events.cpp`, `app_chat.cpp`, `app_session_log.cpp`, `app_sheet.cpp`, `app_editor_map.cpp` | `core_tests_ui_model.cpp` (обновить `TestChatInput`/меню), `core_tests_app_logic.cpp` (ввод листа в середину строки, `NextFocus`), `core_tests_text_edit.cpp` | сборка+ctest+tidy, снимки полей |
+| 3 | Кнопки | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), активация `Enter`/`Space`, `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + hit-test), `app/app_menu.cpp`, `app/app.h` (`hovered_`/`captured_`) | `tests/core_tests_ui_model.cpp` (переходы состояний) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus |
+| 4 | Полировка | история команд в чате (`↑`/`↓`), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo остаётся вне полей), `Ctrl+Backspace` в редакторе карты, IME (`SDL_EVENT_TEXT_EDITING`) | `app/*`, `render/text_field.cpp` | по месту | снимки |
+| 5 | Сведение | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor`, обновление подсказок: `core/ui_hint` (нижняя строка), `strings.h` (справка `F1`), таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `README.md` | `core_tests_ui_model.cpp` (`ui_hint`) | полный прогон + снимки |
+
+Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
+но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
+
+## Фокус и клавиши (решения)
+
+**Правило фокуса:** виджет меняется только `Tab`/`Shift+Tab`. Стрелки
+(`←`/`→`/`↑`/`↓`) фокус никогда не переводят — они принадлежат
+сфокусированному виджету. Фокус может быть пустым (`kNone`).
+
+| Вид виджета | Что делают стрелки в фокусе |
+|---|---|
+| Текстовое поле | `←`/`→` — каретка по символам, `Ctrl+←/→` — по словам, `Home`/`End` — в начало/конец; `↑`/`↓` — ничего (однострочное) |
+| Числовое поле и переключатель (лист, инспектор, условия) | любые стрелки — шаг значения, как сейчас; цифры и текст вводятся в любом месте строки |
+| Список (кампании, сцены, бестиарий, книга заклинаний, состав боя, условия, действия) | `↑`/`↓`/`PgUp`/`PgDn`/колесо — выделение строки; `Enter`/`Space`/`1`–`9` — действие строки, как сейчас |
+| Кнопка | стрелки игнорируются |
+
+| Клавиша | Где | Действие |
+|---|---|---|
+| `Tab`/`Shift+Tab` | везде | следующий/предыдущий виджет; значение текущего фиксируется |
+| `Enter` | кнопка в фокусе | активация этой кнопки |
+| `Enter` | поле в фокусе | меню — `SubmitMenu()`; лист — зафиксировать и перейти к следующему полю |
+| `Space` | кнопка, переключатель | активация / смена значения |
+| `Esc` | поле | снять фокус, значение сохраняется; на панелях — закрыть панель (как сейчас) |
+| `Delete` | текстовое поле | удалить вперёд (или выделение) |
+| `Backspace` | текстовое поле | удалить назад (или выделение), `Ctrl` — слово |
+| `Ctrl+A`/`C`/`X`/`V` | текстовое поле | выделить всё / копировать / вырезать / вставить (SDL clipboard в `app`) |
+| `Ctrl+=`/`-`/`0` | везде | масштаб UI (перехват остаётся выше виджетов) |
+| `Ctrl+Z` | поле в фокусе | undo текста (фаза 4); вне поля — мировый undo, как сейчас |
+
+Что меняется относительно текущего поведения (осознанно):
+
+- меню: `←`/`→` больше не переключают вкладки — вкладки становятся кнопками в
+  цепочке `Tab` и активируются `Enter`/`Space` (клик остаётся);
+- лист, условия, инспектор редактора: `↑`/`↓` больше не выбирают поле, только `Tab`;
+- «два режима поля» (навигация / правка) не нужны: поле всегда редактируется,
+  а стрелки в нём либо двигают каретку, либо шагают значение;
+- списки сохраняют стрелки — это выделение строки внутри виджета, не фокус;
+- подсказки переписываются: `core/ui_hint` (нижняя строка), справка `F1` в
+  `strings.h`, таблица клавиш в `README.md`.
+
+## Политика валидации (лист и числовые поля)
+
+`TextEdit` не знает о правилах поля: кандидат проверяет `core`-функция,
+которая уже есть/появится рядом с текущими правилами:
+
+```cpp
+// core/sheet_update.h: те же правила, что сейчас в ApplySheetTextInput,
+// но на кандидата целиком (вставка в середину строки).
+auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
+```
+
+Правило: вставка/удаление отклоняется, если кандидат не проходит проверку
+(префикс урона `IsDamageProfilePrefix`, число цифр, лимит байт), а диапазон
+значения проверяется на коммите тем же `ParseSheetValues`. Пустой кандидат
+разрешён всегда. `AppendBoundedNumber` из `core/number_input` остаётся для
+стрелок и не конфликтует с кареткой.
+
+## Кнопки: автомат
+
+```
+                    enter
+      Idle ⇄ Hover ──press──▶ Pressed ──release внутри──▶ click
+                 ▲               │
+                 │  leave        │ move outside
+                 └───────────────▼
+                             PressedOutside ──move inside──▶ Pressed
+                                   │ release вне
+                                   ▼
+                                 отмена
+```
+
+- Состояния: `kIdle`, `kHover`, `kPressed`, `kPressedOutside`, `kFocused`
+  (+`enabled=false` — серый, захвата нет; `kFocused` — кольцо фокуса и
+  активация `Space`/`Enter` с визуальным `kPressed`).
+- Клик срабатывает только на `MOUSE_UP` внутри кнопки: сейчас меню срабатывает
+  на `MOUSE_DOWN` и жест нельзя отменить (плохой UX на тачах и при дрожании).
+- Захват: `App` хранит `hot_widget_` (наведение из `MOUSE_MOTION`) и
+  `captured_widget_` (кнопка/поле/ползунок), `WINDOW_FOCUS_LOST` и `ESC`
+  сбрасывают захват (как уже сделано для `drag_token_`/`panning_`).
+- Геометрия: `ComputeMenuLayout` остаётся в `render/menu_renderer.cpp`, к нему
+  добавляется `MenuHitTest` — попадание и отрисовка перестают дублироваться
+  (сейчас координаты сверяются вручную в `HandleMenuMouseDown`).
+- Кнопки добавляются только там, где действие уже есть; модальные панели
+  (справка, выход, журнал) на этом этапе остаются клавиатурными.
+
+## SDF-скругления: как именно
+
+Фаза 0 сделана; детали вынесены в [[wiki/concepts/sdf-rounded-shapes]].
+
+Коротко: контракт один (`FillRoundedRect`, `StrokeRoundedRect`,
+`FillRoundedShadow`, `DrawPanelBox` в `render/shape_renderer.h`), а реализаций
+две, с отступлением **шейдер → запечённый тайл → прямоугольник**. По умолчанию
+работают запечённые SDF-тайлы (d3d11: альфа считается на CPU один раз,
+растягивается `SDL_RenderTexture9Grid`); `--gpu-ui` поднимает рендерер `gpu`
+(Vulkan) и рисует те же фигуры фрагментным SDF-шейдером со сглаживанием по
+`fwidth`. Радиусы: `kPanelRadius=10`, `kFieldRadius=6`, `kButtonRadius=8`,
+`kChipRadius=4`, `kShadowSpread=8`.
+
+## Риски и подводные камни
+
+- **Метрики текста.** `TextRenderer::Measure` делает `TTF_SetTextString` +
+  relayout на каждый вызов; наивная каретка (измерять префикс каждый кадр)
+  на 200 байтах кириллицы съест кадр. Обязателен `TextLayoutCache`: массив x
+  по границам code point, пересчёт только при смене текста.
+- **Обрезка.** `TextRenderer::Draw` обрезает многоточием по `max_width`; для
+  поля с горизонтальным скроллом нужен режим «без многоточия + `SetRenderClipRect`»
+  иначе каретка уедет за текст. Не менять поведение `Draw` по умолчанию —
+  на нём держатся остальные панели.
+- **Маска пароля.** Сейчас `value.size()` звёздочек = число байт (кириллица
+  даёт лишние), а с кареткой и выделением нужна маска по code point. Это
+  единственное видимое изменение поведения, не связанное с новыми фичами.
+- **Валидация vs вставка в середину.** `ApplySheetTextInput` рассчитан на
+  «дописать»: вставка в середину может дать `1-2`, `--5`. Спасает проверка
+  кандидата целиком (см. выше); без неё сломаются граничные случаи листа.
+- **Смена привычки.** `←`/`→` у вкладок меню и `↑`/`↓` у полей листа/условий
+  исчезают: без обновления `core/ui_hint`, справки `F1` и `README.md` игрок
+  будет искать несуществующие клавиши. Тесты `ui_hint` и текст подсказок
+  меняются в той же фазе, что и поведение.
+- **Один виджет фокуса на экран.** До сих пор фокус был только в меню
+  (`menu_.active_field`), а панели листа/условий/сцен жили без него. Нужен
+  общий `focus_` (id виджета или `kNone`) и порядок обхода из
+  `core/focus_order`, иначе списки и кнопки останутся недостижимыми с
+  клавиатуры после удаления стрелочной навигации.
+- **Масштаб 125%.** 9-grid углы не масштабируются, но LINEAR размывает их на
+  дробном масштабе; на 200% проверить снимком.
+- **IME.** `SDL_EVENT_TEXT_EDITING` сейчас не обрабатывается вовсе: ввод через
+  IME (китайский/японский) в поля не пройдёт. Минимум — `SDL_SetTextInputArea`
+  в фазе 2, полноценная композиция в фазе 4.
+- **Формат данных.** Ни одна фаза не трогает `Command`/`Event`/`Snapshot`,
+  значит версии не бампаются и `TestReadsPreviousVersions` не затрагивается.
+
+## Проверка (гейты)
+
+Для каждой фазы: `.\build.bat -p debug` → `ctest --test-dir .build/debug
+--output-on-failure` (100%) → `.\build.bat -t` (0 находок в новых файлах).
+Для фаз 0–3 обязательны снимки живого GUI (AGENTS: клиентская область,
+хост + клиент, сценарий пройден):
+
+1. меню: поле с выделением, каретка в середине, `Shift+клик`, двойной клик по слову;
+2. меню: кнопка idle/hover/pressed/pressed-outside/disabled/фокус;
+3. чат: ввод с кареткой, `Ctrl+A`/`Ctrl+C`, длинная строка со скроллом;
+4. лист: правка поля с кареткой, отказ недопустимого кандидата;
+5. скругления: панели листа/бестиария/сцен и поля при 100% и 200%;
+6. масштаб: снимок тех же кадров после `Ctrl+=`;
+7. фокус: `Tab`/`Shift+Tab` обходит поля, вкладки и кнопку действия; стрелки в
+   поле двигают каретку и фокус не меняют.
+
+## Что не входит
+
+- многострочные поля и перенос по словам в вводе;
+- richtext/разметка в логе;
+- undo внутри поля как отдельный стек (только в фазе 4, поверх `TextEdit`);
+- переделка модальных панелей на кнопки;
+- SDF-обводки токенов/сетки (можно позже на том же `ShapeRenderer`).
+
+## Связанное
+
+- [[entities/render]] — состав `src/render`, где живут новые TU;
+- [[entities/app]] — `src/app` и `app_text_input.cpp` в его составе;
+- [[entities/tests]] — как добавлять новые тестовые TU;
+- [[concepts/file-decomposition]] — правило «явные списки в CMakeLists, один домен = один TU».

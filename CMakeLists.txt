@@ -256,6 +256,8 @@ add_executable(${PROJECT_NAME}
   src/render/grid_board.cpp
   src/render/grid_tokens.cpp
   src/render/menu_renderer.cpp
+  src/render/shape_renderer.cpp
+  src/render/shape_shader.cpp
   src/render/text_renderer.cpp
   src/render/ui_bestiary.cpp
   src/render/ui_conditions.cpp
@@ -266,6 +268,49 @@ add_executable(${PROJECT_NAME}
   src/render/ui_sheet.cpp
   src/render/ui_tokens.cpp
 )
+
+# SDF-шейдер скруглений (виджеты интерфейса). Фрагментный шейдер работает
+# только на GPU-бэкенде SDL_Renderer (Vulkan/D3D12), поэтому он компилируется
+# в SPIR-V и встраивается в exe массивом байт. Без glslangValidator на машине
+# сборки exe соберётся без шейдера: останутся запечённые SDF-тайлы.
+set(DND_SHADER_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(DND_SHAPE_SHADER_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/rounded_rect.frag")
+set(DND_SHAPE_SHADER_HEADER "${DND_SHADER_GEN_DIR}/shape_shader_spirv.h")
+file(MAKE_DIRECTORY "${DND_SHADER_GEN_DIR}")
+find_program(DND_GLSLANG_VALIDATOR NAMES glslangValidator glslangValidator.exe
+  HINTS "$ENV{MSYS2_ROOT}/ucrt64/bin" "C:/msys64/ucrt64/bin" "/ucrt64/bin")
+if(DND_GLSLANG_VALIDATOR)
+  set(DND_SHAPE_SHADER_SPV "${DND_SHADER_GEN_DIR}/rounded_rect.frag.spv")
+  # --target-env vulkan1.0: SDL_GPU грузит SPIR-V без пересборки, а Vulkan 1.0
+  # принимает любой драйвер.
+  add_custom_command(
+    OUTPUT "${DND_SHAPE_SHADER_SPV}"
+    COMMAND "${DND_GLSLANG_VALIDATOR}" -V --target-env vulkan1.0
+            -o "${DND_SHAPE_SHADER_SPV}" "${DND_SHAPE_SHADER_SRC}"
+    DEPENDS "${DND_SHAPE_SHADER_SRC}"
+    COMMENT "Собираю SDF-шейдер скруглений (SPIR-V)"
+    VERBATIM)
+  add_custom_command(
+    OUTPUT "${DND_SHAPE_SHADER_HEADER}"
+    COMMAND "${CMAKE_COMMAND}"
+            "-DINPUT=${DND_SHAPE_SHADER_SPV}"
+            "-DOUTPUT=${DND_SHAPE_SHADER_HEADER}"
+            "-DSYMBOL=kRoundedRectSpirv"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_binary.cmake"
+    DEPENDS "${DND_SHAPE_SHADER_SPV}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_binary.cmake"
+    COMMENT "Встраиваю SDF-шейдер в заголовок"
+    VERBATIM)
+  message(STATUS "SDF shader: ${DND_GLSLANG_VALIDATOR}")
+else()
+  message(WARNING
+    "glslangValidator не найден: SDF-шейдер не собирается, "
+    "виджеты останутся на запечённых тайлах")
+  file(WRITE "${DND_SHAPE_SHADER_HEADER}"
+    "// glslangValidator не найден при конфигурации.\n#pragma once\n\n#define DND_HAVE_SHAPE_SHADER 0\n")
+endif()
+target_sources(${PROJECT_NAME} PRIVATE "${DND_SHAPE_SHADER_HEADER}")
+target_include_directories(${PROJECT_NAME} PRIVATE "${DND_SHADER_GEN_DIR}")
 
 # GUI-сборка без окна консоли: диагностика идёт в virtual_dnd_tabletop.log
 # рядом с .exe. Иконка exe (проводник, панель задач) — ресурс из

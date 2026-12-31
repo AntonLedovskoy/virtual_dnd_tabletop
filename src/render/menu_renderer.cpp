@@ -4,6 +4,7 @@
 #include <string>
 
 #include "app/strings.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -93,10 +94,7 @@ auto DrawMismatch(SDL_Renderer* renderer, TextRenderer* text,
   if (text == nullptr || !mismatch.visible) {
     return;
   }
-  SetDrawColor(renderer, kBackground);
-  SDL_RenderFillRect(renderer, &layout.mismatch_panel);
-  SetDrawColor(renderer, kActive);
-  SDL_RenderRect(renderer, &layout.mismatch_panel);
+  DrawPanelBox(renderer, layout.mismatch_panel, kBackground, kActive);
 
   const float left = layout.mismatch_panel.x + 20.0F;
   const float width = layout.mismatch_panel.w - 40.0F;
@@ -219,10 +217,7 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
   const auto panel_y =
       (static_cast<float>(window_height) - kPanelHeight) / 2.0F;
   const SDL_FRect panel{panel_x, panel_y, kPanelWidth, kPanelHeight};
-  SetDrawColor(renderer, kPanel);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kPanel, kBorder);
 
   const auto field_width = kPanelWidth - 80.0F;
   text->Draw(std::string(strings::kMenuTitle), panel_x + 40.0F, panel_y + 8.0F,
@@ -245,10 +240,7 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
 
   if (update.visible) {
     // Версия и кнопки на месте подзаголовка: шапка не раздвигает поля.
-    SetDrawColor(renderer, kPanel);
-    SDL_RenderFillRect(renderer, &layout.update_banner);
-    SetDrawColor(renderer, kActive);
-    SDL_RenderRect(renderer, &layout.update_banner);
+    DrawPanelBox(renderer, layout.update_banner, kPanel, kActive);
     const float text_width =
         layout.update_action.x - (layout.update_banner.x + 12.0F) - 10.0F;
     const TextMetrics metrics = text->Measure(update.message);

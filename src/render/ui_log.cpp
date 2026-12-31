@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -25,7 +23,9 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
@@ -73,6 +73,8 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
       .w = static_cast<float>(window_width),
       .h = static_cast<float>(panel_height),
   };
+  // Лог во всю ширину окна: скругления тут не нужны, их срезали бы края
+  // экрана. Поэтому остаётся прямая плашка с одной верхней линией.
   SetDrawColor(renderer, kPanelBackground);
   SDL_RenderFillRect(renderer, &panel);
   SetDrawColor(renderer, kPanelBorder);
@@ -132,7 +134,6 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
   return panel_top;
 }
 
-
 auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<HistoryLine>& lines,
                          const std::vector<std::size_t>& matches,
@@ -154,10 +155,7 @@ auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kModalBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const float left = x + kHistoryPadding;
@@ -223,7 +221,6 @@ auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->DrawWrapped(strings::kLogHistoryHint, left, hint_y, kHintText,
                     content_width);
 }
-
 
 auto LogHistoryVisibleRows(SDL_Renderer* renderer, TextRenderer* text) -> int {
   if (renderer == nullptr || text == nullptr) {

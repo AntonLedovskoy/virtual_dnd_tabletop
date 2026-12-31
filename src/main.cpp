@@ -31,8 +31,9 @@ namespace {
 constexpr const char* kUsage =
     "usage: virtual_dnd_tabletop [--menu] [--host] [--editor] [--port N] "
     "[--name NAME] [--password PASS] [--connect HOST[:PORT]] [--version] "
-    "[--no-update-check]\n\n"
+    "[--no-update-check] [--gpu-ui]\n\n"
     "--no-update-check отключает проверку обновлений. "
+    "--gpu-ui включает GPU-рендерер (Vulkan) и SDF-шейдер скруглений виджетов. "
     "DND_UPDATE_MANIFEST=путь — локальный latest.json для отладки.";
 
 // `--version` — тоже диалогом: консоли нет. В developer build видно, почему
@@ -137,6 +138,8 @@ auto ParseOptions(int argc, char** argv) -> CommandLine {
       command_line.show_version = true;
     } else if (argument == "--no-update-check") {
       options.no_update_check = true;
+    } else if (argument == "--gpu-ui") {
+      options.gpu_ui = true;
     }
   }
   if (force_menu) {

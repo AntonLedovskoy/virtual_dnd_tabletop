@@ -25,6 +25,7 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 
 namespace dnd {
@@ -231,10 +232,7 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
       .w = static_cast<float>(panel_width),
       .h = static_cast<float>(panel_height),
   };
-  SetDrawColor(renderer, kPanelBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const auto text_x = 12.0F + static_cast<float>(panel_padding);
@@ -274,10 +272,7 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
       .w = static_cast<float>(kPlayersPanelWidth),
       .h = static_cast<float>(panel_height),
   };
-  SetDrawColor(renderer, kPanelBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const auto text_x = static_cast<float>(kPlayersPanelX) + panel_padding;

@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -25,7 +23,9 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
@@ -49,7 +49,6 @@ auto RenderSize(SDL_Renderer* renderer, int& width, int& height) -> bool {
   return SDL_GetRenderOutputSize(renderer, &width, &height);
 }
 
-
 auto DrawConnectionBanner(SDL_Renderer* renderer, TextRenderer* text,
                           std::string_view message) -> void {
   if (renderer == nullptr || text == nullptr || message.empty()) {
@@ -66,20 +65,14 @@ auto DrawConnectionBanner(SDL_Renderer* renderer, TextRenderer* text,
   const float x = (static_cast<float>(window_width) - width) / 2.0F;
   const float y = 72.0F;
   const SDL_FRect panel{x, y, width, height};
-  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kPanelBackground);
-  SDL_RenderFillRect(renderer, &panel);
   // Красная рамка: это не подсказка, а предупреждение о потере связи.
-  SetDrawColor(
-      renderer,
+  DrawPanelBox(
+      renderer, panel, kPanelBackground,
       SDL_Color{.r = 0xd0, .g = 0x50, .b = 0x50, .a = SDL_ALPHA_OPAQUE});
-  SDL_RenderRect(renderer, &panel);
-  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
   text->DrawCentered(
       message, panel,
       SDL_Color{.r = 0xff, .g = 0xd0, .b = 0xd0, .a = SDL_ALPHA_OPAQUE});
 }
-
 
 auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
     -> void {
@@ -108,10 +101,7 @@ auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kModalBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const float left = x + padding;
@@ -141,7 +131,6 @@ auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
              width - (2.0F * padding));
 }
 
-
 auto DrawExitToMenuPanel(SDL_Renderer* renderer, TextRenderer* text,
                          bool is_host) -> void {
   if (renderer == nullptr || text == nullptr) {
@@ -167,10 +156,7 @@ auto DrawExitToMenuPanel(SDL_Renderer* renderer, TextRenderer* text,
   const float y = (static_cast<float>(window_height) - height) / 2.0F;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  SetDrawColor(renderer, kModalBackground);
-  SDL_RenderFillRect(renderer, &panel);
-  SetDrawColor(renderer, kPanelBorder);
-  SDL_RenderRect(renderer, &panel);
+  DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const float left = x + padding;
