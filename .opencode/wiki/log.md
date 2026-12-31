@@ -4,6 +4,17 @@ tags: [wiki]
 lastReviewed: 2026-12-31
 ---
 
+## [2026-12-31] ingest | Фаза 1 UI: `core/text_edit` (каретка, выделение, слова) + расширение `core/utf8` — ГОТОВО
+
+- `core/text_edit.{h,cpp}` — `TextEdit` без SDL: текст в UTF-8, `caret_`/`anchor_` как байтовые смещения **только на границах символа** (`SnapToBoundary`), `Insert` / `DeleteBackward` / `DeleteForward` / `DeleteWordBackward` / `DeleteWordForward`, `MoveCaret(kCharLeft|kCharRight|kWordLeft|kWordRight|kHome|kEnd, extend)`, `SelectAll` / `SelectWordAt` / `Collapse` / `SelectedText`, лимит байтов (`kUnlimitedTextBytes == 0` — без предела) с обрезкой по границе символа.
+- Решения, которые легко сломать при доработке: удаление при выделении стирает **только выделение**; символ, не влезающий в лимит, отбрасывается целиком (никаких половин буквы); `SelectWordAt` на разделителе выделяет один символ; `MoveCaret` без `extend` при выделении сворачивает его к краю.
+- `core/utf8` расширен: `NextCodePointStart`, `IsCodePointBoundary`, `CountCodePoints`, `Utf8PrefixLength`, `IsWordByte`, `PrevWordStart`, `NextWordEnd` (старые `PreviousCodePointStart`/`TruncateUtf8`/`AppendUtf8`/`EraseLastCodePoint` не менялись). Слово — цифры, латиница, `_`, любые байты не-ASCII.
+- `tests/core_tests_text_edit.cpp` (новый TU, `RunTextEditTests`, 7 групп) + регистрация в `main()` и `CMakeLists.txt`. Первый прогон дал 4 падения — все из-за неверных ожиданий в тесте (перепутаны байты и символы, каретка не в конец), код не менялся; после правки ожиданий `ctest` 2/2.
+- clang-tidy: две находки `modernize-use-nodiscard` на приватных `SnapToBoundary`/`RoomFor` — исправлено; повторный прогон по `utf8.cpp`/`text_edit.cpp`/`core_tests_text_edit.cpp` чист.
+- Версии сейвов/протокола не тронуты, UI ещё не подключён — это фаза 2 (виджет поля, `DrawTextField`, фокус `Tab`).
+- `wiki_lint` после правок: 4 «stale» — незакоммиченные правки этой сессии, содержимое обновлено; мёртвых sourceRefs, orphan и висячих ссылок нет. Попутно исправлен устаревший счёт тест-TU в `entities/tests`/`index.md`: 23, не 21 (файлов было 22 ещё до фазы 1).
+
+
 ## [2026-12-31] ingest | Фаза 0 UI: скругления панелей — тайлы по умолчанию, SDF-шейдер под `--gpu-ui`
 
 - Новая страница `concepts/sdf-rounded-shapes.md`; `concepts/ui-input-widgets.md` — строка фазы 0 помечена ГОТОВО, раздел SDF сжат до выжимки со ссылкой (подробности не дублируются).

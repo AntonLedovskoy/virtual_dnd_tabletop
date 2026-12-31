@@ -24,6 +24,7 @@ auto main() -> int {
     RunCryptoTests();
     RunUiModelTests();
     RunAppLogicTests();
+    RunTextEditTests();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

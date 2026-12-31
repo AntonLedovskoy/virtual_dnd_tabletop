@@ -7,20 +7,20 @@ lastReviewed: 2026-12-31
 # Каталог
 
 - [[concepts/file-decomposition]] — декомпозиция больших файлов проекта: план фаз 0–7, статус, размеры файлов до/после
-- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5, матрица клавиш, риски
+- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0 и 1 готовы), матрица клавиш, риски
 - [[concepts/sdf-rounded-shapes]] — скругления виджетов: запечённые SDF-тайлы 9-grid (по умолчанию) и фрагментный SDF-шейдер под `--gpu-ui`, сборка SPIR-V, отступление шейдер → тайл → прямоугольник
 - [[entities/app]] — `src/app/app.h` (публичный API, не тронут) + 13 TU (`app_lifecycle.cpp`, `app_events.cpp`, `app_editor.cpp`, `app_editor_map.cpp`, `app_menu.cpp`, `app_sheet.cpp`, `app_panels.cpp`, `app_chat.cpp`, `app_net.cpp`, `app_session_log.cpp`, `app_campaign_save.cpp`, `app_party.cpp`, `app_ui.cpp`) + `src/app/app_text.h` (inline свободные функции; фаза 3 декомпозиции, готово)
 - [[entities/render]] — `src/render/ui_renderer.h`/`grid_renderer.h` (публичный API, не тронуты) + 10 TU фазы 4: `ui_log.cpp`, `ui_initiative.cpp`, `ui_tokens.cpp`, `ui_sheet.cpp`, `ui_bestiary.cpp`, `ui_conditions.cpp`, `ui_scenes.cpp`, `ui_overlay.cpp` (панели и оверлей, 2042 строки монолита ui_renderer.cpp), `grid_board.cpp`, `grid_tokens.cpp` (доска/рельеф/токены, 785 строк монолита grid_renderer.cpp) + `src/render/ui_common.h`/`src/render/grid_common.h` (inline внутренние функции и k*-блоки; фаза 4 декомпозиции, готово)
 - [[entities/game_server]] — `src/core/game_server.h` (публичный API) + 9 TU (`game_server_core.cpp`, `game_server_tokens.cpp`, `game_server_movement.cpp`, `game_server_vision.cpp`, `game_server_chat.cpp`, `game_server_encounter.cpp`, `game_server_combat.cpp`, `game_server_rest_time.cpp`, `game_server_spell.cpp`) + `src/core/server_text.h` (inline свободные функции форматирования; фаза 2 декомпозиции, готово)
 - [[entities/serialization]] — `src/core/serialization.h` (публичный API) + 4 TU (`serialization_token.cpp`, `serialization_snapshot.cpp`, `serialization_command.cpp`, `serialization_event.cpp`) + `src/core/serialization_internal.h` (объявления Write/Read* и kMax*; фаза 1 декомпозиции, готово)
-- [[entities/tests]] — `tests/core_tests.cpp` (main-only) + 21 доменный `tests/core_tests_*.cpp` + `tests/test_support.h` (фаза 0 декомпозиции, готово)
+- [[entities/tests]] — `tests/core_tests.cpp` (main-only) + 23 доменных `tests/core_tests_*.cpp` + `tests/test_support.h` (фаза 0 декомпозиции, готово)
 
 ## Sizes (после фазы 7, строк)
 
 | файл | строк |
 |---|---|
 | tests/core_tests.cpp | ~90 (main only) |
-| tests/core_tests_*.cpp | 21 файл, ~240-4155 каждый |
+| tests/core_tests_*.cpp | 23 файла, ~240-4155 каждый |
 | tests/test_support.h | inline-хелперы + объявления Run*Tests() |
 | tests/core_tests_server_golden.cpp | golden-sha256 HandleCommand/EncodeSnapshot (5 сценариев, заморожены до разреза фазы 2) |
 | tests/core_tests_app_logic.cpp | 865 (тесты чистой логики App: ui_scale, editor_inspector, conditions_draft, sheet_update, chat_route, number_input; фаза 7b) |

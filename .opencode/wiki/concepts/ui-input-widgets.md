@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, tests/core_tests_text_edit.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -55,7 +55,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | # | Фаза | Содержание | Файлы | Тесты | Гейт |
 |---|---|---|---|---|---|
 | 0 | SDF-скругления (фундамент) — **готово** | `FillRoundedRect`/`StrokeRoundedRect`/`FillRoundedShadow`/`DrawPanelBox`: кэш текстур по `{вид, радиус, поле}`, CPU-SDF-тайл, `SDL_RenderTexture9Grid`, tint через `SDL_SetTextureColorMod/AlphaMod`; опция `--gpu-ui` поднимает рендерер `gpu` и фрагментный SDF-шейдер, отступление шейдер → тайл → прямоугольник | `render/shape_renderer.{h,cpp}`, `render/shape_shader.{h,cpp}`, `render/shaders/rounded_rect.frag`, `tools/embed_binary.cmake`, `render/ui_common.h` (`DrawPanelBox`), `CMakeLists.txt`, все `ui_*.cpp`/`menu_renderer`/`editor_renderer` | визуально | сборка+ctest+tidy, снимки панелей 100 %/125 % на d3d11 и `gpu` |
-| 1 | Текстовый движок | `TextEdit`: каретка+якорь (byte-смещения на границе code point), `Insert`/`DeleteBackward`/`DeleteForward`/`DeleteWord*`, `MoveCaret(kChar/kWord/kHome/kEnd, extend)`, `SelectAll`/`SelectWordAt`/`Collapse`/`SelectedText`, лимит в байтах с обрезкой по границе; расширение `core/utf8` (`IsCodePointBoundary`, `NextCodePointStart`, `PrevWordStart`, `NextWordEnd`, `CountCodePoints`) | `core/text_edit.{h,cpp}`, `core/utf8.{h,cpp}` | новый `tests/core_tests_text_edit.cpp` (`RunTextEditTests`), CMake + `core_tests.cpp` | сборка+ctest+tidy |
+| 1 | Текстовый движок — **готово** | `TextEdit`: каретка+якорь (byte-смещения на границе code point), `Insert`/`DeleteBackward`/`DeleteForward`/`DeleteWord*`, `MoveCaret(kChar/kWord/kHome/kEnd, extend)`, `SelectAll`/`SelectWordAt`/`Collapse`/`SelectedText`, лимит в байтах с обрезкой по границе; расширение `core/utf8` (`IsCodePointBoundary`, `NextCodePointStart`, `CountCodePoints`, `Utf8PrefixLength`, `IsWordByte`, `PrevWordStart`, `NextWordEnd`) | `core/text_edit.{h,cpp}`, `core/utf8.{h,cpp}` | новый `tests/core_tests_text_edit.cpp` (`RunTextEditTests`, 7 групп), CMake + `core_tests.cpp` | сборка+ctest+tidy — пройдено |
 | 2 | Виджет поля | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextLayoutCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT)` по наведению, `SDL_SetTextInputArea` под поле; фокус — единый `focus_` + `core/focus_order`, стрелочные переходы полей и инспектора удаляются | `render/text_field.{h,cpp}`, `core/focus_order.h`, `app/app_text_input.cpp`, `app/app.h` (+`TextFieldState`), `core/chat_input`, `core/menu_model` (`MenuState` поля → `TextFieldState`), `app_menu.cpp`, `app_events.cpp`, `app_chat.cpp`, `app_session_log.cpp`, `app_sheet.cpp`, `app_editor_map.cpp` | `core_tests_ui_model.cpp` (обновить `TestChatInput`/меню), `core_tests_app_logic.cpp` (ввод листа в середину строки, `NextFocus`), `core_tests_text_edit.cpp` | сборка+ctest+tidy, снимки полей |
 | 3 | Кнопки | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), активация `Enter`/`Space`, `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + hit-test), `app/app_menu.cpp`, `app/app.h` (`hovered_`/`captured_`) | `tests/core_tests_ui_model.cpp` (переходы состояний) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus |
 | 4 | Полировка | история команд в чате (`↑`/`↓`), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo остаётся вне полей), `Ctrl+Backspace` в редакторе карты, IME (`SDL_EVENT_TEXT_EDITING`) | `app/*`, `render/text_field.cpp` | по месту | снимки |
@@ -63,6 +63,40 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
 но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
+
+## Текстовый движок: семантика (фаза 1)
+
+`core/text_edit.{h,cpp}` — однострочное поле без SDL: `std::string` в UTF-8,
+`caret_` и `anchor_` — байтовые смещения, всегда на границах символа.
+
+- **Каретка не режет кириллицу.** `SetCaret`/`PlaceCaret` делают snap к началу
+  символа: позиция внутри двухбайтовой буквы откатывается назад, позиция за
+  текстом — к концу. Поэтому backspace, вставка и выделение никогда не дают
+  битый UTF-8 — это проверяется тестом (`IsCodePointBoundary` на результате).
+- **Якорь и каретка.** `SelectionStart/End` — `min`/`max` независимо от
+  направления; `MoveCaret(..., extend=false)` при непустом выделении сворачивает
+  его к краю (стандартное поведение `←`/`→`).
+- **`Extend` — не «продлить», а «оставить якорь»**: `Shift+стрелка` двигает
+  каретку, якорь стоит; обычная стрелка ставит якорь на каретку.
+- **Слово** — цифры, латиница, `_` и любые байты не-ASCII (кириллица целиком).
+  `Ctrl+Backspace`/`Ctrl+Delete` съедают слово вместе с промежуточными
+  разделителями, но не соседнее слово.
+- **Лимит байтов.** `Insert` сначала считает свободное место (с учётом
+  заменяемого выделения), затем берёт `Utf8PrefixLength` — самый длинный
+  префикс, влезающий целиком. Символ, который не влезает, отбрасывается
+  полностью: поле никогда не заканчивается половиной буквы.
+- **Выделение главнее удаления.** Любой `Delete*` при непустом выделении стирает
+  только выделение — так `Ctrl+Backspace` в выделенном слове не уносит лишнее.
+- **`SelectWordAt`** (двойной клик в фазе 2): слово под позицией; на разделителе
+  или в конце строки выделяется ровно один символ, иначе жест был бы пустым.
+- `kUnlimitedTextBytes == 0` — поле без предела (`TextEdit()` по умолчанию);
+  поля интерфейса передают свой лимит из `core`-константы.
+
+Правила полей (только цифры, диапазоны, префикс урона) остаются снаружи:
+`TextEdit` даёт кандидата, проверяющая функция принимает или отклоняет его
+(см. «Политика валидации»). Проверки — `tests/core_tests_text_edit.cpp`:
+границы и слова UTF-8, набор текста, движение каретки, выделение, удаление
+слов, лимит байтов.
 
 ## Фокус и клавиши (решения)
 

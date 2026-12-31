@@ -190,3 +190,4 @@ auto RunProtocolTests() -> void;
 auto RunCryptoTests() -> void;
 auto RunUiModelTests() -> void;
 auto RunAppLogicTests() -> void;
+auto RunTextEditTests() -> void;

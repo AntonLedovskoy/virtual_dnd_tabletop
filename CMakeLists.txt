@@ -185,6 +185,7 @@ add_library(dnd_core STATIC
   src/core/sheet_update.cpp
   src/core/skills.cpp
   src/core/status_message.cpp
+  src/core/text_edit.cpp
   src/core/ui_hint.cpp
   src/core/ui_scale.cpp
   src/core/update.cpp
@@ -385,7 +386,8 @@ add_executable(dnd_core_tests
   tests/core_tests_protocol.cpp
   tests/core_tests_crypto.cpp
   tests/core_tests_ui_model.cpp
-tests/core_tests_app_logic.cpp
+  tests/core_tests_app_logic.cpp
+  tests/core_tests_text_edit.cpp
 )
 target_link_libraries(dnd_core_tests PRIVATE dnd_core)
 target_compile_options(dnd_core_tests PRIVATE ${DND_WARNINGS})
