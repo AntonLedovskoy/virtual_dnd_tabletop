@@ -159,7 +159,10 @@ add_library(dnd_core STATIC
   src/core/player_name.cpp
   src/core/random.cpp
   src/core/scene_io.cpp
-  src/core/serialization.cpp
+  src/core/serialization_command.cpp
+  src/core/serialization_event.cpp
+  src/core/serialization_snapshot.cpp
+  src/core/serialization_token.cpp
   src/core/session_crypto.cpp
   src/core/session_log.cpp
   src/core/sha256.cpp

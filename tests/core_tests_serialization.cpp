@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestSaveLoadRoundtrip() -> void {
@@ -552,7 +552,6 @@ auto TestReadsPreviousVersions() -> void {
   std::filesystem::remove(campaign_path);
 }
 
-
 auto TestAbilityCompatibility() -> void {
   const dnd::GameSnapshot original{
       .map = dnd::GridMap(4, 4),
@@ -610,7 +609,6 @@ auto TestAbilityCompatibility() -> void {
          "the current save keeps abilities");
   std::filesystem::remove(path);
 }
-
 
 auto TestDamagedPayloads() -> void {
   dnd::GridMap map(6, 4);
@@ -694,6 +692,68 @@ auto TestDamagedPayloads() -> void {
   std::filesystem::remove(path);
 }
 
+constexpr std::string_view kExpectedGoldenSnapshot =
+    "f3c4c039d1184d4580692623f675244f6b4f8c00d8fd9c25ad8bc2c72d8b570a";
+constexpr std::string_view kExpectedGoldenCommandMove =
+    "3654188b82a7143ee5abbc0ea9c78067447ded813f479d8ca3eb15cb10a6a532";
+constexpr std::string_view kExpectedGoldenCommandSay =
+    "05288c5837dfe0ff6b389547587a142dd4094b0b988657c3fe1bf6dcf0b29900";
+constexpr std::string_view kExpectedGoldenEventRemoved =
+    "c1a9f96241e26059139be3d278015f1a0358a4a9209f88bd698f181e4e475875";
+constexpr std::string_view kExpectedGoldenFog =
+    "4d2771d33cdff555eb24ec3914ec48b2d6b2d825cedcf8a2912868c181bac339";
+
+auto GoldenCheck(std::string_view name, const std::vector<std::uint8_t>& bytes,
+                 std::string_view expected) -> void {
+  const std::string actual =
+      HexDigest(dnd::Sha256(std::span<const std::uint8_t>(bytes)));
+  if (expected.empty() || actual != expected) {
+    if (expected.empty()) {
+      std::fprintf(stderr, "GOLDEN-SET sha_%s=%s\n", name.data(),
+                   actual.c_str());
+    } else {
+      std::fprintf(stderr, "GOLDEN-MISMATCH sha_%s expected=%s actual=%s\n",
+                   name.data(), std::string(expected).c_str(), actual.c_str());
+      ++g_failures;
+    }
+  }
+}
+
+auto TestSerializationGoldenSha() -> void {
+  dnd::GridMap map(6, 4);
+  map.SetBlocked(CellAt(2, 2), true);
+  const dnd::GameSnapshot snapshot{
+      .map = map,
+      .tokens = {dnd::Token{.id = 1,
+                            .name = "hero",
+                            .kind = dnd::TokenKind::kPlayer,
+                            .cell = CellAt(1, 1)}},
+      .next_token_id = 2,
+  };
+  GoldenCheck("snapshot", dnd::EncodeSnapshot(snapshot),
+              kExpectedGoldenSnapshot);
+
+  const dnd::Command move_command{dnd::MoveToken{
+      .id = 1, .target = CellAt(2, 1), .crawl = false, .jump = false}};
+  GoldenCheck("cmd_move", dnd::EncodeCommand(move_command),
+              kExpectedGoldenCommandMove);
+
+  const dnd::Command say_command{dnd::Say{.text = "hi"}};
+  GoldenCheck("cmd_say", dnd::EncodeCommand(say_command),
+              kExpectedGoldenCommandSay);
+
+  GoldenCheck("evt_removed",
+              dnd::EncodeEvent(dnd::Event{dnd::TokenRemoved{.id = 1}}),
+              kExpectedGoldenEventRemoved);
+
+  dnd::FogSnapshot fog{.width = 6, .height = 4};
+  fog.visible = std::vector<std::uint8_t>(24, 0);
+  fog.explored = std::vector<std::uint8_t>(24, 0);
+  fog.light = std::vector<std::uint8_t>(24, 0);
+  fog.visible[13] = 1;
+  GoldenCheck("fog", dnd::EncodeFog(fog), kExpectedGoldenFog);
+}
+
 }  // namespace
 
 auto RunSerializationTests() -> void {
@@ -701,4 +761,5 @@ auto RunSerializationTests() -> void {
   TestReadsPreviousVersions();
   TestAbilityCompatibility();
   TestDamagedPayloads();
+  TestSerializationGoldenSha();
 }
