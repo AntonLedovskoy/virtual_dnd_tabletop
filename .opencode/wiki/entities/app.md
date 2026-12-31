@@ -1,0 +1,31 @@
+---
+title: Слой приложения (App)
+tags: [app, sdl, ui]
+sourceRefs: [src/app/app.h, src/app/app_text.h, src/app/strings.h, src/app/app_lifecycle.cpp, src/app/app_events.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_panels.cpp, src/app/app_ui.cpp]
+lastReviewed: 2026-12-31
+---
+
+# Слой приложения (App)
+
+`src/app` — единственное место с SDL-окнами и вводом. `App` держит окно, рендерер, меню Host/Join, шрифт, `GameServer` (host) или `NetClient`, и переводит события SDL в команды/функции core.
+
+## Состав (после фаз 3 и 7 декомпозиции)
+
+- `app.h` — публичный API `App` (не режется). Фаза 7 добавила композиции полей: `EditorState` (30), `UpdateState` (3), `SheetState` (9) и члены `editor_state_`/`update_state_`/`sheet_state_`.
+- 13 TU по доменам: `app_lifecycle`, `app_events`, `app_editor`, `app_editor_map`, `app_menu`, `app_sheet`, `app_panels`, `app_chat`, `app_net`, `app_session_log`, `app_campaign_save`, `app_party`, `app_ui`.
+- `app_text.h` — общие inline-хелперы домена (без `namespace dnd`: TU оборачивает include). Числовой ввод оттуда убран в `core/number_input`, ввод листа — в `core/sheet_update` (фаза 7b).
+- `strings.h` — все русские строки игрока.
+
+## Правило тонких методов (фаза 7b)
+
+Чистая логика живёт в `core` и покрыта `core_tests`; метод `App` только читает состояние и зовёт её:
+
+- `chat_route` — `RouteChat` вместо разбора в `SubmitChat`;
+- `sheet_update` — ввод/backspace/переключатели листа;
+- `conditions_draft` — черновик панели `K`;
+- `editor_inspector` — шаги инспектора клетки;
+- `ui_scale` — масштаб интерфейса и минимум окна.
+
+Рисующие методы остаются в `App` (они меняют пиксели — проверка живым GUI-снимком по AGENTS.md).
+
+См. [[concepts/file-decomposition]] (фазы 3, 7), [[entities/render]] и [[entities/tests]].

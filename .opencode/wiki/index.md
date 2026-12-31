@@ -1,0 +1,89 @@
+---
+title: Wiki index
+tags: [wiki]
+lastReviewed: 2026-12-31
+---
+
+# Каталог
+
+- [[concepts/file-decomposition]] — декомпозиция больших файлов проекта: план фаз 0–7, статус, размеры файлов до/после
+- [[entities/app]] — `src/app/app.h` (публичный API, не тронут) + 13 TU (`app_lifecycle.cpp`, `app_events.cpp`, `app_editor.cpp`, `app_editor_map.cpp`, `app_menu.cpp`, `app_sheet.cpp`, `app_panels.cpp`, `app_chat.cpp`, `app_net.cpp`, `app_session_log.cpp`, `app_campaign_save.cpp`, `app_party.cpp`, `app_ui.cpp`) + `src/app/app_text.h` (inline свободные функции; фаза 3 декомпозиции, готово)
+- [[entities/render]] — `src/render/ui_renderer.h`/`grid_renderer.h` (публичный API, не тронуты) + 10 TU фазы 4: `ui_log.cpp`, `ui_initiative.cpp`, `ui_tokens.cpp`, `ui_sheet.cpp`, `ui_bestiary.cpp`, `ui_conditions.cpp`, `ui_scenes.cpp`, `ui_overlay.cpp` (панели и оверлей, 2042 строки монолита ui_renderer.cpp), `grid_board.cpp`, `grid_tokens.cpp` (доска/рельеф/токены, 785 строк монолита grid_renderer.cpp) + `src/render/ui_common.h`/`src/render/grid_common.h` (inline внутренние функции и k*-блоки; фаза 4 декомпозиции, готово)
+- [[entities/game_server]] — `src/core/game_server.h` (публичный API) + 9 TU (`game_server_core.cpp`, `game_server_tokens.cpp`, `game_server_movement.cpp`, `game_server_vision.cpp`, `game_server_chat.cpp`, `game_server_encounter.cpp`, `game_server_combat.cpp`, `game_server_rest_time.cpp`, `game_server_spell.cpp`) + `src/core/server_text.h` (inline свободные функции форматирования; фаза 2 декомпозиции, готово)
+- [[entities/serialization]] — `src/core/serialization.h` (публичный API) + 4 TU (`serialization_token.cpp`, `serialization_snapshot.cpp`, `serialization_command.cpp`, `serialization_event.cpp`) + `src/core/serialization_internal.h` (объявления Write/Read* и kMax*; фаза 1 декомпозиции, готово)
+- [[entities/tests]] — `tests/core_tests.cpp` (main-only) + 21 доменный `tests/core_tests_*.cpp` + `tests/test_support.h` (фаза 0 декомпозиции, готово)
+
+## Sizes (после фазы 7, строк)
+
+| файл | строк |
+|---|---|
+| tests/core_tests.cpp | ~90 (main only) |
+| tests/core_tests_*.cpp | 21 файл, ~240-4155 каждый |
+| tests/test_support.h | inline-хелперы + объявления Run*Tests() |
+| tests/core_tests_server_golden.cpp | golden-sha256 HandleCommand/EncodeSnapshot (5 сценариев, заморожены до разреза фазы 2) |
+| tests/core_tests_app_logic.cpp | 865 (тесты чистой логики App: ui_scale, editor_inspector, conditions_draft, sheet_update, chat_route, number_input; фаза 7b) |
+| src/core/chat_route.h | 72 (`ChatRoute`/`ChatRouteKind`/`ChatNotice`/`ChatRouteContext` + `RouteChat`; фаза 7b) |
+| src/core/chat_route.cpp | 245 (диспетчеризация чата: роль-гейты, токен/HP, payload команд, метры→клетки света; фаза 7b) |
+| src/core/sheet_update.h | 22 (`ApplySheetTextInput`/`BackspaceSheetText`/`ToggleSheetFlag`; фаза 7b) |
+| src/core/sheet_update.cpp | 95 (ввод полей листа: запёртые поля, auto_hp, кость хитов, префикс урона, свободный текст; фаза 7b) |
+| src/core/conditions_draft.h | 50 (`DraftToggle` + операции черновика состояний; фаза 7b) |
+| src/core/conditions_draft.cpp | 113 (toggle/истощение/DC/источник/нормализация имени; фаза 7b) |
+| src/core/editor_inspector.h | 41 (`InspectorField`/`kInspectorFields` + шаги; фаза 7b, перенесено из `app.h`) |
+| src/core/editor_inspector.cpp | 103 (`StepInspectorField`/`StepInspectorValue`/`ApplyInspectorCover`; фаза 7b) |
+| src/core/ui_scale.h | 37 (`kUiScales`, `kMenuMin*Logical`, `UiScale*`; фаза 7b) |
+| src/core/ui_scale.cpp | 44 (подбор масштаба под размер окна, проценты, минимум окна, логический размер; фаза 7b) |
+| src/core/number_input.h | 17 (`ParseSignedNumber`/`AppendBoundedNumber`; фаза 7b) |
+| src/core/number_input.cpp | 47 (разбор числа и ввод цифр в границах; фаза 7b, общий для листа и DC условий) |
+| src/core/serialization.h | публичный API (Snapshot/Command/Event/Fog, формат версии) |
+| src/core/serialization_token.cpp | ~689 (WriteToken/ReadToken + spell-профиль) |
+| src/core/serialization_snapshot.cpp | ~602 (Encode/DecodeSnapshot+Fog, map-слой Write/Read*) |
+| src/core/serialization_command.cpp | ~1172 (Encode/DecodeCommand + Decode*Command) |
+| src/core/serialization_event.cpp | ~341 (Encode/DecodeEvent + Decode*Event) |
+| src/core/serialization_internal.h | ~54 (объявления + kMax*) |
+| src/core/server_text.h | ~170 (inline свободные функции форматирования game_server; фаза 2) |
+| src/core/game_server_core.cpp | ~391 (конструктор, HandleCommand, RecomputeFog, kMax* анонимный блок) |
+| src/core/game_server_tokens.cpp | ~985 (жизненный цикл токенов: add/remove/hp/sheet/equip/claim/owner/light) |
+| src/core/game_server_movement.cpp | ~322 (HandleMove/TryCurrent) |
+| src/core/game_server_vision.cpp | ~328 (ClientSnapshot/IsVisibleTo/Reveal/туман) |
+| src/core/game_server_chat.cpp | ~318 (HandleSay/roll/check/ping/map/aoe/xp — диспетчер и чат-команды) |
+| src/core/game_server_encounter.cpp | ~410 (бой: состав/инициатива/ходы) |
+| src/core/game_server_combat.cpp | ~747 (атака/урон/опасности/действия хода) |
+| src/core/game_server_rest_time.cpp | ~490 (отдых/время/падение/спасы смерти) |
+| src/core/game_server_spell.cpp | ~392 (спелы/эффекты) |
+| src/app/app.h | 655 — публичный API не тронут; фаза 7: 3 структуры-композиции полей (EditorState 30, UpdateState 3, SheetState 9) перед `class App` + члены `editor_state_`/`update_state_`/`sheet_state_` (31 плоское поле убрано) |
+| src/app/app_text.h | 289 (inline свободные функции app; фаза 3; фаза 7: без `namespace dnd`-обёртки — TU открывает namespace перед include; фаза 7b: ParseNumber/ParseSignedNumber/AppendBoundedNumber/AppendHitDieText убраны в `core/number_input` и `core/sheet_update`) |
+| src/app/app_lifecycle.cpp | ~959 (жизненный цикл: App/Initialize/Shutdown/Iterate/Run/StartHost/StartClient/StartEditor/SubmitMenu/ExitToMenu/LoadFont + k*-блок) |
+| src/app/app_events.cpp | ~915 (HandleEvent/HandleKeyDown/HandleDmHotkey/HandleMouseDown/HandleMouseUp/HandleMouseMotion/HandleWheel/HandlePanMotion/CellFromPixel/TokenAt/SubmitMove/JumpSelectedToken/SubmitPing/PruneStaleViewState/FollowActiveTurn) |
+| src/app/app_editor.cpp | ~467 (токены редактора: AddEditorToken/SpawnEditorBestiary/ApplyEditorBrush/…/CycleEditorTokenColor) |
+| src/app/app_editor_map.cpp | ~848 (фон/инспектор/сцены редактора: HandleEditorKeyDown/OpenEditorInspector/…/HandleEditorMouseUp; фаза 7b: инспектор — `core/editor_inspector`) |
+| src/app/app_menu.cpp | ~666 (меню: MenuTextBuffer/FocusNextMenuField/…/CheckAutosave) |
+| src/app/app_sheet.cpp | ~628 (лист: OpenSheet/…/RollInitiative + LoadSheetFields/ShowStatus/SheetToken/DrawActiveSheet/SaveSheet/ReadSheetValues; фаза 7b: ввод полей и backspace/переключатели — обёртки над `core/sheet_update`) |
+| src/app/app_panels.cpp | ~1083 (условия/действия/бой/aoe/бестиарий/справка/журнал/выход/выбор цвета + FindSelectedToken/PlayerHasCharacter/ClaimSelectedToken/ReleaseSelectedToken/CanEditToken/CanOpenSheet/IsDm) |
+| src/app/app_chat.cpp | ~389 (SubmitChat/HandleChatTextInput/HandleChatKeyDown; фаза 7b: SubmitChat — тонкий диспетчер над `core/chat_route` + `ChatNoticeText`) |
+| src/app/app_net.cpp | ~330 (SendCommand/PumpClient/PumpHost/HandleNetEvent/ReconnectClient/Announce/BroadcastWorld) |
+| src/app/app_session_log.cpp | ~195 (OpenSessionLog/FlushSessionLog/HandleLogHistoryTextInput/HandleLogHistoryKeyDown/ScrollLog/SyncLogScroll) |
+| src/app/app_campaign_save.cpp | ~570 (SaveScene/LoadScene/ResizeScene/CenterCamera/…/ApplyWorld) |
+| src/app/app_party.cpp | ~301 (StartNewParty/AcceptParty/ResetActiveSceneToCampaign/SwitchScene/…/HandleScenesKeyDown) |
+| src/app/app_ui.cpp | ~298 (ApplyUiScale/UpdateWindowMinimumSize/CycleUiScale/VersionWithProtocol/LoadWindowIcon/BackgroundTexture/PortraitTexture/DrawBackground/BottomHintText; фаза 7b: масштаб — `core/ui_scale`) |
+| src/core/game_server.h | публичный API (не тронут, 565) |
+| src/render/ui_common.h | 258 (inline SetDrawColor/KindLabel/ParticipantsInTurnOrder/FormatLogTime/BuildHistoryLayout+struct HistoryLayout/FormatPounds/ActiveDamageText/DrawEquipList/DrawModalField + 24 k*; фаза 4; фаза 7: без `namespace dnd`-обёртки — TU открывает namespace перед include) |
+| src/render/ui_log.cpp | ~241 (DrawLogPanel/DrawLogHistoryPanel/LogHistoryVisibleRows) |
+| src/render/ui_initiative.cpp | ~206 (DrawInitiativePanel/InitiativeTokenAt/DrawCombatPanel) |
+| src/render/ui_tokens.cpp | ~322 (DrawTokenPanel/DrawPlayersPanel/PlayerRowAt) |
+| src/render/ui_sheet.cpp | ~531 (DrawSheetPanel; DrawEquipList/DrawModalField inline в ui_common.h) |
+| src/render/ui_bestiary.cpp | ~189 (DrawBestiaryPanel/DrawSpellbookPanel) |
+| src/render/ui_conditions.cpp | ~259 (DrawConditionsPanel/DrawActionsPanel) |
+| src/render/ui_scenes.cpp | ~152 (DrawScenesPanel/SceneRowAt) |
+| src/render/ui_overlay.cpp | ~185 (RenderSize/DrawConnectionBanner/DrawHelpPanel/DrawExitToMenuPanel) |
+| src/render/grid_common.h | 273 (inline SetDrawColor/ToFColor/BuildCircle/CircleIndices/DrawCircle/DrawTexturedCircle/CellCenter/CellRect/TokenColor + 55 k*; фаза 4; фаза 7: без `namespace dnd`-обёртки, DrawCellHighlight перенесён в grid_board.cpp) |
+| src/render/grid_board.cpp | 355 (ClearBoard/DrawCellHighlight/DrawMapBackground/DrawGrid/DrawTerrain/DrawCellProps + CellCenter/CellRect; фаза 7: DrawCellHighlight определён здесь — в grid_renderer.h он объявлен не-inline) |
+| src/render/grid_tokens.cpp | ~249 (DrawTokens/DrawMovementRange/DrawRuler/DrawAoe/DrawPings/DrawLight/DrawFog + TokenColor) |
+| src/render/menu_renderer.cpp | 386 — НЕ резался (фаза 5: доменный файл ниже порога монолита; PartyText/DrawField/DrawMismatch/ComputeMenuLayout/DrawMenu + внутренний SetDrawColor) |
+| src/render/editor_renderer.cpp | 201 — НЕ резался (фаза 5: BrushLabel/EditorPanelBounds/DrawEditorPanel/DrawEditorInspector + SetDrawColor, домен «редактор») |
+| src/render/text_renderer.cpp | 168 — НЕ резался (фаза 5: SameColor + 12 методов TextRenderer, домен «текст», один TU на класс — паттерн фазы 2 game_server_core) |
+| src/core/state_common.h | 195 (inline constexpr kMaxSheetBonus/kShortRestSeconds/kLongRestSeconds + 10 inline свободных CellOrder…ApplyLevelGains в ::dnd; фаза 6; game_state.h не тронут) |
+| src/core/state_lifecycle.cpp | 289 (ctor×2, Snapshot/TokenCopy, AddToken/FindToken×2/RemoveToken, SetTokenHp/DamageToken/HealToken/DeathSave/StabilizeToken) |
+| src/core/state_fields.cpp | 349 (RestParty, LongRestReadyInSeconds, SetInitiative…SetTokenSlots — поля токена, отдых/время, лист/снаряжение/свет/заклинания) |
+| src/core/state_economy.cpp | 303 (AddActiveEffect…StartEncounter — длительные эффекты, условия, расход хода, состав/встреча) |
+| src/core/state_turn_time.cpp | 253 (JoinEncounter…ApplyEvent + SetAoe/SetBackground/RevealArea/HideArea/ClearRevealed/NextTurn/AdvanceTime/RebuildOrder — время/сцена/команды) |
+| src/core/game_server.h | публичный API (не тронут, 565) |

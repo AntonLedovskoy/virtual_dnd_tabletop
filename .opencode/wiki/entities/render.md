@@ -1,0 +1,26 @@
+---
+title: Слой отрисовки (render)
+tags: [render, sdl, ttf, ui]
+sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h]
+lastReviewed: 2026-12-31
+---
+
+# Слой отрисовки (render)
+
+`src/render` только рисует: ни правил, ни ввода. Публичные объявления — `ui_renderer.h` (панели), `grid_renderer.h` (доска) и `text_renderer.h` (текст).
+
+## Состав (фаза 4 декомпозиции)
+
+- UI: 8 TU — `ui_log`, `ui_initiative`, `ui_tokens`, `ui_sheet`, `ui_bestiary`, `ui_conditions`, `ui_scenes`, `ui_overlay` (было 2042 строки `ui_renderer.cpp`).
+- Доска: `grid_board` (доска/рельеф/свойства клетки) + `grid_tokens` (токены/линейка/aoe/пинги/свет/туман) — было 785 строк `grid_renderer.cpp`.
+- `ui_common.h`/`grid_common.h` — inline внутренние функции и `k*`-константы, нужные ≥2 TU; без `namespace dnd` (TU оборачивает include).
+- `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).
+
+## Ключевые правила
+
+- Текст только через `text_renderer` (`TTF_Text` + `TTF_DrawRendererText`, пул, `BeginFrame()`); пер-кадровые `TTF_RenderText_Blended` запрещены.
+- Геометрия строк для кликов живёт рядом с отрисовкой: `InitiativeTokenAt`, `PlayerRowAt`, `SceneRowAt` — ввод использует их, а не копию расчёта.
+- Токены — круги из `SDL_RenderGeometry` (`DrawCircle`/`DrawTexturedCircle` в `grid_board.cpp`).
+- Порядок доски: `ClearBoard` → `DrawMapBackground` → `DrawGrid`, затем `DrawCellProps` (дороги/вода/течения/укрытия/опасности) и `DrawLight`, ниже токенов.
+
+См. [[entities/app]] и [[concepts/file-decomposition]].

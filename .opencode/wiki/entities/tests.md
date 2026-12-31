@@ -1,0 +1,28 @@
+---
+title: Тесты (core_tests, net_tests)
+tags: [tests, ctest, gate]
+sourceRefs: [tests/core_tests.cpp, tests/test_support.h, tests/core_tests_app_logic.cpp, tests/core_tests_server_golden.cpp, tests/net_tests.cpp, CMakeLists.txt]
+lastReviewed: 2026-12-31
+---
+
+# Тесты
+
+Без фреймворка: `core_tests` — обычный `main()`, `Expect(condition, message)` и счётчик `g_failures` из `tests/test_support.h`. Фильтра по тестам нет — новый тест это `TestX()` плюс вызов из `Run*Tests()`.
+
+## Состав (фаза 0 декомпозиции)
+
+- `core_tests.cpp` — только `main()`: перечисляет `Run*Tests()` в фиксированном порядке.
+- 21 доменный TU `core_tests_*.cpp`: каждый держит тесты в своём анонимном namespace и определяет `Run*Tests()` на file scope.
+- `test_support.h` — inline-хелперы (`Expect`, `CellAt`, `HasCell`, `TokenOf`, `FogVisibleAt`…) и объявления всех `Run*Tests()`.
+- `core_tests_server_golden.cpp` — golden-sha256 `HandleCommand`/`EncodeSnapshot`, заморожены до разреза сервера (фаза 2).
+- `core_tests_app_logic.cpp` (фаза 7b) — чистая логика App: `ui_scale`, `editor_inspector`, `conditions_draft`, `sheet_update`, `chat_route`, `number_input`.
+
+## net_tests
+
+Временный localhost-порт, таймауты 3 с, без внешних сервисов. Asio асинхронный: в циклах ожидания надо опрашивать и хост, и клиентов, иначе положенный в очередь кадр не уйдёт.
+
+## Gate проекта
+
+`cmake --build .build/debug --target virtual_dnd_tabletop dnd_core_tests` → EXIT=0, затем `ctest --test-dir .build/debug --output-on-failure` — 100%. GUI тестами не проверяется: визуальные изменения подтверждаются живым снимком (см. AGENTS.md). `build.bat -p debug -t` гоняет clang-tidy по `src` и `tests`; предсуществующие находки вне изменённых файлов не считаются.
+
+См. [[concepts/file-decomposition]].
