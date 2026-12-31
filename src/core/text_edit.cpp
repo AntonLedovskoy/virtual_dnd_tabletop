@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 #include "core/utf8.h"
 
@@ -71,6 +72,14 @@ auto TextEdit::RoomFor(std::size_t selection_size) const -> std::size_t {
   }
   const std::size_t used = text_.size() - selection_size;
   return max_bytes_ > used ? max_bytes_ - used : 0;
+}
+
+auto TextEdit::SetValidator(Validator validator) -> void {
+  validator_ = std::move(validator);
+}
+
+auto TextEdit::Accepts(const std::string& candidate) const -> bool {
+  return !validator_ || validator_(candidate);
 }
 
 auto TextEdit::SetText(std::string_view text) -> void {
@@ -169,11 +178,17 @@ auto TextEdit::SelectWordAt(std::size_t position) -> void {
 
 auto TextEdit::Collapse() -> void { anchor_ = caret_; }
 
-auto TextEdit::EraseRange(std::size_t begin, std::size_t end) -> void {
+auto TextEdit::DeleteRange(std::size_t begin, std::size_t end) -> void {
   if (begin >= end) {
     return;
   }
-  text_.erase(begin, end - begin);
+  std::string candidate = text_;
+  candidate.erase(begin, end - begin);
+  if (!Accepts(candidate)) {
+    return;
+  }
+  RecordUndo();
+  text_ = std::move(candidate);
   caret_ = begin;
   anchor_ = begin;
 }
@@ -186,66 +201,63 @@ auto TextEdit::Insert(std::string_view text) -> void {
   if (take == 0 && start == end) {
     return;
   }
+  std::string candidate = text_;
+  candidate.replace(start, end - start, text.substr(0, take));
+  if (!Accepts(candidate)) {
+    return;
+  }
   RecordUndo();
-  text_.replace(start, end - start, text.substr(0, take));
+  text_ = std::move(candidate);
   caret_ = start + take;
   anchor_ = caret_;
 }
 
 auto TextEdit::DeleteBackward() -> void {
   if (HasSelection()) {
-    RecordUndo();
-    EraseRange(SelectionStart(), SelectionEnd());
+    DeleteRange(SelectionStart(), SelectionEnd());
     return;
   }
   if (caret_ == 0) {
     return;
   }
-  RecordUndo();
-  EraseRange(PreviousCodePointStart(std::string_view(text_).substr(0, caret_)),
-             caret_);
+  DeleteRange(PreviousCodePointStart(std::string_view(text_).substr(0, caret_)),
+              caret_);
 }
 
 auto TextEdit::DeleteForward() -> void {
   if (HasSelection()) {
-    RecordUndo();
-    EraseRange(SelectionStart(), SelectionEnd());
+    DeleteRange(SelectionStart(), SelectionEnd());
     return;
   }
   const std::size_t next = NextCodePointStart(text_, caret_);
   if (next == caret_) {
     return;
   }
-  RecordUndo();
-  EraseRange(caret_, next);
+  DeleteRange(caret_, next);
 }
 
 auto TextEdit::DeleteWordBackward() -> void {
   if (HasSelection()) {
-    RecordUndo();
-    EraseRange(SelectionStart(), SelectionEnd());
+    DeleteRange(SelectionStart(), SelectionEnd());
     return;
   }
   const std::size_t start = PrevWordStart(text_, caret_);
   if (start == caret_) {
     return;
   }
-  RecordUndo();
-  EraseRange(start, caret_);
+  DeleteRange(start, caret_);
 }
 
 auto TextEdit::DeleteWordForward() -> void {
   if (HasSelection()) {
-    RecordUndo();
-    EraseRange(SelectionStart(), SelectionEnd());
+    DeleteRange(SelectionStart(), SelectionEnd());
     return;
   }
   const std::size_t end = NextWordEnd(text_, caret_);
   if (end == caret_) {
     return;
   }
-  RecordUndo();
-  EraseRange(caret_, end);
+  DeleteRange(caret_, end);
 }
 
 }  // namespace dnd

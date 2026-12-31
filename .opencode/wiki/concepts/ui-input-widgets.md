@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -186,9 +186,11 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
   `HandleFieldKey`: `Ctrl+Z` → `Undo()`; в чате `Ctrl+Z` не доходит до мирового
   `UndoLastAction`, вне поля — прежний мировой undo. Каждое изменение — отдельный
   шаг (набор «abc» отменяется по символу).
-- **`Ctrl+Backspace`** — тот же `HandleFieldKey` → `DeleteWordBackward`; в листе
-  свой стек undo (`SheetText`, `PushSheetUndo`/`UndoSheetEdit`) и
-  `DeleteWordSheetText` в `core/sheet_update`.
+- **`Ctrl+Backspace`** — тот же `HandleFieldKey` → `DeleteWordBackward`. Тогда
+  у листа был свой стек undo (`SheetText`, `PushSheetUndo`/`UndoSheetEdit`) и
+  `DeleteWordSheetText`; в §11.8 поля листа переведены на `TextFieldState` /
+  `TextEdit`, и оба заменены валидатором `AcceptSheetCandidate` (см.
+  «Политика валидации»).
 - **Перевод старых буферов** — `TextFieldState` у полей сцены, имени токена и
   подложки редактора, DC и произвольного условия, поиска `F3`
   (`kMaxHistoryQueryBytes` = 64). Панели, которые рендер получает строкой,
@@ -298,22 +300,51 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 - подсказки переписываются: `core/ui_hint` (нижняя строка), справка `F1` в
   `strings.h`, таблица клавиш в `README.md`.
 
-## Политика валидации (лист и числовые поля)
+## Политика валидации (лист и числовые поля) — готово
 
-`TextEdit` не знает о правилах поля: кандидат проверяет `core`-функция,
-которая уже есть/появится рядом с текущими правилами:
+`TextEdit` не знает о правилах поля: кандидата целиком после вставки или
+удаления проверяет функция `core`, а `App` подставляет её через
+`TextEdit::SetValidator`.
 
 ```cpp
-// core/sheet_update.h: те же правила, что сейчас в ApplySheetTextInput,
-// но на кандидата целиком (вставка в середину строки).
+// core/sheet_update.h: правила поля на кандидата целиком.
 auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 ```
 
-Правило: вставка/удаление отклоняется, если кандидат не проходит проверку
-(префикс урона `IsDamageProfilePrefix`, число цифр, лимит байт), а диапазон
-значения проверяется на коммите тем же `ParseSheetValues`. Пустой кандидат
-разрешён всегда. `AppendBoundedNumber` из `core/number_input` остаётся для
-стрелок и не конфликтует с кареткой.
+- **Отказ до правки.** `TextEdit::Insert`/`Delete*` строят кандидата и
+  спрашивают `Accepts(candidate)` (валидатор `std::function<bool(
+  std::string_view)>`, пустой — пропускает) до `RecordUndo` и смены каретки:
+  отклонённая правка не меняет текст и не пишет шаг `Ctrl+Z`. Для диапазона
+  есть `DeleteRange(begin, end)`.
+- **`AcceptSheetCandidate`.** Пустой кандидат разрешён всегда. Дальше лимит
+  `SheetFieldTextLimit` (`kSpellSlots`/`kSpellList` — 64 байта; переключатели
+  и списки снаряжения — 0 и отказ), `IsHitDiePrefix` для `kHitDie`,
+  `IsDamageProfilePrefix` для `kDamage`, свободный текст (защиты, владения,
+  заметки), ячейки заклинаний (`0`–`9`, `:`, `,`, `;`, пробел), id заклинания
+  (`[A-Za-z0-9_-]`) и число (только цифры; `-` только первым символом у
+  знаковых полей `SheetFieldBounds`). Диапазон проверяет `ParseSheetValues` на
+  коммите `Enter`. Переключатели меняет `ToggleSheetFlag`.
+- **Лист на `TextFieldState`.** `SheetState::edit_` — активное поле с
+  валидатором своего поля (`SheetEditFromText`/`SheetTextFromEdit`/
+  `SelectSheetField`/`CanEditSheetField`), `SheetText` — последний принятый
+  текст. Клавиши поля идут через общий `HandleFieldKey`, ввод/IME — через
+  `TextFieldState`, активное поле рисует `DrawTextField` (`ui_sheet.cpp`,
+  кэш `sheet_field_cache_`), остальные — `DrawModalField`. Undo листа — стек
+  `TextEdit` текущего поля: переключение поля начинает новую историю (общий
+  стек `SheetText` удалён). Заблокированные поля (`SheetFieldLocked`) и
+  `kMaxHp` в авто-режиме правку не принимают; `kAutoHp`/`kAbilityMode`
+  переключаются `Space`/стрелками.
+- **DC условий.** `conditions_dc_field_` получает валидатор
+  `AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false)`.
+- `AppendBoundedNumber` из `core/number_input` остаётся для стрелок и не
+  конфликтует с кареткой.
+- **Тесты:** `TestSheetTextInput` (`AcceptSheetCandidate`, `ToggleSheetFlag`,
+  `TextEdit` с валидатором: вставка в середину, отказ от `-`, удаление,
+  ломающее `d12`, отказ без шага undo).
+- **Живой GUI** (хост, снимки `%TEMP%\opencode\sheet-check`): вставка в
+  середину «10» → «5101» с кареткой, `-` отклонён (кадр не менять), `Ctrl+Z`,
+  `Ctrl+A`, «2000» + `Enter` отвергнут, «15» и `d12` сохранены, переключатель
+  «Авто HP» без каретки.
 
 ## Фаза 3: кнопки (как сделано)
 
@@ -527,9 +558,10 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 - **Маска пароля.** Сейчас `value.size()` звёздочек = число байт (кириллица
   даёт лишние), а с кареткой и выделением нужна маска по code point. Это
   единственное видимое изменение поведения, не связанное с новыми фичами.
-- **Валидация vs вставка в середину.** `ApplySheetTextInput` рассчитан на
-  «дописать»: вставка в середину может дать `1-2`, `--5`. Спасает проверка
-  кандидата целиком (см. выше); без неё сломаются граничные случаи листа.
+- **Валидация vs вставка в середину.** Закрыто политикой валидации
+  (`AcceptSheetCandidate` на кандидата целиком до правки, диапазон — на
+  коммите `ParseSheetValues`); без неё вставка в середину давала бы `1-2`,
+  `--5`.
 - **Смена привычки.** `←`/`→` у вкладок меню и `↑`/`↓` у полей листа/условий
   исчезают: без обновления `core/ui_hint`, справки `F1` и `README.md` игрок
   будет искать несуществующие клавиши. Тесты `ui_hint` и текст подсказок

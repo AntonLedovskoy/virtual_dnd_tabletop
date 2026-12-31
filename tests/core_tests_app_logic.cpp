@@ -19,6 +19,7 @@
 #include "core/sheet.h"
 #include "core/sheet_update.h"
 #include "core/skills.h"
+#include "core/text_edit.h"
 #include "core/ui_scale.h"
 #include "core/utf8.h"
 #include "test_support.h"
@@ -338,129 +339,140 @@ auto TestConditionsDraftOps() -> void {
 }
 
 auto TestSheetTextInput() -> void {
-  dnd::SheetText text;
+  using dnd::SheetField;
 
-  // Числовое поле: только цифры в границах.
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAc, "0");
-  Expect(text.ac.empty(), "a value below the minimum is refused");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAc, "1");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAc, "0x");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAc, "5");
-  Expect(text.ac == "105", "the ac field takes digits only");
-  text.ac = "1000";
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAc, "1");
-  Expect(text.ac == "1000", "a value above the maximum is refused");
+  // Пустой кандидат разрешён всегда: поле можно очистить и набрать заново.
+  Expect(dnd::AcceptSheetCandidate(SheetField::kAc, ""),
+         "an empty candidate is always accepted");
+  Expect(dnd::AcceptSheetCandidate(SheetField::kAutoHp, ""),
+         "an empty toggle field is accepted too");
 
-  // Знаковое поле: минус только в начале.
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAttack, "-2");
-  Expect(text.attack == "-2", "a signed field accepts a leading minus");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAttack, "-");
-  Expect(text.attack == "-2", "a second minus is ignored");
-  text.attack.clear();
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kAttack, "x-3");
-  Expect(text.attack == "-3", "letters are skipped in a number field");
+  // Числовое поле: только цифры; диапазон значения проверяет коммит.
+  Expect(dnd::AcceptSheetCandidate(SheetField::kAc, "1") &&
+             dnd::AcceptSheetCandidate(SheetField::kAc, "105") &&
+             dnd::AcceptSheetCandidate(SheetField::kAc, "1001"),
+         "an ac field takes any digits");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kAc, "1x") &&
+             !dnd::AcceptSheetCandidate(SheetField::kAc, "-1") &&
+             !dnd::AcceptSheetCandidate(SheetField::kAc, " 1"),
+         "the ac field rejects anything but digits");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kAc, "1000000000000"),
+         "an over-long number is rejected by the byte limit");
 
-  // Кость хитов: только начало d6/d8/d10/d12 или число.
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kHitDie, "d12");
-  Expect(text.hit_die == "d12", "hit die takes d12");
-  text.hit_die = "d1";
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kHitDie, "0");
-  Expect(text.hit_die == "d10", "d10 is a valid hit die");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kHitDie, "2");
-  Expect(text.hit_die == "d10", "d102 is not a hit die prefix");
-  text.hit_die.clear();
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kHitDie, "d7");
-  Expect(text.hit_die == "d", "d7 stops at the bare d");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kHitDie, "8");
-  Expect(text.hit_die == "d8", "the digit completes d8");
-  text.hit_die.clear();
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kHitDie, "8");
-  Expect(text.hit_die == "8", "a plain number is a valid hit die entry");
+  // Знаковое поле: минус только первым символом.
+  Expect(dnd::AcceptSheetCandidate(SheetField::kAttack, "-2") &&
+             dnd::AcceptSheetCandidate(SheetField::kAttack, "-"),
+         "a signed field accepts a leading minus");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kAttack, "--2") &&
+             !dnd::AcceptSheetCandidate(SheetField::kAttack, "2-") &&
+             !dnd::AcceptSheetCandidate(SheetField::kAttack, "x-3"),
+         "a minus anywhere else is rejected");
 
-  // Максимум HP не правится вручную в авто-режиме.
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kMaxHp, "20");
-  Expect(text.max_hp == "20", "max hp takes numbers in manual mode");
-  text.auto_hp = "да";
-  text.max_hp.clear();
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kMaxHp, "20");
-  Expect(text.max_hp.empty(), "max hp is blocked in auto mode");
-  text.auto_hp = "1";
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kMaxHp, "20");
-  Expect(text.max_hp.empty(), "max hp is blocked with the legacy flag");
-  text.auto_hp = "нет";
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kMaxHp, "20");
-  Expect(text.max_hp == "20", "max hp takes numbers again when auto is off");
+  // Кость хитов: начало d6/d8/d10/d12 или простое число.
+  Expect(dnd::AcceptSheetCandidate(SheetField::kHitDie, "d12") &&
+             dnd::AcceptSheetCandidate(SheetField::kHitDie, "d") &&
+             dnd::AcceptSheetCandidate(SheetField::kHitDie, "d1") &&
+             dnd::AcceptSheetCandidate(SheetField::kHitDie, "1") &&
+             dnd::AcceptSheetCandidate(SheetField::kHitDie, "8"),
+         "hit die takes digit prefixes and a plain number");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kHitDie, "0") &&
+             !dnd::AcceptSheetCandidate(SheetField::kHitDie, "d7") &&
+             !dnd::AcceptSheetCandidate(SheetField::kHitDie, "d102") &&
+             !dnd::AcceptSheetCandidate(SheetField::kHitDie, "13"),
+         "hit die rejects a die that does not exist");
 
-  // Урон: принимается только начало выражения с типом.
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kDamage, "1d8");
-  Expect(text.damage == "1d8", "a damage dice expression is accepted");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kDamage, "+2");
-  Expect(text.damage == "1d8+2", "the damage bonus is accepted");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kDamage, " fire");
-  Expect(text.damage == "1d8+2 fire", "the damage type is accepted");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kDamage, " qqq");
-  Expect(text.damage == "1d8+2 fire", "an unknown damage type is rejected");
-  text.damage.clear();
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kDamage, "xyz");
-  Expect(text.damage.empty(), "garbage is rejected in the damage field");
+  // Урон: начало выражения и типа урона, не длиннее 64 байт.
+  Expect(dnd::AcceptSheetCandidate(SheetField::kDamage, "1d8") &&
+             dnd::AcceptSheetCandidate(SheetField::kDamage, "1d8+2") &&
+             dnd::AcceptSheetCandidate(SheetField::kDamage, "1d8+2 fire") &&
+             dnd::AcceptSheetCandidate(SheetField::kDamage, "1d8+2 ого"),
+         "a damage prefix is accepted");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kDamage, "xyz") &&
+             !dnd::AcceptSheetCandidate(SheetField::kDamage, "1d8+2 qqq"),
+         "garbage is rejected in the damage field");
   const std::string too_long = "1d8" + std::string(70, ' ') + "f";
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kDamage, too_long);
-  Expect(text.damage.empty(), "an over-long damage string is rejected");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kDamage, too_long),
+         "an over-long damage string is rejected");
 
-  // Свободный текст: лимит байтов не рвёт кириллицу.
-  std::string cyrillic;
-  for (int i = 0; i < 130; ++i) {
-    cyrillic += "а";
+  // Свободный текст: лимит байтов держит кириллицу целиком.
+  std::string at_limit;
+  for (int i = 0; i < 64; ++i) {
+    at_limit += "а";
   }
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kResist, cyrillic);
-  Expect(text.resist.size() == 128, "the resist field stops at its byte limit");
-  Expect(dnd::PreviousCodePointStart(text.resist) == 126,
-         "the byte limit keeps whole Cyrillic letters");
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kNotes, "заметка");
-  Expect(text.notes == "заметка", "notes take free text");
+  const std::string over_limit = at_limit + "а";
+  Expect(dnd::AcceptSheetCandidate(SheetField::kResist, at_limit) &&
+             dnd::AcceptSheetCandidate(SheetField::kNotes, "заметка"),
+         "free text takes Cyrillic within the limit");
+  Expect(at_limit.size() == 128 &&
+             !dnd::AcceptSheetCandidate(SheetField::kResist, over_limit),
+         "the resist field stops at its byte limit");
 
-  // Запертые поля в режиме характеристик.
-  text.ability_mode = "да";
-  text.con.clear();
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kCon, "3");
-  dnd::BackspaceSheetText(text, dnd::SheetField::kCon);
-  Expect(text.con.empty(), "con is locked in ability mode");
-  text.ability_mode = "нет";
-  dnd::ApplySheetTextInput(text, dnd::SheetField::kCon, "3");
-  Expect(text.con == "3", "con is editable when ability mode is off");
-  dnd::BackspaceSheetText(text, dnd::SheetField::kCon);
-  Expect(text.con.empty(), "backspace clears the con field");
-  dnd::BackspaceSheetText(text, dnd::SheetField::kCon);
-  Expect(text.con.empty(), "backspace on an empty field is harmless");
+  // Заклинания: ячейки и id из каталога.
+  Expect(dnd::AcceptSheetCandidate(SheetField::kSpellSlots, "1:4 2:3") &&
+             dnd::AcceptSheetCandidate(SheetField::kSpellSlots, "1:4, 2:3"),
+         "spell slots take levels and separators");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kSpellSlots, "abc") &&
+             !dnd::AcceptSheetCandidate(SheetField::kSpellSlots,
+                                        std::string(70, '1')),
+         "spell slots reject letters and an over-long string");
+  Expect(dnd::AcceptSheetCandidate(SheetField::kSpellList, "fireball") &&
+             dnd::AcceptSheetCandidate(SheetField::kSpellList,
+                                       "finger_of_death-2"),
+         "a spell id takes letters, digits and separators");
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kSpellList, "fire ball") &&
+             !dnd::AcceptSheetCandidate(SheetField::kSpellList, "огонь"),
+         "a spell id rejects spaces and Cyrillic");
 
-  // Backspace стирает целую кириллическую букву.
-  text.notes = "да";
-  dnd::BackspaceSheetText(text, dnd::SheetField::kNotes);
-  Expect(text.notes == "д", "backspace erases a whole UTF-8 character");
+  // Переключатели и списки снаряжения текст не принимают.
+  Expect(!dnd::AcceptSheetCandidate(SheetField::kAutoHp, "да") &&
+             !dnd::AcceptSheetCandidate(SheetField::kAbilityMode, "нет") &&
+             !dnd::AcceptSheetCandidate(SheetField::kEquipWeapon, "меч"),
+         "toggles and equipment lists are not text fields");
 
-  // Ctrl+Backspace в листе стирает последнее слово целиком.
-  text.notes = "игрок с мечом";
-  dnd::DeleteWordSheetText(text, dnd::SheetField::kNotes);
-  Expect(text.notes == "игрок с ", "word delete removes one word");
-  dnd::DeleteWordSheetText(text, dnd::SheetField::kNotes);
-  Expect(text.notes == "игрок ", "word delete keeps the separator before it");
-  text.notes.clear();
-  dnd::DeleteWordSheetText(text, dnd::SheetField::kNotes);
-  Expect(text.notes.empty(), "word delete on an empty field is harmless");
+  // Кандидат целиком: TextEdit спрашивает валидатор после вставки и удаления
+  // и не пишет шаг отмены, если кандидат отклонён.
+  dnd::TextEdit edit;
+  edit.SetValidator([](std::string_view candidate) -> bool {
+    return dnd::AcceptSheetCandidate(SheetField::kAc, candidate);
+  });
+  edit.SetText("15");
+  edit.SetCaret(1);
+  edit.Insert("0");
+  Expect(edit.Text() == "105" && edit.Caret() == 2,
+         "an accepted insert lands in the middle of the field");
+  Expect(edit.CanUndo(), "an accepted insert writes an undo step");
+  edit.Insert("-");
+  Expect(edit.Text() == "105", "a minus is rejected in an unsigned field");
+  Expect(edit.Undo() && edit.Text() == "15",
+         "undo restores the text before the accepted insert");
+
+  edit.SetValidator([](std::string_view candidate) -> bool {
+    return dnd::AcceptSheetCandidate(SheetField::kHitDie, candidate);
+  });
+  edit.SetText("d12");
+  edit.ClearUndo();
+  edit.SetCaret(2);
+  edit.DeleteBackward();
+  Expect(edit.Text() == "d12" && !edit.CanUndo(),
+         "a deletion that breaks the candidate is rejected");
+  edit.SetCaret(3);
+  edit.DeleteBackward();
+  Expect(edit.Text() == "d1", "a harmless deletion goes through");
 
   // Переключатели «да»/«нет».
+  dnd::SheetText text;
   text.auto_hp.clear();
-  Expect(dnd::ToggleSheetFlag(text, dnd::SheetField::kAutoHp) &&
-             text.auto_hp == "да",
-         "auto hp flips on");
-  Expect(dnd::ToggleSheetFlag(text, dnd::SheetField::kAutoHp) &&
-             text.auto_hp == "нет",
-         "auto hp flips off");
+  Expect(
+      dnd::ToggleSheetFlag(text, SheetField::kAutoHp) && text.auto_hp == "да",
+      "auto hp flips on");
+  Expect(
+      dnd::ToggleSheetFlag(text, SheetField::kAutoHp) && text.auto_hp == "нет",
+      "auto hp flips off");
   text.ability_mode.clear();
-  Expect(dnd::ToggleSheetFlag(text, dnd::SheetField::kAbilityMode) &&
+  Expect(dnd::ToggleSheetFlag(text, SheetField::kAbilityMode) &&
              text.ability_mode == "да",
          "ability mode flips on");
-  Expect(!dnd::ToggleSheetFlag(text, dnd::SheetField::kAc),
+  Expect(!dnd::ToggleSheetFlag(text, SheetField::kAc),
          "a text field is not a toggle");
 }
 

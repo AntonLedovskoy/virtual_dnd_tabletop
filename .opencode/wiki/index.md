@@ -7,7 +7,7 @@ lastReviewed: 2026-12-31
 # Каталог
 
 - [[concepts/file-decomposition]] — декомпозиция больших файлов проекта: план фаз 0–7, статус, размеры файлов до/после
-- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0–5 готовы: меню, чат, кнопки, полировка — история чата `↑`/`↓`, undo в поле, `Ctrl+Backspace`, композиция IME; сведение — единый `DrawPanelBox`, подсказки без многоточия, справка `F1`, инспектор по правилу фокуса), машина `ButtonState` с единым источником состояния (`SyncMenuButtons`), фокус поля своей рамкой в 2 px, итоги ревью фазы 3, матрица клавиш, риски
+- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0–5 готовы: меню, чат, кнопки, полировка — история чата `↑`/`↓`, undo в поле, `Ctrl+Backspace`, композиция IME; сведение — единый `DrawPanelBox`, подсказки без многоточия, справка `F1`, инспектор по правилу фокуса), политика валидации §11.8 (поля листа на `TextFieldState`/`TextEdit`, `AcceptSheetCandidate` до правки, диапазон на коммите), машина `ButtonState` с единым источником состояния (`SyncMenuButtons`), фокус поля своей рамкой в 2 px, итоги ревью фазы 3, матрица клавиш, риски
 - [[concepts/sdf-rounded-shapes]] — скругления виджетов: запечённые SDF-тайлы 9-grid (по умолчанию) и фрагментный SDF-шейдер под `--gpu-ui`, сборка SPIR-V, отступление шейдер → тайл → прямоугольник
 - [[entities/app]] — `src/app/app.h` (публичный API, не тронут) + 13 TU (`app_lifecycle.cpp`, `app_events.cpp`, `app_editor.cpp`, `app_editor_map.cpp`, `app_menu.cpp`, `app_sheet.cpp`, `app_panels.cpp`, `app_chat.cpp`, `app_net.cpp`, `app_session_log.cpp`, `app_campaign_save.cpp`, `app_party.cpp`, `app_ui.cpp`) + `src/app/app_text.h` (inline свободные функции; фаза 3 декомпозиции, готово)
 - [[entities/render]] — `src/render/ui_renderer.h`/`grid_renderer.h` (публичный API, не тронуты) + 10 TU фазы 4: `ui_log.cpp`, `ui_initiative.cpp`, `ui_tokens.cpp`, `ui_sheet.cpp`, `ui_bestiary.cpp`, `ui_conditions.cpp`, `ui_scenes.cpp`, `ui_overlay.cpp` (панели и оверлей, 2042 строки монолита ui_renderer.cpp), `grid_board.cpp`, `grid_tokens.cpp` (доска/рельеф/токены, 785 строк монолита grid_renderer.cpp) + `src/render/ui_common.h`/`src/render/grid_common.h` (inline внутренние функции и k*-блоки; фаза 4 декомпозиции, готово)
@@ -23,11 +23,11 @@ lastReviewed: 2026-12-31
 | tests/core_tests_*.cpp | 23 файла, ~240-4155 каждый |
 | tests/test_support.h | inline-хелперы + объявления Run*Tests() |
 | tests/core_tests_server_golden.cpp | golden-sha256 HandleCommand/EncodeSnapshot (5 сценариев, заморожены до разреза фазы 2) |
-| tests/core_tests_app_logic.cpp | 865 (тесты чистой логики App: ui_scale, editor_inspector, conditions_draft, sheet_update, chat_route, number_input; фаза 7b) |
+| tests/core_tests_app_logic.cpp | 833 (тесты чистой логики App: ui_scale, editor_inspector, conditions_draft, sheet_update, chat_route, number_input; фаза 7b + этап 11.8) |
 | src/core/chat_route.h | 72 (`ChatRoute`/`ChatRouteKind`/`ChatNotice`/`ChatRouteContext` + `RouteChat`; фаза 7b) |
 | src/core/chat_route.cpp | 245 (диспетчеризация чата: роль-гейты, токен/HP, payload команд, метры→клетки света; фаза 7b) |
-| src/core/sheet_update.h | 22 (`ApplySheetTextInput`/`BackspaceSheetText`/`ToggleSheetFlag`; фаза 7b) |
-| src/core/sheet_update.cpp | 95 (ввод полей листа: запёртые поля, auto_hp, кость хитов, префикс урона, свободный текст; фаза 7b) |
+| src/core/sheet_update.h | 18 (`AcceptSheetCandidate`/`ToggleSheetFlag`; этап 11.8) |
+| src/core/sheet_update.cpp | 89 (правила кандидата поля листа: кость хитов, префикс урона, число/знак, свободный текст, ячейки и id заклинаний; лимит байт) |
 | src/core/conditions_draft.h | 50 (`DraftToggle` + операции черновика состояний; фаза 7b) |
 | src/core/conditions_draft.cpp | 113 (toggle/истощение/DC/источник/нормализация имени; фаза 7b) |
 | src/core/editor_inspector.h | 41 (`InspectorField`/`kInspectorFields` + шаги; фаза 7b, перенесено из `app.h`) |
@@ -72,7 +72,7 @@ lastReviewed: 2026-12-31
 | src/render/ui_log.cpp | 273 (DrawLogPanel/DrawLogHistoryPanel/LogHistoryVisibleRows; фаза 5: панель лога — `DrawPanelBox` прямоугольником за края окна) |
 | src/render/ui_initiative.cpp | ~206 (DrawInitiativePanel/InitiativeTokenAt/DrawCombatPanel) |
 | src/render/ui_tokens.cpp | ~322 (DrawTokenPanel/DrawPlayersPanel/PlayerRowAt) |
-| src/render/ui_sheet.cpp | ~531 (DrawSheetPanel; DrawEquipList/DrawModalField inline в ui_common.h) |
+| src/render/ui_sheet.cpp | ~527 (DrawSheetPanel + DrawSheetField для активного поля через DrawTextField; DrawEquipList/DrawModalField inline в ui_common.h) |
 | src/render/ui_bestiary.cpp | ~189 (DrawBestiaryPanel/DrawSpellbookPanel) |
 | src/render/ui_conditions.cpp | ~259 (DrawConditionsPanel/DrawActionsPanel) |
 | src/render/ui_scenes.cpp | ~152 (DrawScenesPanel/SceneRowAt) |

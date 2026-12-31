@@ -121,10 +121,13 @@ struct SheetEquipView {
 
 // Модальный лист персонажа или монстра. read_only — игрок только смотрит,
 // поля не подсвечиваются и не редактируются. Страница выводится из active:
-// «Основное», «Характеристики» или «Снаряжение».
+// «Основное», «Характеристики» или «Снаряжение». edit — поле активного поля
+// листа с кареткой и выделением; nullptr или снятый фокус рисует простую
+// рамку.
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
+                    TextFieldState* edit, TextFieldCache& cache, double now,
                     const SheetEquipView& equipment = {}) -> void;
 
 // Модальный список бестиария. warning — проблема файла контента: строкой в

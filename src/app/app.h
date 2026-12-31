@@ -134,8 +134,9 @@ struct SheetState {
   std::size_t armor_row_ = 0;
   std::size_t weapon_scroll_ = 0;
   std::size_t armor_scroll_ = 0;
-  // Стек текстовых правок листа (Ctrl+Z): снимок до каждого ввода/стирания.
-  std::vector<SheetText> undo_;
+  // Активное поле листа: каретка, выделение, прокрутка, стек отмены и состав
+  // IME. Правила поля — валидатор AcceptSheetCandidate.
+  TextFieldState edit_;
 };
 
 class App {
@@ -284,16 +285,13 @@ class App {
   // true — клавиша обработана полем и дальше не идёт.
   auto HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
       -> bool;
-  // Активное текстовое поле сейчас: меню, чат, поля редактора, условий или
-  // журнала. nullptr — ввод идёт не в поле или панель его не держит.
+  // Активное текстовое поле сейчас: меню, чат, поля листа, редактора, условий
+  // или журнала. nullptr — ввод идёт не в поле или панель его не держит.
   [[nodiscard]] auto ActiveTextField() -> TextFieldState*;
   // SDL_EVENT_TEXT_EDITING: состав IME в активное поле.
   auto HandleTextEditing(const SDL_TextEditingEvent& edit) -> void;
   // ↑/↓ в чате: история отправленных строк при пустом поле.
   auto HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool;
-  // Снимок листа перед текстовой правкой для Ctrl+Z.
-  auto PushSheetUndo(const SheetText& snapshot) -> void;
-  auto UndoSheetEdit() -> void;
   // I-beam над полем ввода, стрелка в остальном окне.
   auto UpdateTextCursor(bool over_field) -> void;
   // Баннер обновления в меню: что показать и что делает кнопка.
@@ -350,6 +348,14 @@ class App {
   // Общая отрисовка листа: в игре — токен ClientView, в редакторе — сцены.
   auto DrawActiveSheet() -> void;
   auto LoadSheetFields(const Token& token) -> void;
+  // Переносит поле листа в TextFieldState с валидатором AcceptSheetCandidate:
+  // правка идёт через TextEdit, а SheetText хранит последний принятый текст.
+  auto SheetEditFromText() -> void;
+  auto SheetTextFromEdit() -> void;
+  auto SelectSheetField(SheetField field) -> void;
+  // Можно ли править текущее поле: не просмотр, не переключатель, не выведено
+  // из характеристик и не максимум HP в авто-режиме.
+  [[nodiscard]] auto CanEditSheetField() const -> bool;
   [[nodiscard]] auto ReadSheetValues(SheetValues& values) -> bool;
   // Сообщение об ошибке: в редакторе в панель, в игре в лог.
   auto ShowStatus(std::string_view message) -> void;
@@ -673,6 +679,8 @@ class App {
   ChatHistory chat_history_;
   // Кэш метрик строки чата: TTF не пересчитывается на каждый кадр каретки.
   TextFieldCache chat_field_cache_;
+  // Кэш метрик активного поля листа (каретка, выделение, прокрутка).
+  TextFieldCache sheet_field_cache_;
 
   AutosaveTimer autosave_;
   // Автосейв пишет кампанию в отдельном потоке, чтобы кадр не ждал диск.

@@ -137,27 +137,70 @@ auto App::OpenSheet() -> void {
   sheet_state_.weapon_scroll_ = 0;
   sheet_state_.armor_scroll_ = 0;
   LoadSheetFields(*token);
+  SheetEditFromText();
 }
 
 auto App::LoadSheetFields(const Token& token) -> void {
   sheet_state_.text_ = FormatSheetText(token);
-  sheet_state_.undo_.clear();
 }
 
-auto App::PushSheetUndo(const SheetText& snapshot) -> void {
-  // Глубина та же, что у текстовых полей: хватает перепечатать значение.
-  if (sheet_state_.undo_.size() >= kTextEditUndoDepth) {
-    sheet_state_.undo_.erase(sheet_state_.undo_.begin());
+auto App::CanEditSheetField() const -> bool {
+  if (!sheet_state_.active_ || sheet_state_.read_only_) {
+    return false;
   }
-  sheet_state_.undo_.push_back(snapshot);
+  const SheetField field = sheet_state_.field_;
+  // Переключатели и списки снаряжения правятся не текстом.
+  if (field == SheetField::kAutoHp || field == SheetField::kAbilityMode ||
+      field == SheetField::kEquipWeapon || field == SheetField::kEquipArmor) {
+    return false;
+  }
+  // В режиме характеристик «Телосложение» и «Проверки» выводятся из значений.
+  if (SheetFieldLocked(sheet_state_.text_, field)) {
+    return false;
+  }
+  // Максимум HP в авто-режиме считается по костям хитов.
+  if (field == SheetField::kMaxHp) {
+    return sheet_state_.text_.auto_hp != "да" &&
+           sheet_state_.text_.auto_hp != "1";
+  }
+  return true;
 }
 
-auto App::UndoSheetEdit() -> void {
-  if (sheet_state_.undo_.empty()) {
+auto App::SheetEditFromText() -> void {
+  const SheetField field = sheet_state_.field_;
+  const std::string* buffer = SheetFieldText(sheet_state_.text_, field);
+  if (buffer == nullptr || !CanEditSheetField()) {
+    sheet_state_.edit_.Blur();
+    sheet_state_.edit_.edit.SetValidator(nullptr);
+    sheet_state_.edit_.edit.SetText(std::string_view{});
+    sheet_state_.edit_.ClearComposition();
     return;
   }
-  sheet_state_.text_ = std::move(sheet_state_.undo_.back());
-  sheet_state_.undo_.pop_back();
+  // Правила поля знает только core: TextEdit спрашивает AcceptSheetCandidate
+  // перед тем, как принять кандидата после вставки или удаления.
+  sheet_state_.edit_.edit.SetValidator(
+      [field](std::string_view candidate) -> bool {
+        return AcceptSheetCandidate(field, candidate);
+      });
+  sheet_state_.edit_.edit.SetText(*buffer);
+  sheet_state_.edit_.scroll_x = 0.0F;
+  sheet_state_.edit_.Focus(NowSeconds());
+}
+
+auto App::SheetTextFromEdit() -> void {
+  if (!CanEditSheetField()) {
+    return;
+  }
+  if (std::string* buffer =
+          SheetFieldText(sheet_state_.text_, sheet_state_.field_);
+      buffer != nullptr) {
+    *buffer = sheet_state_.edit_.edit.Text();
+  }
+}
+
+auto App::SelectSheetField(SheetField field) -> void {
+  sheet_state_.field_ = field;
+  SheetEditFromText();
 }
 
 auto App::ShowStatus(std::string_view message) -> void {
@@ -199,14 +242,19 @@ auto App::DrawActiveSheet() -> void {
     equipment.armor_scroll = sheet_state_.armor_scroll_;
   }
   DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_,
-                 sheet_state_.text_, sheet_state_.read_only_, equipment);
+                 sheet_state_.text_, sheet_state_.read_only_,
+                 &sheet_state_.edit_, sheet_field_cache_, NowSeconds(),
+                 equipment);
 }
 
 auto App::CloseSheet() -> void {
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   sheet_state_.token_id_ = 0;
-  sheet_state_.undo_.clear();
+  sheet_state_.edit_.Blur();
+  sheet_state_.edit_.edit.SetValidator(nullptr);
+  sheet_state_.edit_.edit.SetText(std::string_view{});
+  sheet_state_.edit_.ClearComposition();
 }
 
 auto App::SaveSheet() -> void {
@@ -419,18 +467,12 @@ auto App::RollInitiative() -> void {
 }
 
 auto App::HandleSheetTextInput(const char* text) -> void {
-  if (text == nullptr || sheet_state_.read_only_) {
+  if (text == nullptr || !CanEditSheetField()) {
     return;
   }
-  SheetText before = sheet_state_.text_;
-  ApplySheetTextInput(sheet_state_.text_, sheet_state_.field_, text);
-  const std::string* old_text = SheetFieldText(before, sheet_state_.field_);
-  const std::string* new_text =
-      SheetFieldText(sheet_state_.text_, sheet_state_.field_);
-  if (old_text == nullptr || new_text == nullptr || *old_text == *new_text) {
-    return;
-  }
-  PushSheetUndo(before);
+  sheet_state_.edit_.edit.Insert(text);
+  sheet_state_.edit_.Touch(NowSeconds());
+  SheetTextFromEdit();
 }
 
 auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
@@ -442,13 +484,13 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
   // открывает чужой лист только для чтения, но характеристики ему видны.
   if (key.key == SDLK_TAB) {
     const bool back = (key.mod & SDL_KMOD_SHIFT) != 0;
-    sheet_state_.field_ = StepSheetField(sheet_state_.field_, back ? -1 : 1);
+    SelectSheetField(StepSheetField(sheet_state_.field_, back ? -1 : 1));
     return;
   }
   if (key.key == SDLK_PAGEDOWN || key.key == SDLK_PAGEUP) {
     const int delta = key.key == SDLK_PAGEDOWN ? 1 : -1;
-    sheet_state_.field_ =
-        FirstSheetField(NextSheetPage(SheetPageOf(sheet_state_.field_), delta));
+    SelectSheetField(FirstSheetField(
+        NextSheetPage(SheetPageOf(sheet_state_.field_), delta)));
     return;
   }
   if (HandleSheetEquipmentKey(key)) {
@@ -469,6 +511,7 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
             AddSpell{.id = token->id,
                      .spell_id = std::move(sheet_state_.text_.spell_list_raw)});
         sheet_state_.text_.spell_list_raw.clear();
+        sheet_state_.edit_.edit.SetText(std::string_view{});
       }
       return;
     }
@@ -482,24 +525,11 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
     ToggleSheetFlag(sheet_state_.text_, sheet_state_.field_);
     return;
   }
-  if ((key.mod & SDL_KMOD_CTRL) != 0 && key.key == SDLK_Z) {
-    UndoSheetEdit();
+  // Каретка, выделение, буфер обмена, Ctrl+Backspace и Ctrl+Z (только текст
+  // поля): общий путь поля, как у меню, чата и условий.
+  if (CanEditSheetField() && HandleFieldKey(sheet_state_.edit_, key)) {
+    SheetTextFromEdit();
     return;
-  }
-  if (key.key != SDLK_BACKSPACE) {
-    return;
-  }
-  SheetText before = sheet_state_.text_;
-  if ((key.mod & SDL_KMOD_CTRL) != 0) {
-    DeleteWordSheetText(sheet_state_.text_, sheet_state_.field_);
-  } else {
-    BackspaceSheetText(sheet_state_.text_, sheet_state_.field_);
-  }
-  const std::string* old_text = SheetFieldText(before, sheet_state_.field_);
-  const std::string* new_text =
-      SheetFieldText(sheet_state_.text_, sheet_state_.field_);
-  if (old_text != nullptr && new_text != nullptr && *old_text != *new_text) {
-    PushSheetUndo(before);
   }
 }
 

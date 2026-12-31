@@ -307,6 +307,10 @@ auto SheetFieldTextLimit(SheetField field) -> std::size_t {
     case SheetField::kProficiencies:
     case SheetField::kSaveProficiencies:
       return kMaxSkillListBytes;
+    case SheetField::kSpellSlots:
+    case SheetField::kSpellList:
+      // «1:4 2:3 ... 9:1» (35 байт) и id вида «finger_of_death».
+      return 64;
     case SheetField::kAutoHp:
     case SheetField::kAbilityMode:
     case SheetField::kEquipWeapon:

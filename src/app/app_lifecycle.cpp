@@ -35,6 +35,7 @@
 #include "core/light.h"
 #include "core/movement.h"
 #include "core/navigation.h"
+#include "core/number_input.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_io.h"
@@ -132,6 +133,11 @@ App::App(AppOptions options)
       server_(scene_, kSightRadius) {
   // Хост — это DM: весь мир и никакого тумана.
   view_.Reset(server_.DmSnapshot(), server_.FullFogState());
+  // КС состояния — число 0..kMaxSaveDc: кандидата целиком проверяет core,
+  // поле спрашивает валидатор перед правкой.
+  conditions_dc_field_.edit.SetValidator([](std::string_view candidate) {
+    return AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false);
+  });
   menu_.address.edit.SetText(options_.connect_host);
   menu_.port.edit.SetText(std::to_string(options_.port));
   menu_.name.edit.SetText(options_.player_name);

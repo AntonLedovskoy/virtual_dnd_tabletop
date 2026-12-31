@@ -36,7 +36,6 @@
 #include "core/light.h"
 #include "core/movement.h"
 #include "core/navigation.h"
-#include "core/number_input.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_io.h"
@@ -755,16 +754,9 @@ auto App::HandleConditionsTextInput(const char* text) -> void {
     return;
   }
   if (conditions_dc_edit_) {
-    // Кандидат целиком: вставка в середину не даёт «-» или числа больше 30.
-    const std::string_view current = conditions_dc_field_.edit.Text();
-    const std::size_t start = conditions_dc_field_.edit.SelectionStart();
-    const std::size_t end = conditions_dc_field_.edit.SelectionEnd();
-    std::string candidate(current.substr(0, start));
-    candidate += text;
-    candidate += current.substr(end);
-    if (AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false)) {
-      conditions_dc_field_.edit.Insert(text);
-    }
+    // Валидатор поля проверяет кандидата целиком: вставка в середину не даёт
+    // «-» или числа больше kMaxSaveDc.
+    conditions_dc_field_.edit.Insert(text);
     return;
   }
   if (conditions_custom_edit_) {

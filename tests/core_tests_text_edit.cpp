@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <string>
 
@@ -312,6 +313,48 @@ auto TestUndo() -> void {
   Expect(!full.CanUndo(), "clear undo empties the stack");
 }
 
+// Валидатор спрашивают до правки: отказ не меняет текст, каретку и undo.
+auto TestValidator() -> void {
+  dnd::TextEdit edit;
+  edit.SetValidator([](std::string_view candidate) -> bool {
+    return std::ranges::all_of(
+        candidate, [](char ch) -> bool { return ch >= '0' && ch <= '9'; });
+  });
+  edit.SetText("12");
+  edit.SetCaret(1);
+  edit.Insert("-");
+  Expect(edit.Text() == "12" && edit.Caret() == 1 && !edit.CanUndo(),
+         "a rejected insert leaves text, caret and undo untouched");
+  edit.Insert("3");
+  Expect(edit.Text() == "132" && edit.Caret() == 2 && edit.CanUndo(),
+         "an accepted insert edits the middle of the candidate");
+
+  // Валидатор судит кандидата целиком: удаление, ломающее запись, отклонено.
+  edit.SetText("1-2");
+  Expect(!edit.CanUndo(), "set text clears undo before the rule check");
+  edit.SetCaret(2);
+  edit.DeleteForward();
+  Expect(edit.Text() == "1-2" && !edit.CanUndo(),
+         "a deletion that breaks the candidate is rejected without undo");
+  edit.DeleteBackward();
+  Expect(edit.Text() == "12", "a deletion that fixes the record goes through");
+
+  // Замена выделения идёт тем же путём: принимается только по кандидату.
+  edit.SetText("абв");
+  edit.SelectAll();
+  edit.Insert("-");
+  Expect(edit.Text() == "абв" && edit.HasSelection(),
+         "a rejected replacement keeps the selection");
+  edit.Insert("");
+  Expect(edit.Text().empty() && edit.CanUndo(),
+         "an empty insertion clears the selection through the rule");
+
+  // Снятый валидатор пропускает всё.
+  edit.SetValidator(nullptr);
+  edit.Insert("-");
+  Expect(edit.Text() == "-", "a null validator accepts any candidate");
+}
+
 }  // namespace
 
 auto RunTextEditTests() -> void {
@@ -323,4 +366,5 @@ auto RunTextEditTests() -> void {
   TestWordDeletion();
   TestByteLimit();
   TestUndo();
+  TestValidator();
 }

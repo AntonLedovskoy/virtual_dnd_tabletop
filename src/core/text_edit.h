@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,9 +32,14 @@ enum class CaretMove : std::uint8_t {
 // вставка никогда не рвут кириллицу.
 //
 // Правил поля (только цифры, диапазоны, префиксы урона) здесь нет: кандидата
-// целиком проверяет core-функция поля (см. concepts/ui-input-widgets).
+// целиком проверяет core-функция поля (см. concepts/ui-input-widgets). Саму
+// проверку подставляет вызывающий слой через SetValidator.
 class TextEdit {
  public:
+  // Принимает ли поле текст целиком после правки. Отказ оставляет текст,
+  // каретку и стек отмены как были; пустой валидатор принимает всё.
+  using Validator = std::function<bool(std::string_view candidate)>;
+
   explicit TextEdit(std::size_t max_bytes = kUnlimitedTextBytes);
 
   [[nodiscard]] auto Text() const -> const std::string&;
@@ -46,6 +52,9 @@ class TextEdit {
   [[nodiscard]] auto SelectionStart() const -> std::size_t;
   [[nodiscard]] auto SelectionEnd() const -> std::size_t;
   [[nodiscard]] auto SelectedText() const -> std::string;
+
+  // Проверка кандидата: nullptr снимает её (поле без правил).
+  auto SetValidator(Validator validator) -> void;
 
   // Полная замена текста: обрезает по границе символа, каретка в конец.
   auto SetText(std::string_view text) -> void;
@@ -84,7 +93,11 @@ class TextEdit {
     std::size_t anchor = 0;
   };
 
-  auto EraseRange(std::size_t begin, std::size_t end) -> void;
+  // Принимает ли текст после правки; без валидатора — да.
+  [[nodiscard]] auto Accepts(const std::string& candidate) const -> bool;
+  // Стирает диапазон, если кандидат принят: снимок отмены и каретка только
+  // после проверки.
+  auto DeleteRange(std::size_t begin, std::size_t end) -> void;
   [[nodiscard]] auto SnapToBoundary(std::size_t position) const -> std::size_t;
   // Сколько байт вставки ещё влезает в лимит.
   [[nodiscard]] auto RoomFor(std::size_t selection_size) const -> std::size_t;
@@ -96,6 +109,7 @@ class TextEdit {
   std::size_t anchor_ = 0;
   std::size_t max_bytes_ = kUnlimitedTextBytes;
   std::vector<Snapshot> undo_;
+  Validator validator_;
 };
 
 }  // namespace dnd

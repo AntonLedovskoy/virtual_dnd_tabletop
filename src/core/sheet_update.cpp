@@ -1,31 +1,15 @@
 #include "core/sheet_update.h"
 
-#include <string>
+#include <algorithm>
+#include <cstddef>
+#include <optional>
 #include <string_view>
 
 #include "core/damage.h"
 #include "core/levels.h"
-#include "core/number_input.h"
-#include "core/utf8.h"
 
 namespace dnd {
 namespace {
-
-// Ввод кости хитов: одна латинская «d» в начале и цифры, пока запись
-// остаётся началом d6, d8, d10 или d12. Простое число тоже допустимо.
-auto AppendHitDieText(std::string& buffer, std::string_view text) -> void {
-  for (const char symbol : text) {
-    const bool digit = symbol >= '0' && symbol <= '9';
-    if (!digit && symbol != 'd' && symbol != 'D') {
-      continue;
-    }
-    std::string candidate = buffer;
-    candidate.push_back(symbol);
-    if (IsHitDiePrefix(candidate)) {
-      buffer = std::move(candidate);
-    }
-  }
-}
 
 auto IsFreeText(SheetField field) -> bool {
   return field == SheetField::kResist || field == SheetField::kVulnerable ||
@@ -33,62 +17,74 @@ auto IsFreeText(SheetField field) -> bool {
          field == SheetField::kSaveProficiencies || field == SheetField::kNotes;
 }
 
+// Текст ячеек «1:4 2:3»: цифры, двоеточие и разделители, которые понимает
+// ParseSpellSlots. Пары «уровень:максимум» проверяет коммит.
+auto IsSpellSlotsText(std::string_view text) -> bool {
+  return std::ranges::all_of(text, [](char symbol) -> bool {
+    const bool digit = symbol >= '0' && symbol <= '9';
+    return digit || symbol == ':' || symbol == ' ' || symbol == ',' ||
+           symbol == ';';
+  });
+}
+
+// Id заклинания из content: буквы, цифры, «_» и «-».
+auto IsSpellIdText(std::string_view text) -> bool {
+  return std::ranges::all_of(text, [](char symbol) -> bool {
+    const bool letter =
+        (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z');
+    const bool digit = symbol >= '0' && symbol <= '9';
+    return letter || digit || symbol == '_' || symbol == '-';
+  });
+}
+
+// Запись числа до разбора: только цифры и, если поле знаковое, минус
+// первым символом. Диапазон значения проверяет ParseSheetValues на коммите,
+// поэтому «10001» в КД набрать можно, а Enter его отвергнет.
+auto IsNumberText(std::string_view text, bool allow_negative) -> bool {
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const char symbol = text[index];
+    if (symbol >= '0' && symbol <= '9') {
+      continue;
+    }
+    if (symbol == '-' && allow_negative && index == 0) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
-auto ApplySheetTextInput(SheetText& text, SheetField field,
-                         std::string_view input) -> void {
-  if (SheetFieldLocked(text, field)) {
-    return;
+auto AcceptSheetCandidate(SheetField field, std::string_view candidate)
+    -> bool {
+  if (candidate.empty()) {
+    return true;
   }
-  std::string* buffer = SheetFieldText(text, field);
-  if (buffer == nullptr) {
-    // Переключатели «Авто HP» и «Считать по характеристикам» меняются
-    // пробелом или стрелками.
-    return;
+  const std::size_t limit = SheetFieldTextLimit(field);
+  if (limit == 0 || candidate.size() > limit) {
+    return false;
   }
   if (field == SheetField::kHitDie) {
-    AppendHitDieText(*buffer, input);
-    return;
-  }
-  if (field == SheetField::kMaxHp &&
-      (text.auto_hp == "да" || text.auto_hp == "1")) {
-    return;
+    return IsHitDiePrefix(candidate);
   }
   if (field == SheetField::kDamage) {
-    std::string candidate = *buffer;
-    candidate += input;
-    if (IsDamageProfilePrefix(candidate) && candidate.size() <= 64) {
-      *buffer = std::move(candidate);
-    }
-    return;
+    return IsDamageProfilePrefix(candidate);
   }
   if (IsFreeText(field)) {
-    AppendUtf8(*buffer, input, SheetFieldTextLimit(field));
-    return;
+    return true;
+  }
+  if (field == SheetField::kSpellSlots) {
+    return IsSpellSlotsText(candidate);
+  }
+  if (field == SheetField::kSpellList) {
+    return IsSpellIdText(candidate);
   }
   const std::optional<SheetNumberBounds> bounds = SheetFieldBounds(field);
-  if (bounds.has_value()) {
-    AppendBoundedNumber(*buffer, input, bounds->minimum, bounds->maximum,
-                        bounds->allow_negative);
+  if (!bounds.has_value()) {
+    return false;
   }
-}
-
-auto BackspaceSheetText(SheetText& text, SheetField field) -> void {
-  if (SheetFieldLocked(text, field)) {
-    return;
-  }
-  if (std::string* buffer = SheetFieldText(text, field); buffer != nullptr) {
-    EraseLastCodePoint(*buffer);
-  }
-}
-
-auto DeleteWordSheetText(SheetText& text, SheetField field) -> void {
-  if (SheetFieldLocked(text, field)) {
-    return;
-  }
-  if (std::string* buffer = SheetFieldText(text, field); buffer != nullptr) {
-    buffer->erase(PrevWordStart(*buffer, buffer->size()));
-  }
+  return IsNumberText(candidate, bounds->allow_negative);
 }
 
 auto ToggleSheetFlag(SheetText& text, SheetField field) -> bool {

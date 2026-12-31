@@ -13,11 +13,11 @@ lastReviewed: 2026-12-31
 
 ## Состав (после фаз 3 и 7 декомпозиции)
 
-- `app.h` — публичный API `App` (не режется). Фаза 7 добавила композиции полей: `EditorState` (30), `UpdateState` (3), `SheetState` (9) и члены `editor_state_`/`update_state_`/`sheet_state_`.
+- `app.h` — публичный API `App` (не режется). Фаза 7 добавила композиции полей: `EditorState` (30), `UpdateState` (3), `SheetState` (10: поля листа + `TextFieldState edit_` активного поля) и члены `editor_state_`/`update_state_`/`sheet_state_`.
 - 13 TU по доменам: `app_lifecycle`, `app_events`, `app_editor`, `app_editor_map`, `app_menu`, `app_sheet`, `app_panels`, `app_chat`, `app_net`, `app_session_log`, `app_campaign_save`, `app_party`, `app_ui`.
 - `app_text.h` — общие inline-хелперы домена (без `namespace dnd`: TU оборачивает include): `PointInside`, `NowSeconds`. Числовой ввод оттуда убран в `core/number_input`, ввод листа — в `core/sheet_update` (фаза 7b).
 - `strings.h` — все русские строки игрока.
-- Поля с кареткой: `menu_focus_` (индекс в `MenuFocusChain`), кэши метрик `menu_field_caches_`/`chat_field_cache_`, курсоры `text_cursor_`/`arrow_cursor_`, захват `menu_field_dragging_`. Состояние самого поля (`TextFieldState`) — в `core/text_field`; им же живут поля редактора (`scene_edit_field_`, `token_edit_field_`, `background_field_`), условий (`conditions_dc_field_`, `conditions_custom_field_`) и поиска `F3` (`history_query_field_`). `ActiveTextField`/`HandleTextEditing` принимают композицию IME, `FieldDisplayText` (`app_text.h`) отдаёт панелям текст вместе с составом. История чата — `chat_history_` (`core/chat_history`), `HandleChatHistoryKey`; undo листа — `sheet_state_.undo_`. Детали — [[concepts/ui-input-widgets]].
+- Поля с кареткой: `menu_focus_` (индекс в `MenuFocusChain`), кэши метрик `menu_field_caches_`/`chat_field_cache_`/`sheet_field_cache_`, курсоры `text_cursor_`/`arrow_cursor_`, захват `menu_field_dragging_`. Состояние самого поля (`TextFieldState`) — в `core/text_field`; им же живут поля редактора (`scene_edit_field_`, `token_edit_field_`, `background_field_`), условий (`conditions_dc_field_`, `conditions_custom_field_`), поиска `F3` (`history_query_field_`) и активное поле листа (`sheet_state_.edit_`, валидатор `AcceptSheetCandidate`, undo — стек `TextEdit` этого поля). `ActiveTextField`/`HandleTextEditing` принимают композицию IME, `FieldDisplayText` (`app_text.h`) отдаёт панелям текст вместе с составом. История чата — `chat_history_` (`core/chat_history`), `HandleChatHistoryKey`. Детали — [[concepts/ui-input-widgets]].
 - Кнопки меню (этап 11.5): массив `menu_buttons_` (`ButtonState` на каждый `MenuWidget`) — единственный источник вида; `App::SyncMenuButtons` разносит по нему фокус цепочки (`MenuWidgetOfFocus`) и включённость (`MenuWidgetEnabled`), вызывается из `SetMenuFocus`, в начале `HandleMenuMouseDown` и в кадре меню. Наведение — `SetMenuHot` (в машины), `captured_widget_` — виджет, на котором зажата ЛКМ; клик выполняет `ReleaseMenuCapture` на `MOUSE_UP`, `Esc` и `SDL_EVENT_WINDOW_FOCUS_LOST` захват сбрасывают. Переходы машины — в `core/button`, тесты — `tests/core_tests_button.cpp`.
 - Диалог выхода (Esc без активного режима): `exit_confirm_active_` + `ExitDialogState exit_dialog_` (`core/exit_dialog`). `OpenExitDialog`/`CloseExitDialog`, `HandleExitDialogKeyDown` (Tab — фокус, Enter/KP_Enter/Space — кнопка в фокусе, Esc — закрыть), `HandleExitDialogMouseDown`/`Up`/`Motion` (фокус + захват, клик на `MOUSE_UP`, hover). Пока диалог открыт, остальные события не доходят до стола; `ExitToMenu()` закрывает диалог.
 
@@ -26,7 +26,7 @@ lastReviewed: 2026-12-31
 Чистая логика живёт в `core` и покрыта `core_tests`; метод `App` только читает состояние и зовёт её:
 
 - `chat_route` — `RouteChat` вместо разбора в `SubmitChat`;
-- `sheet_update` — ввод/backspace/переключатели листа;
+- `sheet_update` — `AcceptSheetCandidate` (кандидат поля листа целиком) и `ToggleSheetFlag` (переключатели);
 - `conditions_draft` — черновик панели `K`;
 - `editor_inspector` — шаги инспектора клетки;
 - `ui_scale` — масштаб интерфейса и минимум окна.

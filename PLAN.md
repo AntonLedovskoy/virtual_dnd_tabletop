@@ -2131,10 +2131,11 @@ Loading и Two-Handed не реализуемы, а КД всегда ручно
 - **`Ctrl+Backspace` в полях редактора карты** — через тот же `HandleFieldKey`
   (`DeleteWordBackward`); поля сцены, имени токена и подложки редактора, DC и
   произвольного условия, поиска по журналу `F3` переведены со старых буферов
-  на `TextFieldState` (лимит поиска — `kMaxHistoryQueryBytes` = 64). У листа
-  свой стек undo (`SheetText` той же глубины, `PushSheetUndo`/`UndoSheetEdit`)
-  и `DeleteWordSheetText` в `core/sheet_update`; строку панели рендер получает
-  через `FieldDisplayText` (`app_text.h`: текст + композиция).
+  на `TextFieldState` (лимит поиска — `kMaxHistoryQueryBytes` = 64). Лист
+  тогда ещё держал свой стек undo (`SheetText`, `PushSheetUndo`/`UndoSheetEdit`)
+  и `DeleteWordSheetText` — оба заменены в §11.8 переводом на `TextEdit`; строку
+  панели рендер получает через `FieldDisplayText` (`app_text.h`: текст +
+  композиция).
 - **Композиция IME** — `TextFieldState::composition` (`SetComposition`/
   `ClearComposition`/`HasComposition`), `Focus`/`Blur` её чистят;
   `SDL_EVENT_TEXT_EDITING` → `HandleTextEditing` в `ActiveTextField()` (меню,
@@ -2145,8 +2146,8 @@ Loading и Two-Handed не реализуемы, а КД всегда ручно
 - **Проверка кандидата** — `AcceptBoundedNumber` (`core/number_input`) для
   числовых полей условий и инспектора.
 - Тесты: `TestChatHistory`, `TestUndo`, `TestTextFieldState` (композиция),
-  `TestNumberInput` (`AcceptBoundedNumber`), `TestSheetTextInput`
-  (`DeleteWordSheetText`).
+  `TestNumberInput` (`AcceptBoundedNumber`), `TestSheetTextInput` (сейчас —
+  `AcceptSheetCandidate` и валидатор `TextEdit`, см. §11.8).
 
 Проверено на живом GUI (хост + клиент): `↑` даёт последнюю команду (`/heal 5`),
 повторный `↑` — предыдущую (`/roll d20`), `↓` возвращает к последней и затем к
@@ -2193,22 +2194,56 @@ Loading и Two-Handed не реализуемы, а КД всегда ручно
   рисуется как раньше; инспектор `G` принимает `Tab`/стрелки, подсказка в две
   строки внутри рамки, последняя строка панели редактора больше не обрезается.
 
-### 11.8 Политика валидации
+### 11.8 Политика валидации (готово)
 
-`TextEdit` не знает правил поля: кандидат проверяет функция `core`, правила
-остаются на месте.
+`TextEdit` не знает правил поля: кандидата целиком (после вставки или
+удаления в середине строки) проверяет функция `core`, её подставляет `App`
+через `TextEdit::SetValidator`.
 
 ```cpp
-// core/sheet_update.h: те же правила, что в ApplySheetTextInput, но на
-// кандидата целиком (вставка в середину строки).
+// core/sheet_update.h: правила поля на кандидата целиком.
 auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 ```
 
-Вставка и удаление отклоняются, если кандидат не проходит проверку (префикс
-урона `IsDamageProfilePrefix`, число цифр, лимит байт); диапазон проверяется на
-коммите тем же `ParseSheetValues`; пустой кандидат разрешён всегда.
-`AppendBoundedNumber` из `core/number_input` остаётся для стрелок и с кареткой
-не конфликтует.
+- **`core/text_edit`.** `Validator` (`std::function<bool(std::string_view)>`),
+  `SetValidator`, `Accepts(candidate)`, `DeleteRange`. `Insert` и `Delete*`
+  строят кандидата и спрашивают `Accepts` до `RecordUndo` и смены каретки:
+  отклонённая правка не меняет текст и не пишет шаг `Ctrl+Z`.
+- **`core/sheet_update`.** `ApplySheetTextInput`, `BackspaceSheetText` и
+  `DeleteWordSheetText` удалены; `AcceptSheetCandidate` проверяет пустой
+  кандидат (разрешён всегда), лимит `SheetFieldTextLimit`, `IsHitDiePrefix`
+  (кость хитов), `IsDamageProfilePrefix` (урон), свободный текст, текст ячеек
+  заклинаний (`0`–`9`, `:`, `,`, `;`, пробел), id заклинания (`[A-Za-z0-9_-]`)
+  и число (цифры; `-` только первым символом у знаковых полей). Диапазон числа
+  проверяет `ParseSheetValues` на коммите `Enter`. Переключатели и списки
+  снаряжения текст не принимают (лимит 0); `kSpellSlots`/`kSpellList` —
+  лимит 64 байта. `ToggleSheetFlag` остался.
+- **Поля листа целиком на `TextFieldState`.** `SheetState::edit_` хранит
+  активное поле с валидатором поля (`SheetEditFromText`/`SheetTextFromEdit`/
+  `SelectSheetField`/`CanEditSheetField`), `SheetText` — последний принятый
+  текст. Клавиши поля (стрелки, `Home`/`End`, `Delete`, `Ctrl+A/C/X/V`,
+  `Ctrl+Backspace`, `Ctrl+Z`) идут через общий `HandleFieldKey`, ввод и IME —
+  через `TextFieldState`, отрисовка активного поля — через `DrawTextField`
+  (`ui_sheet.cpp`, кэш `sheet_field_cache_`), остальные поля — `DrawModalField`.
+  Undo листа — стек `TextEdit` текущего поля
+  (переключение поля начинает новую историю; общий стек `SheetText` удалён).
+  Заблокированные поля (`SheetFieldLocked`) и `kMaxHp` в авто-режиме правку не
+  принимают; переключатели `kAutoHp`/`kAbilityMode` — `Space`/стрелки.
+- **DC условий.** `conditions_dc_field_` получает валидатор
+  `AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false)`; ручная проверка
+  кандидата в `HandleConditionsTextInput` удалена.
+- `AppendBoundedNumber` из `core/number_input` остаётся для стрелок и с
+  кареткой не конфликтует.
+- **Тесты.** `TestSheetTextInput` переписан: `AcceptSheetCandidate` (цифры,
+  знак, кость хитов, урон, кириллица в лимите, заклинания, переключатели,
+  пустой кандидат) и `TextEdit` с валидатором (вставка в середину, отказ без
+  шага undo, удаление, ломающее кандидата).
+- **Проверено на живом GUI** (хост, снимки `%TEMP%\opencode\sheet-check`):
+  вставка цифры в начало «10» даёт «5101» с кареткой после вставленной, `-`
+  отклонён (кадр тот же), `Ctrl+Z` вернул «101», `Ctrl+A` выделил текст,
+  «2000» + `Enter` отвергнут сообщением, лист остался открыт; «15» и кость
+  хитов (`d` + `7` → `d7` отклонена → `d12`) сохранены по `Enter`;
+  переключатель «Авто HP» переключён `Space` без каретки (поле не текстовое).
 
 ### 11.9 Риски
 
@@ -2219,9 +2254,8 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   по умолчанию не меняется — на нём держатся остальные панели.
 - **Маска пароля.** Раньше звёздочек было по числу байт; маска по code point —
   единственное видимое изменение поведения, не связанное с новыми фичами.
-- **Вставка в середину.** `ApplySheetTextInput` рассчитан на «дописать»:
-  вставка в середину может дать `1-2` или `--5`; спасает проверка кандидата
-  целиком.
+- **Вставка в середину.** Закрыто в §11.8: кандидата целиком проверяет
+  `AcceptSheetCandidate` до правки, диапазон — `ParseSheetValues` на коммите.
 - **Один виджет фокуса на экран.** Нужен общий порядок обхода
   (`core/focus_order`), иначе после удаления стрелочной навигации списки и
   кнопки останутся недостижимыми с клавиатуры.

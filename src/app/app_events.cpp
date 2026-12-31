@@ -201,7 +201,7 @@ auto App::ActiveTextField() -> TextFieldState* {
     return &history_query_field_;
   }
   if (sheet_state_.active_) {
-    return nullptr;
+    return CanEditSheetField() ? &sheet_state_.edit_ : nullptr;
   }
   if (conditions_active_) {
     if (conditions_dc_edit_) {

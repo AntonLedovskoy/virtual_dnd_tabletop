@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -26,15 +24,58 @@
 #include "core/spell.h"
 #include "core/units.h"
 #include "render/shape_renderer.h"
+#include "render/text_field.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
 #include "render/ui_common.h"
 
+namespace {
+// Активное поле листа рисуется тем же виджетом, что поля меню и чата:
+// рамка фокуса, каретка с миганием, выделение и прокрутка длинной строки.
+// Подпись ставится как у DrawModalField, чтобы сетка листа не съехала.
+auto DrawSheetField(SDL_Renderer* renderer, TextRenderer* text,
+                    TextFieldCache& cache, double now, const SDL_FRect& rect,
+                    const std::string& label, const std::string& value,
+                    bool active, TextFieldState* edit) -> void {
+  if (edit == nullptr || !active || !edit->focused) {
+    DrawModalField(renderer, text, rect, label, value, active);
+    return;
+  }
+  constexpr SDL_Color active_border{
+      .r = 0x6c,
+      .g = 0xa8,
+      .b = 0xff,
+      .a = SDL_ALPHA_OPAQUE,
+  };
+  text->Draw(label, rect.x, rect.y - 20.0F, active_border, rect.w);
+  const SDL_FRect inner = TextFieldTextRect(rect);
+  const TextFieldMetrics& metrics = cache.Get(*text, edit->edit.Text(), false);
+  const std::size_t caret = BoundaryIndexOfByte(metrics, edit->edit.Caret());
+  edit->scroll_x = ClampFieldScroll(edit->scroll_x, metrics.boundary_x[caret],
+                                    metrics.boundary_x.back(), inner.w);
+  const TextFieldView view{
+      .text = edit->edit.Text(),
+      .caret = edit->edit.Caret(),
+      .anchor = edit->edit.Anchor(),
+      .scroll_x = edit->scroll_x,
+      .focused = edit->focused,
+      .caret_visible = edit->blink.Visible(now),
+      .password = false,
+      .placeholder = {},
+      .label = {},
+      .composition = edit->composition,
+  };
+  DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
+}
+}  // namespace
+
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
+                    TextFieldState* edit, TextFieldCache& cache, double now,
                     const SheetEquipView& equipment) -> void {
   if (renderer == nullptr || text == nullptr) {
     return;
@@ -100,6 +141,10 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto highlighted = [&](SheetField field) -> bool {
     return editing && active == field && !SheetFieldLocked(fields, field);
   };
+  const auto draw_field = [&](const SDL_FRect& rect, const std::string& label,
+                              const std::string& value, bool hot) -> void {
+    DrawSheetField(renderer, text, cache, now, rect, label, value, hot, edit);
+  };
 
   // Справка «мастерство / HP за уровень»: отдельная строка заголовка
   // перекрывала бы метки полей, поэтому она живёт в свободных ячейках
@@ -157,75 +202,56 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     const SDL_FRect proficiencies_field{left, wide_row(5), content_width,
                                         field_height};
 
-    DrawModalField(renderer, text, ac_field, std::string(strings::kSheetAc),
-                   fields.ac, highlighted(SheetField::kAc));
-    DrawModalField(renderer, text, speed_field,
-                   std::string(strings::kSheetSpeed), fields.speed,
-                   highlighted(SheetField::kSpeed));
-    DrawModalField(renderer, text, initiative_field,
-                   std::string(strings::kSheetInitiative), fields.initiative,
-                   highlighted(SheetField::kInitiative));
-    DrawModalField(renderer, text, swim_field, std::string(strings::kSheetSwim),
-                   fields.swim, highlighted(SheetField::kSwim));
-    DrawModalField(renderer, text, climb_field,
-                   std::string(strings::kSheetClimb), fields.climb,
-                   highlighted(SheetField::kClimb));
-    DrawModalField(renderer, text, attack_field,
-                   std::string(strings::kSheetAttack), fields.attack,
-                   highlighted(SheetField::kAttack));
-    DrawModalField(renderer, text, save_field, std::string(strings::kSheetSave),
-                   fields.save, highlighted(SheetField::kSave));
-    DrawModalField(renderer, text, temp_hp_field,
-                   std::string(strings::kSheetTempHp), fields.temp_hp,
-                   highlighted(SheetField::kTempHp));
-    DrawModalField(renderer, text, hit_die_field,
-                   std::string(strings::kSheetHitDie), fields.hit_die,
-                   highlighted(SheetField::kHitDie));
-    DrawModalField(renderer, text, con_field,
-                   std::string(SheetFieldLocked(fields, SheetField::kCon)
-                                   ? strings::kSheetConDerived
-                                   : strings::kSheetCon),
-                   fields.con, highlighted(SheetField::kCon));
-    DrawModalField(renderer, text, range_field,
-                   std::string(strings::kSheetRange), fields.range,
-                   highlighted(SheetField::kRange));
-    DrawModalField(renderer, text, darkvision_field,
-                   std::string(strings::kSheetDarkvision), fields.darkvision,
-                   highlighted(SheetField::kDarkvision));
-    DrawModalField(renderer, text, max_hp_field,
-                   std::string(strings::kSheetMaxHp), fields.max_hp,
-                   highlighted(SheetField::kMaxHp));
-    DrawModalField(renderer, text, auto_hp_field,
-                   std::string(strings::kSheetAutoHp), fields.auto_hp,
-                   highlighted(SheetField::kAutoHp));
-    DrawModalField(renderer, text, hit_dice_count_field,
-                   std::string(strings::kSheetHitDiceCount),
-                   fields.hit_dice_count,
-                   highlighted(SheetField::kHitDiceCount));
-    DrawModalField(renderer, text, damage_field,
-                   std::string(strings::kSheetDamage), fields.damage,
-                   highlighted(SheetField::kDamage));
-    DrawModalField(renderer, text, resist_field,
-                   std::string(strings::kSheetResist), fields.resist,
-                   highlighted(SheetField::kResist));
-    DrawModalField(renderer, text, vulnerable_field,
-                   std::string(strings::kSheetVulnerable), fields.vulnerable,
-                   highlighted(SheetField::kVulnerable));
-    DrawModalField(renderer, text, immune_field,
-                   std::string(strings::kSheetImmune), fields.immune,
-                   highlighted(SheetField::kImmune));
-    DrawModalField(renderer, text, notes_field,
-                   std::string(strings::kSheetNotes), fields.notes,
-                   highlighted(SheetField::kNotes));
-    DrawModalField(renderer, text, skill_field,
-                   std::string(SheetFieldLocked(fields, SheetField::kSkill)
-                                   ? strings::kSheetSkillDerived
-                                   : strings::kSheetSkill),
-                   fields.skill, highlighted(SheetField::kSkill));
-    DrawModalField(renderer, text, proficiencies_field,
-                   std::string(strings::kSheetProficiencies),
-                   fields.proficiencies,
-                   highlighted(SheetField::kProficiencies));
+    draw_field(ac_field, std::string(strings::kSheetAc), fields.ac,
+               highlighted(SheetField::kAc));
+    draw_field(speed_field, std::string(strings::kSheetSpeed), fields.speed,
+               highlighted(SheetField::kSpeed));
+    draw_field(initiative_field, std::string(strings::kSheetInitiative),
+               fields.initiative, highlighted(SheetField::kInitiative));
+    draw_field(swim_field, std::string(strings::kSheetSwim), fields.swim,
+               highlighted(SheetField::kSwim));
+    draw_field(climb_field, std::string(strings::kSheetClimb), fields.climb,
+               highlighted(SheetField::kClimb));
+    draw_field(attack_field, std::string(strings::kSheetAttack), fields.attack,
+               highlighted(SheetField::kAttack));
+    draw_field(save_field, std::string(strings::kSheetSave), fields.save,
+               highlighted(SheetField::kSave));
+    draw_field(temp_hp_field, std::string(strings::kSheetTempHp),
+               fields.temp_hp, highlighted(SheetField::kTempHp));
+    draw_field(hit_die_field, std::string(strings::kSheetHitDie),
+               fields.hit_die, highlighted(SheetField::kHitDie));
+    draw_field(con_field,
+               std::string(SheetFieldLocked(fields, SheetField::kCon)
+                               ? strings::kSheetConDerived
+                               : strings::kSheetCon),
+               fields.con, highlighted(SheetField::kCon));
+    draw_field(range_field, std::string(strings::kSheetRange), fields.range,
+               highlighted(SheetField::kRange));
+    draw_field(darkvision_field, std::string(strings::kSheetDarkvision),
+               fields.darkvision, highlighted(SheetField::kDarkvision));
+    draw_field(max_hp_field, std::string(strings::kSheetMaxHp), fields.max_hp,
+               highlighted(SheetField::kMaxHp));
+    draw_field(auto_hp_field, std::string(strings::kSheetAutoHp),
+               fields.auto_hp, highlighted(SheetField::kAutoHp));
+    draw_field(hit_dice_count_field, std::string(strings::kSheetHitDiceCount),
+               fields.hit_dice_count, highlighted(SheetField::kHitDiceCount));
+    draw_field(damage_field, std::string(strings::kSheetDamage), fields.damage,
+               highlighted(SheetField::kDamage));
+    draw_field(resist_field, std::string(strings::kSheetResist), fields.resist,
+               highlighted(SheetField::kResist));
+    draw_field(vulnerable_field, std::string(strings::kSheetVulnerable),
+               fields.vulnerable, highlighted(SheetField::kVulnerable));
+    draw_field(immune_field, std::string(strings::kSheetImmune), fields.immune,
+               highlighted(SheetField::kImmune));
+    draw_field(notes_field, std::string(strings::kSheetNotes), fields.notes,
+               highlighted(SheetField::kNotes));
+    draw_field(skill_field,
+               std::string(SheetFieldLocked(fields, SheetField::kSkill)
+                               ? strings::kSheetSkillDerived
+                               : strings::kSheetSkill),
+               fields.skill, highlighted(SheetField::kSkill));
+    draw_field(proficiencies_field, std::string(strings::kSheetProficiencies),
+               fields.proficiencies, highlighted(SheetField::kProficiencies));
 
     if (read_only) {
       text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
@@ -247,9 +273,8 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                cursor_y, kAuthorText, content_width);
     cursor_y += text->LineHeight() + 10.0F;
     const SDL_FRect slots_field{left, cursor_y, content_width, field_height};
-    DrawModalField(
-        renderer, text, slots_field, std::string(strings::kSpellSlotsLabel),
-        fields.spell_slots_raw, highlighted(SheetField::kSpellSlots));
+    draw_field(slots_field, std::string(strings::kSpellSlotsLabel),
+               fields.spell_slots_raw, highlighted(SheetField::kSpellSlots));
     cursor_y += field_height + row_step;
     text->Draw("1:4 2:3 — максимумы ячеек по уровню", left, cursor_y, kHintText,
                content_width);
@@ -279,9 +304,8 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     }
     cursor_y += 6.0F;
     const SDL_FRect list_field{left, cursor_y, content_width, field_height};
-    DrawModalField(renderer, text, list_field,
-                   std::string(strings::kSpellListLabel) + " id",
-                   fields.spell_list_raw, highlighted(SheetField::kSpellList));
+    draw_field(list_field, std::string(strings::kSpellListLabel) + " id",
+               fields.spell_list_raw, highlighted(SheetField::kSpellList));
     cursor_y += field_height + 10.0F;
     if (read_only) {
       text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
@@ -465,8 +489,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                                    int row) -> void {
     const int modifier =
         AbilityModifier(AbilityScore(preview.abilities, ability));
-    DrawModalField(
-        renderer, text,
+    draw_field(
         SDL_FRect{column(col), grid_row(row), column_width, field_height},
         std::string(AbilityName(ability)) + " (мод " +
             format_modifier(modifier) + ")",
@@ -483,14 +506,13 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   draw_ability_at(SheetField::kWisdom, Ability::kWisdom, fields.wisdom, 1, 1);
   draw_ability_at(SheetField::kCharisma, Ability::kCharisma, fields.charisma, 2,
                   1);
-  DrawModalField(renderer, text,
-                 SDL_FRect{left, grid_row(2), column_width, field_height},
-                 std::string(strings::kSheetAbilityMode), fields.ability_mode,
-                 highlighted(SheetField::kAbilityMode));
-  DrawModalField(
-      renderer, text, SDL_FRect{left, grid_row(3), content_width, field_height},
-      std::string(strings::kSheetSaveProficiencies), fields.save_proficiencies,
-      highlighted(SheetField::kSaveProficiencies));
+  draw_field(SDL_FRect{left, grid_row(2), column_width, field_height},
+             std::string(strings::kSheetAbilityMode), fields.ability_mode,
+             highlighted(SheetField::kAbilityMode));
+  draw_field(SDL_FRect{left, grid_row(3), content_width, field_height},
+             std::string(strings::kSheetSaveProficiencies),
+             fields.save_proficiencies,
+             highlighted(SheetField::kSaveProficiencies));
 
   auto info_y = y + 356.0F;
   std::string modifiers = std::string(strings::kSheetModifiers) + ":";
