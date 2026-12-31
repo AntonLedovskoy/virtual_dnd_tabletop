@@ -32,6 +32,12 @@ auto LogScroll::OnAppend(std::size_t total_lines) -> void {
 
 auto LogScroll::ToNewest() -> void { offset_ = 0; }
 
+auto LogScroll::SetOffset(int offset, std::size_t total_lines) -> void {
+  offset_ = std::max(0, offset);
+  count_ = total_lines;
+  Clamp(total_lines);
+}
+
 auto LogScroll::SetVisibleLines(int visible_lines) -> void {
   visible_lines_ = std::max(0, visible_lines);
   Clamp(count_);

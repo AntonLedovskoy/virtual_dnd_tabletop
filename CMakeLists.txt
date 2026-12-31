@@ -179,6 +179,7 @@ src/core/chat_suggest.cpp
   src/core/player_name.cpp
   src/core/random.cpp
   src/core/scene_io.cpp
+  src/core/scrollbar.cpp
   src/core/serialization_command.cpp
   src/core/serialization_event.cpp
   src/core/serialization_snapshot.cpp
@@ -275,6 +276,7 @@ src/render/ui_conditions.cpp
   src/render/ui_log.cpp
   src/render/ui_overlay.cpp
   src/render/ui_scenes.cpp
+  src/render/ui_scrollbar.cpp
   src/render/ui_sheet.cpp
   src/render/ui_tokens.cpp
 )

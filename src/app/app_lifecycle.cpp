@@ -658,6 +658,18 @@ auto App::Iterate() -> void {
   editor_state_.status_.Expire(status_now);
   editor_state_.scenes_status_.Expire(status_now);
 
+  // Полосы прошлого кадра не должны ловить мышь: геометрию получают только
+  // нарисованные панели.
+  log_scrollbar_ = ScrollbarMetrics{};
+  history_scrollbar_ = ScrollbarMetrics{};
+  bestiary_scrollbar_ = ScrollbarMetrics{};
+  spellbook_scrollbar_ = ScrollbarMetrics{};
+  conditions_scrollbar_ = ScrollbarMetrics{};
+  combat_scrollbar_ = ScrollbarMetrics{};
+  scenes_scrollbar_ = ScrollbarMetrics{};
+  editor_scenes_scrollbar_ = ScrollbarMetrics{};
+  sheet_scrollbars_ = SheetEquipScrollbars{};
+
   if (text_ != nullptr) {
     text_->BeginFrame();
   }
@@ -706,11 +718,12 @@ auto App::Iterate() -> void {
       const std::string edit_label = editor_state_.scene_edit_
                                          ? std::string(strings::kSceneNameLabel)
                                          : std::string{};
-      DrawScenesPanel(
-          renderer_, text_.get(), campaign_.scenes, campaign_.active,
-          editor_state_.scenes_selected_, edit_label,
-          FieldDisplayText(editor_state_.scene_edit_field_),
-          editor_state_.scenes_status_.Text(), strings::kEditorScenesHint);
+      DrawScenesPanel(renderer_, text_.get(), campaign_.scenes,
+                      campaign_.active, editor_state_.scenes_selected_,
+                      editor_state_.scenes_first_row_, edit_label,
+                      FieldDisplayText(editor_state_.scene_edit_field_),
+                      editor_state_.scenes_status_.Text(),
+                      strings::kEditorScenesHint, &editor_scenes_scrollbar_);
     }
     if (editor_state_.inspector_active_) {
       DrawEditorInspector(
@@ -721,7 +734,7 @@ auto App::Iterate() -> void {
     }
     if (bestiary_active_) {
       DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
-                        bestiary_first_row_);
+                        bestiary_first_row_, &bestiary_scrollbar_);
     }
     DrawActiveSheet();
     SDL_RenderPresent(renderer_);
@@ -916,9 +929,10 @@ auto App::Iterate() -> void {
     DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,
                       camera_.y);
   }
-  log_top_ = DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
-                          &chat_.Field(), chat_field_cache_, NowSeconds(),
-                          BottomHintText(), log_scroll_.Offset());
+  log_top_ =
+      DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
+                   &chat_.Field(), chat_field_cache_, NowSeconds(),
+                   BottomHintText(), log_scroll_.Offset(), &log_scrollbar_);
   if (chat_.Active() && chat_suggest_.Open()) {
     std::vector<ChatSuggestEntry> entries;
     const std::vector<std::size_t>& matches = chat_suggest_.Matches();
@@ -936,15 +950,16 @@ auto App::Iterate() -> void {
   if (spellbook_active_) {
     DrawSpellbookPanel(renderer_, text_.get(), SpellbookEntries(),
                        spellbook_slot_level_, spellbook_selected_,
-                       spellbook_first_row_);
+                       spellbook_first_row_, &spellbook_scrollbar_);
   }
   if (bestiary_active_) {
     DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
-                      bestiary_first_row_);
+                      bestiary_first_row_, &bestiary_scrollbar_);
   }
   if (scenes_active_) {
     DrawScenesPanel(renderer_, text_.get(), campaign_.scenes, campaign_.active,
-                    scenes_selected_, {}, {}, {}, strings::kScenesHint);
+                    scenes_selected_, scenes_first_row_, {}, {}, {},
+                    strings::kScenesHint, &scenes_scrollbar_);
   }
   if (conditions_active_) {
     const Token* condition_token = nullptr;
@@ -960,8 +975,9 @@ auto App::Iterate() -> void {
       DrawConditionsPanel(
           renderer_, text_.get(), *condition_token, view_.Tokens(),
           conditions_draft_, conditions_read_only_, conditions_selected_,
-          conditions_dc_edit_, FieldDisplayText(conditions_dc_field_),
-          conditions_custom_edit_, FieldDisplayText(conditions_custom_field_));
+          conditions_first_row_, conditions_dc_edit_,
+          FieldDisplayText(conditions_dc_field_), conditions_custom_edit_,
+          FieldDisplayText(conditions_custom_field_), &conditions_scrollbar_);
     }
   }
   if (actions_active_) {
@@ -989,8 +1005,14 @@ auto App::Iterate() -> void {
       if (combat_selected_ >= view_.Tokens().size()) {
         combat_selected_ = view_.Tokens().size() - 1;
       }
+      if (view_.Tokens().size() > kVisibleCombatRows) {
+        combat_first_row_ = std::min(
+            combat_first_row_, view_.Tokens().size() - kVisibleCombatRows);
+      } else {
+        combat_first_row_ = 0;
+      }
       DrawCombatPanel(renderer_, text_.get(), view_.Tokens(), encounter,
-                      combat_selected_);
+                      combat_selected_, combat_first_row_, &combat_scrollbar_);
     }
   }
   if (history_active_) {
@@ -999,9 +1021,10 @@ auto App::Iterate() -> void {
     history_scroll_.SetVisibleLines(
         LogHistoryVisibleRows(renderer_, text_.get()));
     history_scroll_.Scroll(0, history_matches_.size());
-    DrawLogHistoryPanel(
-        renderer_, text_.get(), history_lines_, history_matches_,
-        FieldDisplayText(history_query_field_), history_scroll_.Offset());
+    DrawLogHistoryPanel(renderer_, text_.get(), history_lines_,
+                        history_matches_,
+                        FieldDisplayText(history_query_field_),
+                        history_scroll_.Offset(), &history_scrollbar_);
   }
   // Клиент остаётся на последнем снапшоте, пока идёт переподключение; баннер
   // нужен, чтобы он не принял замороженный стол за настоящий.

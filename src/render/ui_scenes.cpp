@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -27,13 +25,14 @@
 #include "core/units.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
 #include "render/ui_common.h"
 
 auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
-                const std::vector<Scene>& scenes, std::size_t selected,
+                const std::vector<Scene>& scenes, std::size_t first_row,
                 float px, float py) -> std::size_t {
   if (renderer == nullptr || text == nullptr || scenes.empty()) {
     return kNoScene;
@@ -52,10 +51,7 @@ auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
   }
   std::size_t first = 0;
   if (scenes.size() > kVisibleSceneRows) {
-    first = selected > kVisibleSceneRows / 2
-                ? selected - (kVisibleSceneRows / 2)
-                : 0;
-    first = std::min(first, scenes.size() - kVisibleSceneRows);
+    first = std::min(first_row, scenes.size() - kVisibleSceneRows);
   }
   const float rows_top = y + 18.0F + text->LineHeight() + 10.0F;
   const float row_height =
@@ -72,13 +68,16 @@ auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
   return index < scenes.size() ? index : kNoScene;
 }
 
-
-
 auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const std::vector<Scene>& scenes, std::size_t active,
-                     std::size_t selected, const std::string& edit_label,
+                     std::size_t selected, std::size_t first_row,
+                     const std::string& edit_label,
                      const std::string& edit_text, const std::string& status,
-                     std::string_view hint) -> void {
+                     std::string_view hint, ScrollbarMetrics* scrollbar)
+    -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr || scenes.empty()) {
     return;
   }
@@ -103,16 +102,22 @@ auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
              content_width);
   cursor_y += text->LineHeight() + 10.0F;
 
-  // Окно прокрутки держит выбранную сцену в середине списка.
+  // Начало окна задаёт полоса прокрутки; выбор приложение держит внутри окна.
   std::size_t first = 0;
   if (scenes.size() > kVisibleSceneRows) {
-    first = selected > kVisibleSceneRows / 2
-                ? selected - (kVisibleSceneRows / 2)
-                : 0;
-    first = std::min(first, scenes.size() - kVisibleSceneRows);
+    first = std::min(first_row, scenes.size() - kVisibleSceneRows);
   }
   const float name_step = text->LineHeight() + 2.0F;
   const float note_step = text->LineHeight() + 6.0F;
+  const float rows_top = cursor_y;
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      scenes.size(), kVisibleSceneRows, first,
+      x + width - kScrollbarWidth - 14.0F, rows_top, kScrollbarWidth,
+      static_cast<float>(kVisibleSceneRows) * (name_step + note_step) - 6.0F);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
+  }
   for (std::size_t row = 0; row < kVisibleSceneRows; ++row) {
     const std::size_t index = first + row;
     if (index >= scenes.size()) {

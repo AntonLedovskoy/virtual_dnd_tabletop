@@ -56,8 +56,6 @@ constexpr SDL_Color kErrorText{
 
 constexpr int kPadding = 12;
 
-constexpr std::size_t kVisibleSceneRows = 6;
-
 constexpr int kLineSpacing = 4;
 // Геометрия панелей общая для отрисовки и попадания мышью.
 
@@ -82,8 +80,6 @@ constexpr float kScenesPanelHeight = 420.0F;
 constexpr float kCombatPanelWidth = 640.0F;
 
 constexpr float kCombatPanelHeight = 460.0F;
-
-constexpr std::size_t kVisibleCombatRows = 14;
 
 constexpr float kHistoryPadding = 24.0F;
 
@@ -207,32 +203,51 @@ inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
                           float start_y, float width, std::string_view title,
                           const std::vector<std::string>& rows,
                           const std::vector<bool>& equipped, std::size_t scroll,
-                          std::size_t selected, bool active) -> float {
+                          std::size_t selected, bool active,
+                          ScrollbarMetrics* scrollbar = nullptr) -> float {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   auto cursor_y = start_y;
   text->Draw(std::string(title), x, cursor_y, active ? kAuthorText : kHintText,
              width);
   cursor_y += text->LineHeight() + 4.0F;
-  const std::size_t first = std::min(scroll, rows.size());
+  const std::size_t max_first = rows.size() > kEquipmentVisibleRows
+                                    ? rows.size() - kEquipmentVisibleRows
+                                    : 0;
+  const std::size_t first = std::min(scroll, max_first);
   const std::size_t last = std::min(first + kEquipmentVisibleRows, rows.size());
   const float line = text->LineHeight() + 2.0F;
+  const ScrollbarMetrics bar =
+      ComputeScrollbar(rows.size(), kEquipmentVisibleRows, first,
+                       x + width - kScrollbarWidth, cursor_y, kScrollbarWidth,
+                       static_cast<float>(kEquipmentVisibleRows) * line - 2.0F);
+  // Полоса стоит справа внутри колонки: строки не залезают на неё.
+  const float row_width =
+      width - (bar.visible ? (kScrollbarWidth + 4.0F) : 0.0F);
   for (std::size_t i = first; i < last; ++i) {
     const bool is_selected = active && i == selected;
     if (is_selected) {
       // Подсветка строки под курсором: полупрозрачная плашка на всю ширину.
       constexpr SDL_Color selected_row{
           .r = 0x2a, .g = 0x36, .b = 0x4c, .a = 0xc0};
-      const SDL_FRect bar{x - 4.0F, cursor_y - 1.0F, width + 8.0F,
-                          text->LineHeight() + 2.0F};
+      const SDL_FRect bar_rect{x - 4.0F, cursor_y - 1.0F, row_width + 8.0F,
+                               text->LineHeight() + 2.0F};
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-      FillRoundedRect(renderer, bar, kChipRadius, selected_row);
+      FillRoundedRect(renderer, bar_rect, kChipRadius, selected_row);
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
     std::string label = i < equipped.size() && equipped[i]
                             ? std::string(strings::kSheetEquipped) + " "
                             : "  ";
     label += rows[i];
-    text->Draw(label, x, cursor_y, is_selected ? kInputText : kLogText, width);
+    text->Draw(label, x, cursor_y, is_selected ? kInputText : kLogText,
+               row_width);
     cursor_y += line;
+  }
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
   }
   return cursor_y;
 }

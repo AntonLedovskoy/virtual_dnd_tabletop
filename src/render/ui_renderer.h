@@ -15,6 +15,7 @@
 #include "core/exit_dialog.h"
 #include "core/log_history.h"
 #include "core/log_line.h"
+#include "core/scrollbar.h"
 #include "core/sheet.h"
 #include "core/text_field.h"
 #include "core/token.h"
@@ -30,6 +31,10 @@ class TextFieldCache;
 inline constexpr int kLogVisibleLines = 7;
 // Сколько строк прошлых сессий видно в модальном журнале.
 inline constexpr int kLogHistoryVisibleRows = 16;
+// Сколько строк списков видно одновременно: состояния, сцены, состав боя.
+inline constexpr std::size_t kConditionsVisibleRows = 8;
+inline constexpr std::size_t kVisibleSceneRows = 6;
+inline constexpr std::size_t kVisibleCombatRows = 14;
 // Сколько строк бестиария видно одновременно. Клавиши 1–9 бьют по строкам
 // окна, а не по всему файлу.
 inline constexpr std::size_t kBestiaryVisibleRows = 9;
@@ -41,15 +46,21 @@ inline constexpr std::size_t kSpellbookVisibleRows = 9;
 // логическом масштабе это его логические размеры, иначе — размер вывода.
 auto RenderSize(SDL_Renderer* renderer, int& width, int& height) -> bool;
 
+// Полоса прокрутки панели: дорожка и бегунок справа внутри рамки. geometry
+// приходит из core/scrollbar — из той же функции, что и попадание мышью.
+auto DrawScrollbar(SDL_Renderer* renderer, const ScrollbarMetrics& bar) -> void;
+
 // Нижняя панель с общим логом стола и строкой ввода чата. scroll — на
 // сколько строк прокручено вверх от самых свежих. hint — готовая контекстная
 // подсказка под строкой ввода (какие клавиши показать, решает App).
 // field — поле чата с кареткой и выделением; nullptr рисует строку как текст.
+// scrollbar, если задан, получает геометрию нарисованной полосы для мыши.
 // Возвращает верхнюю границу панели или 0, если она не нарисована.
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
                   TextFieldState* field, TextFieldCache& cache, double now,
-                  std::string_view hint, int scroll) -> float;
+                  std::string_view hint, int scroll,
+                  ScrollbarMetrics* scrollbar = nullptr) -> float;
 
 // Верх рамки поля ввода чата при активном наборе (нижняя панель нарисована
 // DrawLogPanel). На него опирается список автодополнения, чтобы стоять прямо
@@ -77,7 +88,8 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
 auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<HistoryLine>& lines,
                          const std::vector<std::size_t>& matches,
-                         std::string_view query, int scroll) -> void;
+                         std::string_view query, int scroll,
+                         ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Сколько строк журнала реально помещается при текущем размере окна и
 // масштабе: панель ужимается, а не вылезает за экран. Нужно App, чтобы
@@ -90,10 +102,13 @@ auto DrawInitiativePanel(SDL_Renderer* renderer, TextRenderer* text,
                          const Encounter& encounter) -> void;
 
 // Модальный состав боя: все токены стола, `[+]` — участник. selected —
-// строка списка; окно прокручивается вокруг неё.
+// строка списка, first_row — первая строка окна (полоса прокрутки двигает
+// её, выбор остаётся внутри окна).
 auto DrawCombatPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const std::vector<Token>& tokens,
-                     const Encounter& encounter, std::size_t selected) -> void;
+                     const Encounter& encounter, std::size_t selected,
+                     std::size_t first_row,
+                     ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Токен из панели инициативы под точкой; 0 — мимо панели.
 auto InitiativeTokenAt(SDL_Renderer* renderer, TextRenderer* text,
@@ -139,6 +154,13 @@ struct SheetEquipView {
   std::size_t armor_scroll = 0;
 };
 
+// Полосы прокрутки двух списков страницы «Снаряжение» (оружие и броня):
+// заполняются отрисовкой, App попадает по ним мышью.
+struct SheetEquipScrollbars {
+  ScrollbarMetrics weapons;
+  ScrollbarMetrics armors;
+};
+
 // Модальный лист персонажа или монстра. read_only — игрок только смотрит,
 // поля не подсвечиваются и не редактируются. Страница выводится из active:
 // «Основное», «Характеристики» или «Снаряжение». edit — поле активного поля
@@ -148,31 +170,35 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
                     TextFieldState* edit, TextFieldCache& cache, double now,
-                    const SheetEquipView& equipment = {}) -> void;
+                    const SheetEquipView& equipment = {},
+                    SheetEquipScrollbars* scrollbars = nullptr) -> void;
 
 // Модальный список бестиария. warning — проблема файла контента: строкой в
 // шапке панели, пустая строка — всё прочитано. first_row — первая строка
 // окна; в окне не больше kBestiaryVisibleRows записей.
 auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                        const std::vector<MonsterTemplate>& bestiary,
-                       const std::string& warning, std::size_t first_row)
-    -> void;
+                       const std::string& warning, std::size_t first_row,
+                       ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Модальная книга заклинаний выбранного токена (10.3): известные заклинания
 // из каталога контента, уровень ячейки для сотворения и выбор. slot_level —
 // 0 для заговора, 1..9 для ячейки; selected — строка в полном списке.
 auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
                         const std::vector<SpellProfile>& spells, int slot_level,
-                        std::size_t selected, std::size_t first_row) -> void;
+                        std::size_t selected, std::size_t first_row,
+                        ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Модальный список состояний выбранного токена. read_only — игрок только
-// смотрит, состояния и КС задаёт DM.
+// смотрит, состояния и КС задаёт DM. first_row — первая строка окна списка.
 auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const Token& token, const std::vector<Token>& tokens,
                          const std::vector<Condition>& conditions,
-                         bool read_only, std::size_t selected, bool edit_dc,
+                         bool read_only, std::size_t selected,
+                         std::size_t first_row, bool edit_dc,
                          const std::string& dc_buffer, bool edit_custom,
-                         const std::string& custom_buffer) -> void;
+                         const std::string& custom_buffer,
+                         ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Модальный список действий хода (2024): рывок, отход, уклонение и другие.
 // own_turn — ход этого токена и действие ещё не потрачено.
@@ -181,16 +207,18 @@ auto DrawActionsPanel(SDL_Renderer* renderer, TextRenderer* text,
 
 // Модальный список сцен кампании для DM: имя, заметка, активная и выбранная.
 // edit_label непустой, когда DM правит имя или заметку; status — сообщение
-// об ошибке вместо подсказки.
+// об ошибке вместо подсказки. first_row — первая строка окна.
 auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const std::vector<Scene>& scenes, std::size_t active,
-                     std::size_t selected, const std::string& edit_label,
+                     std::size_t selected, std::size_t first_row,
+                     const std::string& edit_label,
                      const std::string& edit_text, const std::string& status,
-                     std::string_view hint) -> void;
+                     std::string_view hint,
+                     ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Сцена под точкой в модальной панели сцен; kNoScene — мимо списка.
 auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
-                const std::vector<Scene>& scenes, std::size_t selected,
+                const std::vector<Scene>& scenes, std::size_t first_row,
                 float px, float py) -> std::size_t;
 
 // Баннер поверх стола: связь с хостом потеряна, идёт переподключение.

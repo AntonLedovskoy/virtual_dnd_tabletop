@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -27,6 +25,7 @@
 #include "core/units.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
@@ -93,7 +92,6 @@ auto DrawInitiativePanel(SDL_Renderer* renderer, TextRenderer* text,
   }
 }
 
-
 auto InitiativeTokenAt(SDL_Renderer* renderer, TextRenderer* text,
                        const std::vector<Token>& tokens,
                        const Encounter& encounter, float px, float py)
@@ -131,10 +129,14 @@ auto InitiativeTokenAt(SDL_Renderer* renderer, TextRenderer* text,
   return sorted[static_cast<std::size_t>(row)]->id;
 }
 
-
 auto DrawCombatPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const std::vector<Token>& tokens,
-                     const Encounter& encounter, std::size_t selected) -> void {
+                     const Encounter& encounter, std::size_t selected,
+                     std::size_t first_row, ScrollbarMetrics* scrollbar)
+    -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr || tokens.empty()) {
     return;
   }
@@ -166,15 +168,20 @@ auto DrawCombatPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(count, left, cursor_y, kHintText, content_width);
   cursor_y += text->LineHeight() + 10.0F;
 
-  // Окно прокрутки держит выбранный токен в середине списка.
+  // Начало окна задаёт полоса прокрутки; выбор приложение держит внутри окна.
   std::size_t first = 0;
   if (tokens.size() > kVisibleCombatRows) {
-    first = selected > kVisibleCombatRows / 2
-                ? selected - (kVisibleCombatRows / 2)
-                : 0;
-    first = std::min(first, tokens.size() - kVisibleCombatRows);
+    first = std::min(first_row, tokens.size() - kVisibleCombatRows);
   }
   const float line_step = text->LineHeight() + 4.0F;
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      tokens.size(), kVisibleCombatRows, first,
+      x + width - kScrollbarWidth - 14.0F, cursor_y, kScrollbarWidth,
+      static_cast<float>(kVisibleCombatRows) * line_step - 4.0F);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
+  }
   for (std::size_t row = 0; row < kVisibleCombatRows; ++row) {
     const std::size_t index = first + row;
     if (index >= tokens.size()) {

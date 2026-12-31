@@ -98,7 +98,11 @@ auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float {
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
                   TextFieldState* field, TextFieldCache& cache, double now,
-                  std::string_view hint, int scroll) -> float {
+                  std::string_view hint, int scroll,
+                  ScrollbarMetrics* scrollbar) -> float {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   int window_width = 0;
   int window_height = 0;
   if (!RenderSize(renderer, window_width, window_height)) {
@@ -156,6 +160,20 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
       text->Draw(line.text, x, y, kLogText, text_width);
     }
     y += static_cast<float>(line_height + kLineSpacing);
+  }
+  // Полоса справа внутри панели: прокрутка идёт от новых строк, а бегунок
+  // стоит по первой видимой строке сверху, как у остальных списков.
+  const float rows_height = static_cast<float>(
+      kLogVisibleLines * (line_height + kLineSpacing) - kLineSpacing);
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      static_cast<std::size_t>(total),
+      static_cast<std::size_t>(kLogVisibleLines),
+      static_cast<std::size_t>(max_scroll - offset),
+      static_cast<float>(window_width - kPadding) - kScrollbarWidth,
+      panel_top + static_cast<float>(kPadding), kScrollbarWidth, rows_height);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
   }
 
   const float input_y = layout.input_y;
@@ -217,7 +235,11 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
 auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<HistoryLine>& lines,
                          const std::vector<std::size_t>& matches,
-                         std::string_view query, int scroll) -> void {
+                         std::string_view query, int scroll,
+                         ScrollbarMetrics* scrollbar) -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -267,6 +289,15 @@ auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
   const int offset = std::clamp(scroll, 0, max_scroll);
   const int first = std::max(0, total - layout.rows - offset);
   const int last = std::min(total, first + layout.rows);
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      matches.size(), static_cast<std::size_t>(layout.rows),
+      static_cast<std::size_t>(max_scroll - offset),
+      x + width - kHistoryPadding + 4.0F, cursor_y, kScrollbarWidth,
+      std::max(1.0F, static_cast<float>(layout.rows) * line_height - 3.0F));
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
+  }
   for (int i = first; i < last; ++i) {
     const HistoryLine& line = lines[matches[static_cast<std::size_t>(i)]];
     if (line.header) {

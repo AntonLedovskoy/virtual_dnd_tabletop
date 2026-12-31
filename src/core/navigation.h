@@ -38,4 +38,20 @@ namespace dnd {
                              std::size_t count, std::size_t visible)
     -> std::size_t;
 
+// Начало окна, где строка row стоит по центру (сцены, состав боя); окно не
+// выходит за края списка. Короткий список — 0.
+[[nodiscard]] auto CenterWindow(std::size_t row, std::size_t count,
+                                std::size_t visible) -> std::size_t;
+
+// Начало окна, в котором строка row остаётся видимой при листании окнами
+// (состояния): окно прижимается к концу списка. Короткий список — 0.
+[[nodiscard]] auto FollowWindow(std::size_t row, std::size_t count,
+                                std::size_t visible) -> std::size_t;
+
+// Подтягивает выбор внутрь окна [first, first + visible): после прокрутки
+// полосы выбранная строка остаётся видимой.
+[[nodiscard]] auto ClampRowToWindow(std::size_t row, std::size_t first,
+                                    std::size_t count, std::size_t visible)
+    -> std::size_t;
+
 }  // namespace dnd

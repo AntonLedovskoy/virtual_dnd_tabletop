@@ -453,6 +453,9 @@ auto App::OpenEditorScenes() -> void {
   CancelEditorTokenRename();
   editor_state_.scenes_active_ = true;
   editor_state_.scenes_selected_ = editor_state_.scene_;
+  editor_state_.scenes_first_row_ =
+      FollowRow(editor_state_.scenes_selected_, 0, campaign_.scenes.size(),
+                kVisibleSceneRows);
   editor_state_.scenes_status_.Clear();
   editor_state_.scene_edit_ = false;
   editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
@@ -463,6 +466,7 @@ auto App::OpenEditorScenes() -> void {
 
 auto App::CloseEditorScenes() -> void {
   editor_state_.scenes_active_ = false;
+  editor_state_.scenes_first_row_ = 0;
   editor_state_.scenes_status_.Clear();
   CancelEditorSceneRename();
   editor_state_.delete_scene_.Clear();
@@ -475,11 +479,14 @@ auto App::HandleEditorScenesMouseDown(const SDL_MouseButtonEvent& button)
   }
   const std::size_t index =
       SceneRowAt(renderer_, text_.get(), campaign_.scenes,
-                 editor_state_.scenes_selected_, button.x, button.y);
+                 editor_state_.scenes_first_row_, button.x, button.y);
   if (index == kNoScene) {
     return;
   }
   editor_state_.scenes_selected_ = index;
+  editor_state_.scenes_first_row_ =
+      FollowRow(editor_state_.scenes_selected_, editor_state_.scenes_first_row_,
+                campaign_.scenes.size(), kVisibleSceneRows);
   editor_state_.scenes_status_.Clear();
   if (button.clicks >= 2) {
     SwitchEditorScene(index);
@@ -505,10 +512,16 @@ auto App::HandleEditorScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
     case SDLK_UP:
       editor_state_.scenes_selected_ = StepIndex(editor_state_.scenes_selected_,
                                                  -1, campaign_.scenes.size());
+      editor_state_.scenes_first_row_ = FollowRow(
+          editor_state_.scenes_selected_, editor_state_.scenes_first_row_,
+          campaign_.scenes.size(), kVisibleSceneRows);
       return;
     case SDLK_DOWN:
       editor_state_.scenes_selected_ =
           StepIndex(editor_state_.scenes_selected_, 1, campaign_.scenes.size());
+      editor_state_.scenes_first_row_ = FollowRow(
+          editor_state_.scenes_selected_, editor_state_.scenes_first_row_,
+          campaign_.scenes.size(), kVisibleSceneRows);
       return;
     case SDLK_RETURN:
     case SDLK_KP_ENTER:
@@ -644,6 +657,9 @@ auto App::DeleteEditorScene(std::size_t index) -> void {
   }
   campaign_.active = editor_state_.scene_;
   editor_state_.scenes_selected_ = next;
+  editor_state_.scenes_first_row_ =
+      FollowRow(editor_state_.scenes_selected_, editor_state_.scenes_first_row_,
+                campaign_.scenes.size(), kVisibleSceneRows);
   editor_state_.delete_token_.Clear();
   editor_state_.drag_token_ = 0;
   CancelEditorTokenRename();
@@ -709,6 +725,9 @@ auto App::CreateEditorScene() -> void {
   campaign_.active = campaign_.scenes.size() - 1;
   editor_state_.scene_ = campaign_.active;
   editor_state_.scenes_selected_ = editor_state_.scene_;
+  editor_state_.scenes_first_row_ =
+      FollowRow(editor_state_.scenes_selected_, editor_state_.scenes_first_row_,
+                campaign_.scenes.size(), kVisibleSceneRows);
   SaveCampaign();
   editor_state_.status_.Set(std::string(strings::kEditorSceneCreated) +
                             campaign_.scenes[editor_state_.scene_].name);

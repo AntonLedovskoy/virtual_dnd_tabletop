@@ -41,6 +41,7 @@
 #include "core/overlay.h"
 #include "core/overlay_io.h"
 #include "core/overlay_save.h"
+#include "core/scrollbar.h"
 #include "core/session_log.h"
 #include "core/sheet.h"
 #include "core/status_message.h"
@@ -92,6 +93,7 @@ struct EditorState {
   std::size_t scene_ = 0;
   bool scenes_active_ = false;
   std::size_t scenes_selected_ = 0;
+  std::size_t scenes_first_row_ = 0;
   StatusMessage scenes_status_;
   bool scene_edit_ = false;
   TextFieldState scene_edit_field_{kMaxSceneNameLength};
@@ -138,6 +140,21 @@ struct SheetState {
   // Активное поле листа: каретка, выделение, прокрутка, стек отмены и состав
   // IME. Правила поля — валидатор AcceptSheetCandidate.
   TextFieldState edit_;
+};
+
+// Какую прокрутку ведёт полоса под мышью: у каждой панели своя.
+enum class ScrollbarTarget : std::uint8_t {
+  kNone = 0,
+  kLog = 1,
+  kHistory = 2,
+  kBestiary = 3,
+  kSpellbook = 4,
+  kConditions = 5,
+  kCombat = 6,
+  kScenes = 7,
+  kEditorScenes = 8,
+  kSheetWeapons = 9,
+  kSheetArmors = 10,
 };
 
 class App {
@@ -338,6 +355,18 @@ class App {
   auto HandleMouseDown(const SDL_MouseButtonEvent& button) -> void;
   auto HandleMouseUp(const SDL_MouseButtonEvent& button) -> void;
   auto HandleMouseMotion(const SDL_MouseMotionEvent& motion) -> void;
+  // Полосы прокрутки панелей: попадание идёт по геометрии прошлого кадра
+  // (те же числа, что у отрисовки), клик по бегунку захватывает перетаскивание
+  // до MOUSE_UP, клик по дорожке перескакивает на новое место.
+  [[nodiscard]] auto HandleScrollbarMouseDown(float x, float y) -> bool;
+  [[nodiscard]] auto HandleScrollbarMouseUp() -> bool;
+  [[nodiscard]] auto HandleScrollbarMouseMotion(float y) -> bool;
+  auto CancelScrollbarDrag() -> void;
+  [[nodiscard]] auto ScrollbarOf(ScrollbarTarget target) const
+      -> const ScrollbarMetrics*;
+  auto ApplyScrollbarOffset(ScrollbarTarget target, std::size_t offset) -> void;
+  [[nodiscard]] auto TryGrabScrollbar(ScrollbarTarget target, float x, float y)
+      -> bool;
   auto HandleKeyDown(const SDL_KeyboardEvent& key) -> void;
   auto HandleDmHotkey(SDL_Keycode key) -> void;
   auto SubmitMove(Cell target, bool crawl = false, bool jump = false) -> void;
@@ -635,6 +664,7 @@ class App {
   TokenId conditions_token_id_ = 0;
   std::vector<Condition> conditions_draft_;
   std::size_t conditions_selected_ = 0;
+  std::size_t conditions_first_row_ = 0;
   bool conditions_dc_edit_ = false;
   // КД сохраняется числом 0..kMaxSaveDc: две цифры и запас.
   TextFieldState conditions_dc_field_{4};
@@ -649,9 +679,25 @@ class App {
   // Модальный состав боя: строка списка всех видимых токенов.
   bool combat_active_ = false;
   std::size_t combat_selected_ = 0;
+  std::size_t combat_first_row_ = 0;
 
   bool scenes_active_ = false;
   std::size_t scenes_selected_ = 0;
+  std::size_t scenes_first_row_ = 0;
+
+  // Геометрия полос последнего кадра: по ней же ловит мышь.
+  ScrollbarMetrics log_scrollbar_;
+  ScrollbarMetrics history_scrollbar_;
+  ScrollbarMetrics bestiary_scrollbar_;
+  ScrollbarMetrics spellbook_scrollbar_;
+  ScrollbarMetrics conditions_scrollbar_;
+  ScrollbarMetrics combat_scrollbar_;
+  ScrollbarMetrics scenes_scrollbar_;
+  ScrollbarMetrics editor_scenes_scrollbar_;
+  SheetEquipScrollbars sheet_scrollbars_;
+  ScrollbarTarget scrollbar_drag_ = ScrollbarTarget::kNone;
+  // На сколько пикселей курсор отстоит от верха бегунка при перетаскивании.
+  float scrollbar_grab_dy_ = 0.0F;
 
   // Модальная книга заклинаний выбранного токена (10.3): Z открывает, лист
   // известных заклинаний — из книги токена; 1–9 уровень ячейки, 0 заговор,

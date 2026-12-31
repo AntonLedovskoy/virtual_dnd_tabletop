@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -27,6 +25,7 @@
 #include "core/units.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
@@ -35,9 +34,14 @@ namespace dnd {
 auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const Token& token, const std::vector<Token>& tokens,
                          const std::vector<Condition>& conditions,
-                         bool read_only, std::size_t selected, bool edit_dc,
+                         bool read_only, std::size_t selected,
+                         std::size_t first_row, bool edit_dc,
                          const std::string& dc_buffer, bool edit_custom,
-                         const std::string& custom_buffer) -> void {
+                         const std::string& custom_buffer,
+                         ScrollbarMetrics* scrollbar) -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -77,20 +81,27 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(summary, left, cursor_y, kHintText, content_width);
 
   const auto& standard = DefaultConditions();
-  // Окно списка: восемь строк вокруг выбранной.
-  constexpr std::size_t visible_rows = 8;
+  // Окно списка: восемь строк; начало окна двигает полоса прокрутки, а выбор
+  // приложение держит внутри окна.
+  constexpr std::size_t visible_rows = kConditionsVisibleRows;
   std::size_t first = 0;
-  if (selected >= visible_rows) {
-    first = selected - visible_rows + 1;
-  }
-  if (standard.size() > visible_rows &&
-      first + visible_rows > standard.size()) {
-    first = standard.size() - visible_rows;
+  if (standard.size() > visible_rows) {
+    first = std::min(first_row, standard.size() - visible_rows);
   }
   const float list_top = y + 70.0F;
   // Левая колонка держит строку целиком: «> 11. [x] сбит с ног (до снятия,
   // КС 13 Тел)» — самое длинное состояние с КС.
   const float left_width = 300.0F;
+  // Полоса стоит вплотную к левой колонке: она листает палитру состояний, а
+  // не список «сейчас на токене» справа.
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      standard.size(), visible_rows, first, left + left_width + 6.0F, list_top,
+      kScrollbarWidth,
+      static_cast<float>(visible_rows) * (text->LineHeight() + 2.0F) - 2.0F);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
+  }
   auto row_y = list_top;
   for (std::size_t i = first; i < standard.size() && i < first + visible_rows;
        ++i) {
@@ -183,7 +194,6 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(std::string(strings::kConditionsPanelHint3), left,
              y + height - 22.0F, kHintText, content_width);
 }
-
 
 auto DrawActionsPanel(SDL_Renderer* renderer, TextRenderer* text,
                       const Token& token, bool own_turn) -> void {

@@ -76,7 +76,11 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
                     TextFieldState* edit, TextFieldCache& cache, double now,
-                    const SheetEquipView& equipment) -> void {
+                    const SheetEquipView& equipment,
+                    SheetEquipScrollbars* scrollbars) -> void {
+  if (scrollbars != nullptr) {
+    *scrollbars = SheetEquipScrollbars{};
+  }
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -360,12 +364,14 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     const float left_end = DrawEquipList(
         renderer, text, left, lists_top, list_width, strings::kSheetWeapons,
         weapon_rows, weapon_equipped, equipment.weapon_scroll,
-        equipment.weapon_row, active == SheetField::kEquipWeapon);
+        equipment.weapon_row, active == SheetField::kEquipWeapon,
+        scrollbars != nullptr ? &scrollbars->weapons : nullptr);
     const float right_end =
         DrawEquipList(renderer, text, left + list_width + 20.0F, lists_top,
                       list_width, strings::kSheetArmors, armor_rows,
                       armor_equipped, equipment.armor_scroll,
-                      equipment.armor_row, active == SheetField::kEquipArmor);
+                      equipment.armor_row, active == SheetField::kEquipArmor,
+                      scrollbars != nullptr ? &scrollbars->armors : nullptr);
     auto info_y = std::max(left_end, right_end) + 8.0F;
     const auto format_modifier = [](int value) -> std::string {
       return value > 0 ? "+" + std::to_string(value) : std::to_string(value);

@@ -244,7 +244,7 @@ auto App::DrawActiveSheet() -> void {
   DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_,
                  sheet_state_.text_, sheet_state_.read_only_,
                  &sheet_state_.edit_, sheet_field_cache_, NowSeconds(),
-                 equipment);
+                 equipment, &sheet_scrollbars_);
 }
 
 auto App::CloseSheet() -> void {

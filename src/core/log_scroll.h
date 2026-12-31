@@ -17,6 +17,9 @@ class LogScroll {
   auto OnAppend(std::size_t total_lines) -> void;
   // End — вернуться к новым строкам.
   auto ToNewest() -> void;
+  // Прыжок на заданный отступ от новых строк: им полоса прокрутки ставит
+  // бегунок туда, куда его перетащили. Отступ подрезается под лог.
+  auto SetOffset(int offset, std::size_t total_lines) -> void;
   // Меняет высоту страницы, например когда окно уменьшилось: отступ сразу
   // подрезается под новый размер.
   auto SetVisibleLines(int visible_lines) -> void;

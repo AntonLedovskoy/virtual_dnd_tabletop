@@ -60,6 +60,7 @@
 #include "core/password.h"
 #include "core/player_name.h"
 #include "core/scene_io.h"
+#include "core/scrollbar.h"
 #include "core/serialization.h"
 #include "core/session_crypto.h"
 #include "core/session_log.h"
@@ -258,6 +259,100 @@ auto TestLogScroll() -> void {
   window_scroll.SetVisibleLines(8);
   Expect(window_scroll.Offset() == 2,
          "a bigger page clamps the scroll position");
+
+  dnd::LogScroll jump(4);
+  jump.SetOffset(100, 20);
+  Expect(jump.Offset() == 16, "jumping sets the offset clamped to the log");
+  jump.SetOffset(-5, 20);
+  Expect(jump.Offset() == 0, "a negative jump returns to the newest line");
+}
+
+auto TestScrollbar() -> void {
+  using dnd::ScrollbarHit;
+  using dnd::ScrollbarMetrics;
+  // Список целиком в окне: полосы нет, бегунок нулевой.
+  const ScrollbarMetrics fit =
+      dnd::ComputeScrollbar(5, 7, 0, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(!fit.visible, "a list shorter than the window draws no scrollbar");
+  Expect(fit.thumb_h == 0.0F && fit.thumb_y == 0.0F,
+         "an absent scrollbar has no thumb");
+  const ScrollbarMetrics exact =
+      dnd::ComputeScrollbar(7, 7, 0, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(!exact.visible, "a list of exactly one page draws no scrollbar");
+  Expect(!dnd::ComputeScrollbar(10, 0, 0, 10.0F, 20.0F, 8.0F, 100.0F).visible,
+         "an empty window has no scrollbar");
+
+  // Середина длинного списка: бегунок ровно посередине дорожки.
+  const ScrollbarMetrics mid =
+      dnd::ComputeScrollbar(20, 10, 5, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(mid.visible, "a long list gets a scrollbar");
+  Expect(mid.max_offset == 10, "max offset is total minus window");
+  Expect(mid.thumb_h == 50.0F, "half the list visible takes half the track");
+  Expect(mid.thumb_y == 45.0F, "the middle offset centers the thumb");
+
+  // Начало и конец списка прижимают бегунок к краям дорожки.
+  const ScrollbarMetrics top =
+      dnd::ComputeScrollbar(20, 10, 0, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(top.thumb_y == 20.0F, "offset zero puts the thumb at the top");
+  const ScrollbarMetrics bottom =
+      dnd::ComputeScrollbar(20, 10, 99, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(bottom.offset == 10, "an offset past the end is clamped");
+  Expect(bottom.thumb_y == 70.0F,
+         "the last offset puts the thumb at the bottom edge");
+
+  // Очень длинный список: бегунок не тоньше минимума.
+  const ScrollbarMetrics tiny =
+      dnd::ComputeScrollbar(1000, 10, 0, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(tiny.thumb_h == dnd::kScrollbarMinThumb,
+         "a huge list keeps the minimum thumb height");
+
+  // Короче самой дорожки — бегунок не вылезает за неё.
+  const ScrollbarMetrics short_track =
+      dnd::ComputeScrollbar(10, 5, 0, 10.0F, 20.0F, 8.0F, 16.0F);
+  Expect(short_track.visible && short_track.thumb_h == 16.0F,
+         "a short track is all thumb");
+
+  // Попадание мышью: бегунок, дорожка, мимо.
+  Expect(dnd::ScrollbarHitTest(mid, 14.0F, 60.0F) == ScrollbarHit::kThumb,
+         "a point on the thumb hits the thumb");
+  Expect(dnd::ScrollbarHitTest(mid, 14.0F, 25.0F) == ScrollbarHit::kTrack,
+         "a point above the thumb hits the track");
+  Expect(dnd::ScrollbarHitTest(mid, 14.0F, 97.0F) == ScrollbarHit::kTrack,
+         "a point below the thumb hits the track");
+  Expect(dnd::ScrollbarHitTest(mid, 5.0F, 60.0F) == ScrollbarHit::kNone,
+         "a point left of the track hits nothing");
+  Expect(dnd::ScrollbarHitTest(mid, 14.0F, 130.0F) == ScrollbarHit::kNone,
+         "a point below the track hits nothing");
+  Expect(dnd::ScrollbarHitTest(fit, 14.0F, 60.0F) == ScrollbarHit::kNone,
+         "an absent scrollbar never hits");
+
+  // Курсор ведёт бегунок: центр дорожки — середина списка, края — начало и
+  // конец.
+  Expect(dnd::ScrollbarOffsetForY(mid, 70.0F) == 5,
+         "the track center maps to the middle offset");
+  Expect(dnd::ScrollbarOffsetForY(mid, 0.0F) == 0,
+         "above the track maps to the first row");
+  Expect(dnd::ScrollbarOffsetForY(mid, 200.0F) == 10,
+         "below the track maps to the last window");
+  Expect(dnd::ScrollbarOffsetForY(fit, 70.0F) == 0,
+         "an absent scrollbar maps to zero");
+
+  // Смена размера окна и длины списка пересчитывает бегунок.
+  const ScrollbarMetrics before =
+      dnd::ComputeScrollbar(20, 10, 5, 10.0F, 20.0F, 8.0F, 100.0F);
+  const ScrollbarMetrics taller =
+      dnd::ComputeScrollbar(20, 15, before.offset, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(taller.visible && taller.max_offset == 5,
+         "a taller window leaves less to scroll");
+  Expect(taller.thumb_h == 75.0F, "a taller window grows the thumb");
+  Expect(taller.offset == 5, "the current offset survives the resize");
+  const ScrollbarMetrics grown =
+      dnd::ComputeScrollbar(40, 15, taller.offset, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(grown.max_offset == 25 && grown.offset == 5,
+         "a longer list adds scroll range but keeps the offset");
+  const ScrollbarMetrics shrunk =
+      dnd::ComputeScrollbar(10, 15, grown.offset, 10.0F, 20.0F, 8.0F, 100.0F);
+  Expect(!shrunk.visible, "a list that fits again loses the scrollbar");
 }
 
 auto TestDeleteConfirm() -> void {
@@ -635,6 +730,35 @@ auto TestNavigation() -> void {
   Expect(dnd::ScrollWindow(1, 1, 9, 9) == 0,
          "a list of exactly one window does not scroll");
   Expect(dnd::ScrollWindow(4, 1, 20, 0) == 0, "an empty window starts at zero");
+
+  Expect(dnd::CenterWindow(0, 20, 6) == 0,
+         "centering the first row starts at zero");
+  Expect(dnd::CenterWindow(10, 20, 6) == 7,
+         "centering puts the row in the middle of the window");
+  Expect(dnd::CenterWindow(19, 20, 6) == 14,
+         "centering the last row stops at the end of the list");
+  Expect(dnd::CenterWindow(3, 5, 6) == 0, "a short list is centered at zero");
+  Expect(dnd::CenterWindow(10, 20, 0) == 0, "an empty window starts at zero");
+
+  Expect(dnd::FollowWindow(0, 20, 8) == 0, "a row inside the window keeps it");
+  Expect(dnd::FollowWindow(7, 20, 8) == 0,
+         "the last visible row keeps the window");
+  Expect(dnd::FollowWindow(8, 20, 8) == 1,
+         "stepping past the window scrolls it by one");
+  Expect(dnd::FollowWindow(19, 20, 8) == 12,
+         "the window stops at the end of the list");
+  Expect(dnd::FollowWindow(3, 5, 8) == 0, "a short list never scrolls");
+
+  Expect(dnd::ClampRowToWindow(2, 5, 20, 8) == 5,
+         "a scrolled-away row above the window moves to its first line");
+  Expect(dnd::ClampRowToWindow(15, 5, 20, 8) == 12,
+         "a row below the window moves to its last line");
+  Expect(dnd::ClampRowToWindow(7, 5, 20, 8) == 7,
+         "a visible row is left alone");
+  Expect(dnd::ClampRowToWindow(19, 99, 20, 8) == 19,
+         "a stale window start is clamped before keeping the row");
+  Expect(dnd::ClampRowToWindow(5, 0, 0, 8) == 0,
+         "an empty list clamps to zero");
 }
 
 auto TestEditorPaint() -> void {
@@ -946,6 +1070,7 @@ auto RunUiModelTests() -> void {
   TestCamera();
   TestAutosave();
   TestLogScroll();
+  TestScrollbar();
   TestDeleteConfirm();
   TestStatusMessage();
   TestMenuModel();

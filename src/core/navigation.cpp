@@ -89,4 +89,38 @@ auto FollowRow(std::size_t row, std::size_t first, std::size_t count,
   return std::min(first, count - visible);
 }
 
+auto CenterWindow(std::size_t row, std::size_t count, std::size_t visible)
+    -> std::size_t {
+  if (visible == 0 || count <= visible) {
+    return 0;
+  }
+  const std::size_t first = row > visible / 2 ? row - (visible / 2) : 0;
+  return std::min(first, count - visible);
+}
+
+auto FollowWindow(std::size_t row, std::size_t count, std::size_t visible)
+    -> std::size_t {
+  if (visible == 0 || count <= visible) {
+    return 0;
+  }
+  const std::size_t first = row >= visible ? row - visible + 1 : 0;
+  return std::min(first, count - visible);
+}
+
+auto ClampRowToWindow(std::size_t row, std::size_t first, std::size_t count,
+                      std::size_t visible) -> std::size_t {
+  if (count == 0 || visible == 0) {
+    return 0;
+  }
+  const std::size_t last_first = count > visible ? count - visible : 0;
+  const std::size_t start = std::min(first, last_first);
+  if (row < start) {
+    return start;
+  }
+  if (row >= start + visible) {
+    return std::min(start + visible - 1, count - 1);
+  }
+  return row;
+}
+
 }  // namespace dnd

@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/chat_command.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -65,6 +65,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | 4 | Полировка — **готово** | история команд в чате (`↑`/`↓` при пустом поле), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo вне полей), `Ctrl+Backspace` в полях редактора, композиция IME (`SDL_EVENT_TEXT_EDITING`); старые буфера полей листа/условий/инспектора/журнала переведены на `TextFieldState` | `core/chat_history.{h,cpp}`, `core/text_edit.{h,cpp}`, `core/text_field.{h,cpp}`, `core/number_input.{h,cpp}`, `core/sheet_update.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/*` | `TestChatHistory`, `TestUndo`, `TestTextFieldState` (композиция), `TestNumberInput`, `TestSheetTextInput` | сборка+ctest+tidy, снимки: чат `↑`/`↓`, `Ctrl+Z` в поле и вне, `Ctrl+Backspace` в редакторе — пройдено (IME живьём не проверялся: нет IME в системе) |
 | 5 | Сведение — **готово** | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor` (остался только в `grid_common.h` для доски), короткие подсказки панелей без многоточия, `core/ui_hint` (нижняя строка, разделение `kSpellbook`/`kSpellbookKeys`), справка `F1` в `strings.h`, инспектор редактора по правилу фокуса, таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `src/app/app_editor_map.cpp`, `README.md`, `tests/core_tests_ui_model.cpp` | `TestUiHint` (нет дублей, клавиши режимов не протекают в подсказку стола) | сборка+ctest+tidy, полный прогон + снимки — пройдено |
 | 6 | §11.12 автодополнение команд чата — **готово** | список команд по алфавиту прямо над полем ввода чата при строке с `/`: префикс без учёта регистра, скрытие DM-команд от игрока, `↑`/`↓` — выбор, `Enter` — подстановка (с пробелом, если команда ждёт аргумент), `Esc` — закрыть список; `core/chat_suggest` — один список имён и для `ParseChatCommand` | `core/chat_suggest.{h,cpp}`, `core/chat_command.cpp`, `render/ui_chat.cpp`, `render/ui_renderer.h`, `app/app.h`, `app/app_chat.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_text.h`, `app/strings.h`, `tests/core_tests_chat.cpp` | `TestChatSuggest` | сборка+ctest+tidy, снимки хост+клиент — пройдено |
+| 7 | §11.13 скроллбары в панелях — **готово** | видимая полоса прокрутки в панелях, которые листаются колесом и клавишами: `core/scrollbar` — геометрия бегунка, попадание и пересчёт смещения по курсору (одна на рисунок и мышь); `DrawScrollbar` на `FillRoundedRect` справа внутри рамки; клик по дорожке и перетаскивание бегунка с захватом на `MOUSE_DOWN`; колесо и клавиши двигают то же окно; строк не больше окна — полосы нет | `core/scrollbar.{h,cpp}`, `core/navigation.{h,cpp}`, `core/log_scroll.{h,cpp}`, `render/ui_scrollbar.cpp`, `render/ui_renderer.h`, `render/ui_*.cpp`, `app/app.h`, `app/app_events.cpp`, `app/app_panels.cpp`, `app/app_party.cpp`, `app/app_editor_map.cpp`, `app/app_sheet.cpp`, `app/app_lifecycle.cpp`, `tests/core_tests_ui_model.cpp` | `TestScrollbar` (+ `SetOffset`, `CenterWindow`/`FollowWindow`/`ClampRowToWindow`) | сборка+ctest+tidy, снимки хост+клиент+редактор — пройдено |
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
 но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
@@ -590,6 +591,57 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   при открытом списке закрывает только список. Клиент (копия `.exe` в отдельной
   папке — лок мьютекса держит один экземпляр на папку) — `/` показывает список
   без `/kick`, `/owner`, `/scene`, `/xp`, `/aoe`, `/map`; `/k` списка не даёт.
+
+## §11.13: скроллбары в панелях (готово)
+
+Панели, которые листаются колесом и клавишами, показывают полосу прокрутки
+справа внутри своей рамки: видно, что список длиннее окна и где он находится.
+
+- **Одна геометрия — `core/scrollbar`.** `ScrollbarMetrics{visible, total,
+  window, offset, max_offset, track_x/y/w/h, thumb_y/h}` и
+  `ComputeScrollbar(total, window, offset, track_x, track_y, track_w, track_h,
+  min_thumb = kScrollbarMinThumb)` (24 px): высота бегунка — доля окна (не
+  меньше минимума), позиция — доля `offset` от `max_offset`. `offset` — первая
+  видимая строка сверху; лог и журнал (`LogScroll`) держат отступ от свежих
+  строк, перевод — `max_offset - offset` (`LogScroll::SetOffset`).
+  `total <= window` → `visible = false`, полоса не рисуется. `ScrollbarHitTest`
+  (`kNone`/`kTrack`/`kThumb`, сначала бегунок), `ScrollbarOffsetForY(bar, y)` —
+  центр бегунка встаёт под курсор. Толщина `kScrollbarWidth` = 8.
+- **Окно и выбор.** `core/navigation`: `CenterWindow(row, count, visible)`,
+  `FollowWindow(row, count, visible)`, `ClampRowToWindow(row, first, count,
+  visible)` — клавиши, колесо и перетаскивание водят один `first_row`/`offset`,
+  выбор не уезжает из окна.
+- **Отрисовка.** `DrawScrollbar(renderer, bar)` (`render/ui_scrollbar.cpp`) —
+  дорожка и бегунок на `FillRoundedRect` с радиусом `track_w / 2`. Каждая
+  функция панели отдаёт наружу свои `ScrollbarMetrics` (новый выходной
+  параметр у `DrawLogPanel`, `DrawLogHistoryPanel`, `DrawBestiaryPanel`,
+  `DrawSpellbookPanel`, `DrawConditionsPanel`, `DrawScenesPanel`,
+  `DrawCombatPanel`; у листа — `SheetEquipScrollbars{weapons, armors}`), и `App`
+  проверяет попадание по той же копии. Панели больше не центрируют окно сами —
+  `first_row` приходит из `App`.
+- **Мышь в `App`.** `ScrollbarTarget` (`kNone`, `kLog`, `kHistory`,
+  `kBestiary`, `kSpellbook`, `kConditions`, `kCombat`, `kScenes`,
+  `kEditorScenes`, `kSheetWeapons`, `kSheetArmors`), `scrollbar_drag_`,
+  `scrollbar_grab_dy_`. `HandleScrollbarMouseDown` → `TryGrabScrollbar`:
+  клик по дорожке сразу перескакивает к точке и захватывает бегунок; drag
+  (`HandleScrollbarMouseMotion`) ставит центр бегунка под курсор;
+  `MOUSE_UP` и `WINDOW_FOCUS_LOST` снимают захват (`CancelScrollbarDrag`), как
+  `captured_widget_` в меню. Общий разбор стоит в начале `HandleEvent` (после
+  перевода координат), поэтому клик по полосе не выбирает строку и не тащит
+  токен; при активном чате полоса не перехватывает мышь.
+- **Панели:** лог, журнал `F3`, бестиарий `B`, книга заклинаний `U`, условия
+  `K` (левая колонка палитры из 16 строк при окне 8), сцены игры и редактора,
+  списки снаряжения листа (`L`), состав боя `Shift+T`. Колесо теперь листает и
+  там, где его раньше не было (условия, состав боя, сцены, редактор).
+- **Проверка:** `TestScrollbar` в `tests/core_tests_ui_model.cpp` — весь список
+  (полосы нет), одна страница, середина, конец, попадание, `ScrollbarOffsetForY`,
+  пересчёт при смене высоты окна и размера списка; плюс `SetOffset` в
+  `TestLogScroll` и `CenterWindow`/`FollowWindow`/`ClampRowToWindow`. Живой GUI
+  (хост + клиент + редактор): бегунок виден и двигается колесом,
+  перетаскиванием и кликом по дорожке в логе (хост и клиент), бестиарии
+  (17 монстров при окне 9), состояниях, сценах игры и редактора, снаряжении
+  листа и составе боя; короткий список (книга заклинаний без заклинаний)
+  полосы не рисует. Протокол и форматы не тронуты.
 
 ## Риски и подводные камни (закрыто 31.12.2026)
 

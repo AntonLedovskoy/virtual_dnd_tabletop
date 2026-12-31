@@ -226,6 +226,8 @@ auto App::OpenScenes() -> void {
   }
   scenes_active_ = true;
   scenes_selected_ = campaign_.active;
+  scenes_first_row_ = FollowRow(scenes_selected_, 0, campaign_.scenes.size(),
+                                kVisibleSceneRows);
   bestiary_active_ = false;
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
@@ -237,18 +239,23 @@ auto App::OpenScenes() -> void {
   chat_history_.Reset();
 }
 
-auto App::CloseScenes() -> void { scenes_active_ = false; }
+auto App::CloseScenes() -> void {
+  scenes_active_ = false;
+  scenes_first_row_ = 0;
+}
 
 auto App::HandleScenesMouseDown(const SDL_MouseButtonEvent& button) -> void {
   if (button.button != SDL_BUTTON_LEFT) {
     return;
   }
   const std::size_t index = SceneRowAt(renderer_, text_.get(), campaign_.scenes,
-                                       scenes_selected_, button.x, button.y);
+                                       scenes_first_row_, button.x, button.y);
   if (index == kNoScene) {
     return;
   }
   scenes_selected_ = index;
+  scenes_first_row_ = FollowRow(scenes_selected_, scenes_first_row_,
+                                campaign_.scenes.size(), kVisibleSceneRows);
   if (button.clicks >= 2) {
     CloseScenes();
     SwitchScene(index);
@@ -264,10 +271,14 @@ auto App::HandleScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
     case SDLK_UP:
       scenes_selected_ =
           StepIndex(scenes_selected_, -1, campaign_.scenes.size());
+      scenes_first_row_ = FollowRow(scenes_selected_, scenes_first_row_,
+                                    campaign_.scenes.size(), kVisibleSceneRows);
       return;
     case SDLK_DOWN:
       scenes_selected_ =
           StepIndex(scenes_selected_, 1, campaign_.scenes.size());
+      scenes_first_row_ = FollowRow(scenes_selected_, scenes_first_row_,
+                                    campaign_.scenes.size(), kVisibleSceneRows);
       return;
     case SDLK_RETURN:
     case SDLK_KP_ENTER: {

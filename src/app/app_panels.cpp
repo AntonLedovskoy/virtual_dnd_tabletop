@@ -266,6 +266,8 @@ auto App::ScrollSpellbook(int delta) -> void {
   const std::size_t total = SpellbookEntries().size();
   spellbook_first_row_ =
       ScrollWindow(spellbook_first_row_, delta, total, kSpellbookVisibleRows);
+  spellbook_selected_ = ClampRowToWindow(
+      spellbook_selected_, spellbook_first_row_, total, kSpellbookVisibleRows);
 }
 
 auto App::SpellbookEntries() const -> std::vector<SpellProfile> {
@@ -310,12 +312,18 @@ auto App::HandleSpellbookKeyDown(const SDL_KeyboardEvent& key) -> void {
       if (spellbook_selected_ > 0) {
         --spellbook_selected_;
       }
+      spellbook_first_row_ =
+          FollowRow(spellbook_selected_, spellbook_first_row_, spells.size(),
+                    kSpellbookVisibleRows);
       return;
     case SDLK_DOWN:
       if (total > 0 &&
           spellbook_selected_ < static_cast<std::size_t>(total) - 1) {
         ++spellbook_selected_;
       }
+      spellbook_first_row_ =
+          FollowRow(spellbook_selected_, spellbook_first_row_, spells.size(),
+                    kSpellbookVisibleRows);
       return;
     case SDLK_PAGEUP:
       ScrollSpellbook(-page);
@@ -429,6 +437,8 @@ auto App::OpenConditions() -> void {
       break;
     }
   }
+  conditions_first_row_ = FollowRow(conditions_selected_, 0, standard.size(),
+                                    kConditionsVisibleRows);
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   bestiary_active_ = false;
@@ -447,6 +457,7 @@ auto App::CloseConditions() -> void {
   conditions_custom_ignore_text_ = false;
   conditions_token_id_ = 0;
   conditions_draft_.clear();
+  conditions_first_row_ = 0;
 }
 
 auto App::OpenActions() -> void {
@@ -527,6 +538,8 @@ auto App::OpenCombat() -> void {
       break;
     }
   }
+  combat_first_row_ =
+      FollowRow(combat_selected_, 0, tokens.size(), kVisibleCombatRows);
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   conditions_active_ = false;
@@ -537,6 +550,7 @@ auto App::OpenCombat() -> void {
 auto App::CloseCombat() -> void {
   combat_active_ = false;
   combat_selected_ = 0;
+  combat_first_row_ = 0;
 }
 
 auto App::ToggleCombatParticipant() -> void {
@@ -566,10 +580,14 @@ auto App::HandleCombatKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
   if (key.key == SDLK_UP) {
     combat_selected_ = (combat_selected_ + count - 1) % count;
+    combat_first_row_ = FollowRow(combat_selected_, combat_first_row_, count,
+                                  kVisibleCombatRows);
     return;
   }
   if (key.key == SDLK_DOWN) {
     combat_selected_ = (combat_selected_ + 1) % count;
+    combat_first_row_ = FollowRow(combat_selected_, combat_first_row_, count,
+                                  kVisibleCombatRows);
     return;
   }
   if (key.key == SDLK_SPACE || key.key == SDLK_RETURN ||
@@ -587,6 +605,8 @@ auto App::ToggleCondition(int index, bool until_removed) -> void {
     return;
   }
   conditions_selected_ = static_cast<std::size_t>(index);
+  conditions_first_row_ = FollowRow(conditions_selected_, conditions_first_row_,
+                                    standard.size(), kConditionsVisibleRows);
   const DraftToggle result = ToggleDraftCondition(
       conditions_draft_, static_cast<std::size_t>(index), until_removed);
   if (result == DraftToggle::kExhaustionMax) {
@@ -693,10 +713,16 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
   const std::size_t count = DefaultConditions().size();
   if (key.key == SDLK_UP && count > 0) {
     conditions_selected_ = (conditions_selected_ + count - 1) % count;
+    conditions_first_row_ =
+        FollowRow(conditions_selected_, conditions_first_row_, count,
+                  kConditionsVisibleRows);
     return;
   }
   if (key.key == SDLK_DOWN && count > 0) {
     conditions_selected_ = (conditions_selected_ + 1) % count;
+    conditions_first_row_ =
+        FollowRow(conditions_selected_, conditions_first_row_, count,
+                  kConditionsVisibleRows);
     return;
   }
   if (key.key == SDLK_SPACE || key.key == SDLK_RETURN ||

@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -27,6 +25,7 @@
 #include "core/units.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
@@ -34,8 +33,11 @@ namespace dnd {
 
 auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                        const std::vector<MonsterTemplate>& bestiary,
-                       const std::string& warning, std::size_t first_row)
-    -> void {
+                       const std::string& warning, std::size_t first_row,
+                       ScrollbarMetrics* scrollbar) -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -87,6 +89,7 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                                  content_width) +
                8.0F;
   }
+  const float rows_top = cursor_y;
   for (std::size_t i = first; i < first + visible; ++i) {
     const MonsterTemplate& monster = bestiary[i];
     const std::string line =
@@ -96,6 +99,15 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
                                     monster.con_modifier));
     text->Draw(line, left, cursor_y, kLogText, content_width);
     cursor_y += text->LineHeight() + 2.0F;
+  }
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      total, kBestiaryVisibleRows, first, x + width - kScrollbarWidth - 12.0F,
+      rows_top, kScrollbarWidth,
+      static_cast<float>(kBestiaryVisibleRows) * (text->LineHeight() + 2.0F) -
+          2.0F);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
   }
   const float hint_y = y + height - 30.0F;
   if (scrollable) {
@@ -111,7 +123,11 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
 
 auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
                         const std::vector<SpellProfile>& spells, int slot_level,
-                        std::size_t selected, std::size_t first_row) -> void {
+                        std::size_t selected, std::size_t first_row,
+                        ScrollbarMetrics* scrollbar) -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -158,6 +174,7 @@ auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
                content_width);
     cursor_y += text->LineHeight() + 4.0F;
   }
+  const float rows_top = cursor_y;
   for (std::size_t i = first; i < first + visible; ++i) {
     const SpellProfile& spell = spells[i];
     const std::string mark = i == selected ? "» " : "  ";
@@ -171,6 +188,15 @@ auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
     line += ")";
     text->Draw(line, left, cursor_y, kLogText, content_width);
     cursor_y += text->LineHeight() + 2.0F;
+  }
+  const ScrollbarMetrics bar = ComputeScrollbar(
+      total, kSpellbookVisibleRows, first, x + width - kScrollbarWidth - 12.0F,
+      rows_top, kScrollbarWidth,
+      static_cast<float>(kSpellbookVisibleRows) * (text->LineHeight() + 2.0F) -
+          2.0F);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
   }
   const float hint_y = y + height - 30.0F;
   if (scrollable) {

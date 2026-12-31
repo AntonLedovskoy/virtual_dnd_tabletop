@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -251,6 +252,220 @@ auto App::HandleTextEditing(const SDL_TextEditingEvent& edit) -> void {
   field->Touch(NowSeconds());
 }
 
+auto App::ScrollbarOf(ScrollbarTarget target) const -> const ScrollbarMetrics* {
+  switch (target) {
+    case ScrollbarTarget::kLog:
+      return &log_scrollbar_;
+    case ScrollbarTarget::kHistory:
+      return &history_scrollbar_;
+    case ScrollbarTarget::kBestiary:
+      return &bestiary_scrollbar_;
+    case ScrollbarTarget::kSpellbook:
+      return &spellbook_scrollbar_;
+    case ScrollbarTarget::kConditions:
+      return &conditions_scrollbar_;
+    case ScrollbarTarget::kCombat:
+      return &combat_scrollbar_;
+    case ScrollbarTarget::kScenes:
+      return &scenes_scrollbar_;
+    case ScrollbarTarget::kEditorScenes:
+      return &editor_scenes_scrollbar_;
+    case ScrollbarTarget::kSheetWeapons:
+      return &sheet_scrollbars_.weapons;
+    case ScrollbarTarget::kSheetArmors:
+      return &sheet_scrollbars_.armors;
+    case ScrollbarTarget::kNone:
+      break;
+  }
+  return nullptr;
+}
+
+auto App::ApplyScrollbarOffset(ScrollbarTarget target, std::size_t offset)
+    -> void {
+  switch (target) {
+    case ScrollbarTarget::kLog: {
+      // У лога отступ считается от свежих строк, а бегунок — сверху списка.
+      const std::size_t total = view_.Log().size();
+      constexpr auto visible = static_cast<std::size_t>(kLogVisibleLines);
+      const std::size_t max_offset = total > visible ? total - visible : 0;
+      const std::size_t from_newest =
+          max_offset > offset ? max_offset - offset : 0;
+      log_scroll_.SetOffset(
+          static_cast<int>(std::min<std::size_t>(
+              from_newest,
+              static_cast<std::size_t>(std::numeric_limits<int>::max()))),
+          total);
+      break;
+    }
+    case ScrollbarTarget::kHistory: {
+      const std::size_t total = history_matches_.size();
+      const std::size_t visible = history_scrollbar_.window;
+      const std::size_t max_offset = total > visible ? total - visible : 0;
+      const std::size_t from_newest =
+          max_offset > offset ? max_offset - offset : 0;
+      history_scroll_.SetOffset(
+          static_cast<int>(std::min<std::size_t>(
+              from_newest,
+              static_cast<std::size_t>(std::numeric_limits<int>::max()))),
+          total);
+      break;
+    }
+    case ScrollbarTarget::kBestiary:
+      bestiary_first_row_ = offset;
+      break;
+    case ScrollbarTarget::kSpellbook:
+      spellbook_first_row_ = offset;
+      spellbook_selected_ =
+          ClampRowToWindow(spellbook_selected_, offset,
+                           SpellbookEntries().size(), kSpellbookVisibleRows);
+      break;
+    case ScrollbarTarget::kConditions:
+      conditions_first_row_ = offset;
+      conditions_selected_ =
+          ClampRowToWindow(conditions_selected_, offset,
+                           DefaultConditions().size(), kConditionsVisibleRows);
+      break;
+    case ScrollbarTarget::kCombat:
+      combat_first_row_ = offset;
+      combat_selected_ = ClampRowToWindow(
+          combat_selected_, offset, view_.Tokens().size(), kVisibleCombatRows);
+      break;
+    case ScrollbarTarget::kScenes:
+      scenes_first_row_ = offset;
+      scenes_selected_ = ClampRowToWindow(
+          scenes_selected_, offset, campaign_.scenes.size(), kVisibleSceneRows);
+      break;
+    case ScrollbarTarget::kEditorScenes:
+      editor_state_.scenes_first_row_ = offset;
+      editor_state_.scenes_selected_ =
+          ClampRowToWindow(editor_state_.scenes_selected_, offset,
+                           campaign_.scenes.size(), kVisibleSceneRows);
+      break;
+    case ScrollbarTarget::kSheetWeapons:
+      sheet_state_.weapon_scroll_ = offset;
+      sheet_state_.weapon_row_ =
+          ClampRowToWindow(sheet_state_.weapon_row_, offset, weapons_.size(),
+                           kEquipmentVisibleRows);
+      break;
+    case ScrollbarTarget::kSheetArmors:
+      sheet_state_.armor_scroll_ = offset;
+      sheet_state_.armor_row_ =
+          ClampRowToWindow(sheet_state_.armor_row_, offset, armors_.size(),
+                           kEquipmentVisibleRows);
+      break;
+    case ScrollbarTarget::kNone:
+      break;
+  }
+}
+
+auto App::TryGrabScrollbar(ScrollbarTarget target, float x, float y) -> bool {
+  const ScrollbarMetrics* bar = ScrollbarOf(target);
+  if (bar == nullptr || !bar->visible) {
+    return false;
+  }
+  const ScrollbarHit hit = ScrollbarHitTest(*bar, x, y);
+  if (hit == ScrollbarHit::kNone) {
+    return false;
+  }
+  std::size_t offset = bar->offset;
+  if (hit == ScrollbarHit::kTrack) {
+    // Клик по дорожке перескакивает: центр бегунка встаёт под курсор.
+    offset = ScrollbarOffsetForY(*bar, y);
+    ApplyScrollbarOffset(target, offset);
+  }
+  const float travel = bar->track_h - bar->thumb_h;
+  const float thumb_y =
+      bar->track_y + (bar->max_offset > 0
+                          ? travel * static_cast<float>(offset) /
+                                static_cast<float>(bar->max_offset)
+                          : 0.0F);
+  scrollbar_drag_ = target;
+  scrollbar_grab_dy_ = y - thumb_y;
+  return true;
+}
+
+auto App::HandleScrollbarMouseDown(float x, float y) -> bool {
+  if (scrollbar_drag_ != ScrollbarTarget::kNone) {
+    return true;
+  }
+  if (exit_confirm_active_ || help_active_) {
+    return false;
+  }
+  if (history_active_ && in_game_ && !in_editor_) {
+    return TryGrabScrollbar(ScrollbarTarget::kHistory, x, y);
+  }
+  if (sheet_state_.active_) {
+    return TryGrabScrollbar(ScrollbarTarget::kSheetWeapons, x, y) ||
+           TryGrabScrollbar(ScrollbarTarget::kSheetArmors, x, y);
+  }
+  if (in_game_ && !in_editor_) {
+    if (chat_.Active()) {
+      return false;
+    }
+    if (conditions_active_) {
+      return TryGrabScrollbar(ScrollbarTarget::kConditions, x, y);
+    }
+    if (actions_active_) {
+      return false;
+    }
+    if (combat_active_) {
+      return TryGrabScrollbar(ScrollbarTarget::kCombat, x, y);
+    }
+    if (spellbook_active_) {
+      return TryGrabScrollbar(ScrollbarTarget::kSpellbook, x, y);
+    }
+    if (bestiary_active_) {
+      return TryGrabScrollbar(ScrollbarTarget::kBestiary, x, y);
+    }
+    if (scenes_active_) {
+      return TryGrabScrollbar(ScrollbarTarget::kScenes, x, y);
+    }
+    return TryGrabScrollbar(ScrollbarTarget::kLog, x, y);
+  }
+  if (in_editor_) {
+    if (editor_state_.background_edit_ || editor_state_.inspector_active_ ||
+        editor_state_.token_edit_) {
+      return false;
+    }
+    if (editor_state_.scenes_active_) {
+      return editor_state_.scene_edit_
+                 ? false
+                 : TryGrabScrollbar(ScrollbarTarget::kEditorScenes, x, y);
+    }
+    if (bestiary_active_) {
+      return TryGrabScrollbar(ScrollbarTarget::kBestiary, x, y);
+    }
+  }
+  return false;
+}
+
+auto App::HandleScrollbarMouseUp() -> bool {
+  if (scrollbar_drag_ == ScrollbarTarget::kNone) {
+    return false;
+  }
+  scrollbar_drag_ = ScrollbarTarget::kNone;
+  return true;
+}
+
+auto App::HandleScrollbarMouseMotion(float y) -> bool {
+  if (scrollbar_drag_ == ScrollbarTarget::kNone) {
+    return false;
+  }
+  const ScrollbarMetrics* bar = ScrollbarOf(scrollbar_drag_);
+  if (bar == nullptr || !bar->visible) {
+    scrollbar_drag_ = ScrollbarTarget::kNone;
+    return false;
+  }
+  // Бегунок тянется так, чтобы точка захвата осталась под курсором.
+  const float cursor = y - scrollbar_grab_dy_ + (bar->thumb_h / 2.0F);
+  ApplyScrollbarOffset(scrollbar_drag_, ScrollbarOffsetForY(*bar, cursor));
+  return true;
+}
+
+auto App::CancelScrollbarDrag() -> void {
+  scrollbar_drag_ = ScrollbarTarget::kNone;
+}
+
 auto App::HandleEvent(SDL_Event event) -> void {
   // События мыши приходят в координатах окна: при масштабе интерфейса
   // переводим их в координаты отрисовки, иначе панели не попадут под курсор.
@@ -291,6 +506,31 @@ auto App::HandleEvent(SDL_Event event) -> void {
       CycleUiScale(-static_cast<int>(kUiScales.size()));
       return;
     }
+  }
+  // Полоса прокрутки панели забирает мышь раньше самой панели и стола: клик
+  // по ней не должен выбирать строку или тащить токен.
+  switch (event.type) {
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      if (event.button.button == SDL_BUTTON_LEFT &&
+          HandleScrollbarMouseDown(event.button.x, event.button.y)) {
+        return;
+      }
+      break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      if (event.button.button == SDL_BUTTON_LEFT && HandleScrollbarMouseUp()) {
+        return;
+      }
+      break;
+    case SDL_EVENT_MOUSE_MOTION:
+      if (HandleScrollbarMouseMotion(event.motion.y)) {
+        return;
+      }
+      break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      CancelScrollbarDrag();
+      break;
+    default:
+      break;
   }
   // Подтверждение выхода — верхняя модальная панель стола: пока она открыта,
   // остальной ввод не проходит. Мышь работает по кнопкам диалога, клавиши —
@@ -402,6 +642,18 @@ auto App::HandleEvent(SDL_Event event) -> void {
       case SDL_EVENT_KEY_DOWN:
         HandleConditionsKeyDown(event.key);
         break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.y != 0.0F) {
+          // Колесо вверх листает к началу списка, как в бестиарии.
+          const std::size_t total = DefaultConditions().size();
+          conditions_first_row_ =
+              ScrollWindow(conditions_first_row_, event.wheel.y > 0.0F ? -1 : 1,
+                           total, kConditionsVisibleRows);
+          conditions_selected_ =
+              ClampRowToWindow(conditions_selected_, conditions_first_row_,
+                               total, kConditionsVisibleRows);
+        }
+        break;
       case SDL_EVENT_MOUSE_MOTION:
         // Панель открыта, но `S` берёт источник по токену под курсором:
         // позиция мыши должна обновляться и под панелью.
@@ -422,8 +674,22 @@ auto App::HandleEvent(SDL_Event event) -> void {
   }
 
   if (combat_active_) {
-    if (event.type == SDL_EVENT_KEY_DOWN) {
-      HandleCombatKeyDown(event.key);
+    switch (event.type) {
+      case SDL_EVENT_KEY_DOWN:
+        HandleCombatKeyDown(event.key);
+        break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.y != 0.0F) {
+          const std::size_t total = view_.Tokens().size();
+          combat_first_row_ =
+              ScrollWindow(combat_first_row_, event.wheel.y > 0.0F ? -1 : 1,
+                           total, kVisibleCombatRows);
+          combat_selected_ = ClampRowToWindow(
+              combat_selected_, combat_first_row_, total, kVisibleCombatRows);
+        }
+        break;
+      default:
+        break;
     }
     return;
   }
@@ -478,6 +744,16 @@ auto App::HandleEvent(SDL_Event event) -> void {
       case SDL_EVENT_KEY_DOWN:
         HandleScenesKeyDown(event.key);
         break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        if (event.wheel.y != 0.0F) {
+          const std::size_t total = campaign_.scenes.size();
+          scenes_first_row_ =
+              ScrollWindow(scenes_first_row_, event.wheel.y > 0.0F ? -1 : 1,
+                           total, kVisibleSceneRows);
+          scenes_selected_ = ClampRowToWindow(
+              scenes_selected_, scenes_first_row_, total, kVisibleSceneRows);
+        }
+        break;
       default:
         break;
     }
@@ -527,6 +803,17 @@ auto App::HandleEvent(SDL_Event event) -> void {
           break;
         case SDL_EVENT_KEY_DOWN:
           HandleEditorScenesKeyDown(event.key);
+          break;
+        case SDL_EVENT_MOUSE_WHEEL:
+          if (event.wheel.y != 0.0F) {
+            const std::size_t total = campaign_.scenes.size();
+            editor_state_.scenes_first_row_ = ScrollWindow(
+                editor_state_.scenes_first_row_, event.wheel.y > 0.0F ? -1 : 1,
+                total, kVisibleSceneRows);
+            editor_state_.scenes_selected_ = ClampRowToWindow(
+                editor_state_.scenes_selected_, editor_state_.scenes_first_row_,
+                total, kVisibleSceneRows);
+          }
           break;
         default:
           break;
