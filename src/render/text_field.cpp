@@ -159,9 +159,15 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
   if (rect.w <= 0.0F || rect.h <= 0.0F) {
     return;
   }
-  DrawPanelBox(renderer, rect, style.background,
-               view.focused ? style.border_focused : style.border,
-               kFieldRadius);
+  // Рамка фокуса — два пикселя: у однопиксельной рамки на дуге скругления нет
+  // ни одного пикселя с полным покрытием, и угол выглядит выщербленным.
+  if (view.focused) {
+    FillRoundedRect(renderer, rect, kFieldRadius, style.background);
+    StrokeRoundedRect(renderer, rect, kFieldRadius, 2.0F * kShapeBorder,
+                      style.border_focused);
+  } else {
+    DrawPanelBox(renderer, rect, style.background, style.border, kFieldRadius);
+  }
   if (!view.label.empty()) {
     text->Draw(view.label, rect.x, rect.y - 24.0F,
                view.focused ? style.border_focused : style.placeholder, rect.w);

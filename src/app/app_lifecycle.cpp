@@ -740,9 +740,9 @@ auto App::Iterate() -> void {
     // Вид кнопок и кольцо фокуса берутся из машин: синхронизация перед
     // отрисовкой подхватывает busy, ход загрузки обновления и диалог версий.
     SyncMenuButtons();
-    DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_, menu_focus_,
-             NowSeconds(), local_addresses_, MenuUpdateState(),
-             MenuMismatchState(), menu_buttons_);
+    DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_, NowSeconds(),
+             local_addresses_, MenuUpdateState(), MenuMismatchState(),
+             menu_buttons_);
     SDL_RenderPresent(renderer_);
     return;
   }

@@ -359,7 +359,7 @@ auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect {
 }
 
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
-              MenuFieldCaches& caches, int focus, double now,
+              MenuFieldCaches& caches, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch,
               const std::array<ButtonState, kMenuWidgetCount>& buttons)
@@ -528,23 +528,6 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
   const float tab_hint_y = status_bottom + 10.0F;
   text->Draw(std::string(strings::kTabHint), panel_x + 40.0F, tab_hint_y, kHint,
              field_width);
-
-  // Кольцо фокуса: видно, какой виджет заберёт Enter, Space и стрелки. Клик
-  // и Tab ставят его на вкладки, поля и кнопку действия. У кнопок кольцо
-  // рисует сам DrawButton (параметр focused), здесь остаются только поля —
-  // у них рамка фокуса рисуется внутри поля, а кольцо снаружи.
-  const std::span<const MenuFocusItem> ring_chain = MenuFocusChain(state.tab);
-  if (FocusIndexValid(focus, static_cast<int>(ring_chain.size()))) {
-    const MenuFocusItem& item = ring_chain[static_cast<std::size_t>(focus)];
-    if (item.field != MenuField::kNone) {
-      const SDL_FRect target = MenuFieldRect(layout, item.field);
-      const SDL_FRect ring{.x = target.x - 2.0F,
-                           .y = target.y - 2.0F,
-                           .w = target.w + 4.0F,
-                           .h = target.h + 4.0F};
-      StrokeRoundedRect(renderer, ring, kButtonRadius, 2.0F, kActive);
-    }
-  }
 
   DrawMismatch(renderer, text, layout, mismatch, buttons);
 }

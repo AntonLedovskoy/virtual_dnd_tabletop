@@ -104,19 +104,19 @@ struct MenuFieldCaches {
   TextFieldCache password;
 };
 
-// Прямоугольник поля меню: попадание мышью, окно IME, кольцо фокуса и
+// Прямоугольник поля меню: попадание мышью, окно IME, рамка фокуса и
 // отрисовка берут одну геометрию из ComputeMenuLayout.
 auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect;
 
 // now — время для мигания каретки. Прокрутка полей правится здесь же: каретка
 // не должна уезжать за край, а метрики известны только отрисовке.
-// focus — индекс виджета в MenuFocusChain: по нему рисуется кольцо фокуса
-// полей. buttons — фаза 3: вид, наведение и фокус кнопок и строк
-// кампании/партии берутся из одного массива состояний, который гоняет App по
-// событиям мыши и по смене фокуса (кольцо кнопки живёт в машине, а не в этом
-// параметре).
+// buttons — фаза 3: вид, наведение и фокус кнопок и строк кампании/партии
+// берутся из одного массива состояний, который гоняет App по событиям мыши и
+// по смене фокуса. У полей фокус живёт в самом поле (`TextFieldState::focused`)
+// и виден по его двухпиксельной рамке, поэтому индекс фокуса сюда не
+// передаётся.
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
-              MenuFieldCaches& caches, int focus, double now,
+              MenuFieldCaches& caches, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch,
               const std::array<ButtonState, kMenuWidgetCount>& buttons) -> void;
