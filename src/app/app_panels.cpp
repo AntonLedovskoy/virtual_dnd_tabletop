@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -27,6 +27,7 @@
 #include "core/bestiary.h"
 #include "core/clock.h"
 #include "core/conditions.h"
+#include "core/conditions_draft.h"
 #include "core/damage.h"
 #include "core/dice.h"
 #include "core/editor_token.h"
@@ -35,6 +36,7 @@
 #include "core/light.h"
 #include "core/movement.h"
 #include "core/navigation.h"
+#include "core/number_input.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_io.h"
@@ -78,7 +80,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -118,7 +119,6 @@ auto App::FindSelectedToken() const -> const Token* {
   return nullptr;
 }
 
-
 auto App::PlayerHasCharacter() const -> bool {
   return std::ranges::any_of(
       view_.Tokens(), [this](const Token& token) -> bool {
@@ -126,7 +126,6 @@ auto App::PlayerHasCharacter() const -> bool {
                SamePlayerName(token.owner, options_.player_name);
       });
 }
-
 
 auto App::ClaimSelectedToken() -> void {
   const Token* token = FindSelectedToken();
@@ -174,7 +173,6 @@ auto App::ClaimSelectedToken() -> void {
   SendCommand(ClaimToken{.id = token->id});
 }
 
-
 auto App::ReleaseSelectedToken() -> void {
   // Освобождать персонажа может только DM: у игрока от этого пропадал обзор.
   if (!IsDm()) {
@@ -194,7 +192,6 @@ auto App::ReleaseSelectedToken() -> void {
   SendCommand(ReleaseToken{.id = token->id});
 }
 
-
 auto App::CanEditToken(const Token& token) const -> bool {
   if (options_.mode == AppMode::kHost) {
     return true;
@@ -207,16 +204,13 @@ auto App::CanEditToken(const Token& token) const -> bool {
          SamePlayerName(token.owner, options_.player_name);
 }
 
-
 auto App::CanOpenSheet(const Token& token) const -> bool {
   return token.kind == TokenKind::kPlayer || CanEditToken(token);
 }
 
-
 auto App::IsDm() const -> bool {
   return options_.mode == AppMode::kHost || client_is_dm_;
 }
-
 
 auto App::OpenBestiary() -> void {
   if (!in_editor_ && options_.mode != AppMode::kHost) {
@@ -233,12 +227,10 @@ auto App::OpenBestiary() -> void {
   combat_active_ = false;
 }
 
-
 auto App::ScrollBestiary(int delta) -> void {
   bestiary_first_row_ = ScrollWindow(bestiary_first_row_, delta,
                                      bestiary_.size(), kBestiaryVisibleRows);
 }
-
 
 auto App::HandleBestiaryKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.key == SDLK_ESCAPE || key.key == SDLK_B) {
@@ -271,13 +263,11 @@ auto App::HandleBestiaryKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
 }
 
-
 auto App::ScrollSpellbook(int delta) -> void {
   const std::size_t total = SpellbookEntries().size();
   spellbook_first_row_ =
       ScrollWindow(spellbook_first_row_, delta, total, kSpellbookVisibleRows);
 }
-
 
 auto App::SpellbookEntries() const -> std::vector<SpellProfile> {
   const Token* token = FindSelectedToken();
@@ -286,7 +276,6 @@ auto App::SpellbookEntries() const -> std::vector<SpellProfile> {
   }
   return token->spells;
 }
-
 
 auto App::OpenSpellbook() -> void {
   if (options_.mode != AppMode::kHost) {
@@ -308,7 +297,6 @@ auto App::OpenSpellbook() -> void {
   actions_active_ = false;
   combat_active_ = false;
 }
-
 
 auto App::HandleSpellbookKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.key == SDLK_ESCAPE || key.key == SDLK_U) {
@@ -362,7 +350,6 @@ auto App::HandleSpellbookKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
 }
 
-
 auto App::SpawnBestiary(int index, bool group) -> void {
   if (in_editor_) {
     SpawnEditorBestiary(index, group);
@@ -415,7 +402,6 @@ auto App::SpawnBestiary(int index, bool group) -> void {
   bestiary_active_ = false;
 }
 
-
 auto App::OpenConditions() -> void {
   const Token* token = FindSelectedToken();
   if (token == nullptr) {
@@ -448,7 +434,6 @@ auto App::OpenConditions() -> void {
   actions_active_ = false;
 }
 
-
 auto App::CloseConditions() -> void {
   conditions_active_ = false;
   conditions_read_only_ = false;
@@ -460,7 +445,6 @@ auto App::CloseConditions() -> void {
   conditions_token_id_ = 0;
   conditions_draft_.clear();
 }
-
 
 auto App::OpenActions() -> void {
   const Token* token = FindSelectedToken();
@@ -480,12 +464,10 @@ auto App::OpenActions() -> void {
   bestiary_active_ = false;
 }
 
-
 auto App::CloseActions() -> void {
   actions_active_ = false;
   actions_token_id_ = 0;
 }
-
 
 auto App::HandleActionsKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.repeat) {
@@ -515,7 +497,6 @@ auto App::HandleActionsKeyDown(const SDL_KeyboardEvent& key) -> void {
     CloseActions();
   }
 }
-
 
 auto App::OpenCombat() -> void {
   if (options_.mode != AppMode::kHost) {
@@ -550,12 +531,10 @@ auto App::OpenCombat() -> void {
   bestiary_active_ = false;
 }
 
-
 auto App::CloseCombat() -> void {
   combat_active_ = false;
   combat_selected_ = 0;
 }
-
 
 auto App::ToggleCombatParticipant() -> void {
   const std::vector<Token>& tokens = view_.Tokens();
@@ -568,7 +547,6 @@ auto App::ToggleCombatParticipant() -> void {
       std::ranges::find(encounter.order, token.id) != encounter.order.end();
   SendCommand(SetEncounterComposition{.id = token.id, .joined = !joined});
 }
-
 
 auto App::HandleCombatKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.repeat && key.key != SDLK_UP && key.key != SDLK_DOWN) {
@@ -597,7 +575,6 @@ auto App::HandleCombatKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
 }
 
-
 auto App::ToggleCondition(int index, bool until_removed) -> void {
   if (conditions_read_only_) {
     return;
@@ -607,27 +584,14 @@ auto App::ToggleCondition(int index, bool until_removed) -> void {
     return;
   }
   conditions_selected_ = static_cast<std::size_t>(index);
-  const std::string& condition = standard[static_cast<std::size_t>(index)];
-  if (condition == kExhaustion) {
-    // Каждое включение истощения добавляет уровень, выше шестого нельзя.
-    if (ExhaustionLevel(conditions_draft_) >= kMaxExhaustionLevel) {
-      view_.AddLocalLine(std::string(strings::kConditionExhaustionMax));
-      return;
-    }
-    conditions_draft_.emplace_back(condition);
-    SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                  .conditions = conditions_draft_});
+  const DraftToggle result = ToggleDraftCondition(
+      conditions_draft_, static_cast<std::size_t>(index), until_removed);
+  if (result == DraftToggle::kExhaustionMax) {
+    view_.AddLocalLine(std::string(strings::kConditionExhaustionMax));
     return;
   }
-  const auto it = std::ranges::find_if(
-      conditions_draft_, [&condition](const Condition& item) -> bool {
-        return item.name == condition;
-      });
-  if (it == conditions_draft_.end()) {
-    conditions_draft_.emplace_back(
-        condition, until_removed ? 0 : kDefaultConditionSeconds);
-  } else {
-    conditions_draft_.erase(it);
+  if (result == DraftToggle::kInvalid) {
+    return;
   }
   SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
                                 .conditions = conditions_draft_});
@@ -643,19 +607,15 @@ auto App::SetConditionSourceFromCursor() -> void {
     return;
   }
   const std::string& name = standard[conditions_selected_];
-  const auto it = std::ranges::find_if(
-      conditions_draft_,
-      [&name](const Condition& item) -> bool { return item.name == name; });
-  if (it == conditions_draft_.end()) {
+  const TokenId source = TokenAt(CellFromPixel(mouse_x_, mouse_y_));
+  if (!SetDraftConditionSource(conditions_draft_, name,
+                               source == conditions_token_id_ ? 0 : source)) {
     view_.AddLocalLine(std::string(strings::kConditionDcNeedActive));
     return;
   }
-  const TokenId source = TokenAt(CellFromPixel(mouse_x_, mouse_y_));
   if (source == 0 || source == conditions_token_id_) {
-    it->source_id = 0;
     view_.AddLocalLine(std::string(strings::kConditionSourceCleared));
   } else {
-    it->source_id = source;
     for (const Token& token : view_.Tokens()) {
       if (token.id == source) {
         view_.AddLocalLine(std::string(strings::kConditionSourcePrompt) +
@@ -673,39 +633,22 @@ auto App::RemoveExhaustionLevelFromDraft() -> void {
   if (conditions_read_only_) {
     return;
   }
-  const auto it = std::ranges::find_if(
-      conditions_draft_,
-      [](const Condition& item) -> bool { return item.name == kExhaustion; });
-  if (it == conditions_draft_.end()) {
+  if (!RemoveDraftExhaustion(conditions_draft_)) {
     return;
   }
-  conditions_draft_.erase(it);
   SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
                                 .conditions = conditions_draft_});
 }
 
 
 auto App::ApplyConditionCustom(bool until_removed) -> void {
-  std::string name = conditions_custom_buffer_;
-  while (!name.empty() && name.front() == ' ') {
-    name.erase(name.begin());
-  }
-  while (!name.empty() && name.back() == ' ') {
-    name.pop_back();
-  }
-  TruncateUtf8(name, kMaxConditionNameBytes);
+  const std::string name = NormalizeConditionName(conditions_custom_buffer_);
   conditions_custom_edit_ = false;
   conditions_custom_buffer_.clear();
   if (name.empty() || conditions_read_only_) {
     return;
   }
-  const auto exists = std::ranges::any_of(
-      conditions_draft_,
-      [&name](const Condition& item) -> bool { return item.name == name; });
-  if (!exists) {
-    conditions_draft_.emplace_back(
-        name, until_removed ? 0 : kDefaultConditionSeconds);
-  }
+  AddDraftCondition(conditions_draft_, name, until_removed);
   SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
                                 .conditions = conditions_draft_});
 }
@@ -802,7 +745,6 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
 }
 
-
 auto App::HandleConditionsTextInput(const char* text) -> void {
   if (text == nullptr || conditions_read_only_) {
     return;
@@ -820,23 +762,13 @@ auto App::HandleConditionsTextInput(const char* text) -> void {
   }
 }
 
-
 auto App::ApplyConditionDc() -> void {
   const auto& standard = DefaultConditions();
   if (!std::cmp_greater_equal(conditions_selected_, standard.size())) {
     const std::string& name = standard[conditions_selected_];
-    const auto it = std::ranges::find_if(
-        conditions_draft_,
-        [&name](const Condition& item) -> bool { return item.name == name; });
-    if (it == conditions_draft_.end()) {
+    if (!SetDraftConditionDc(conditions_draft_, name, conditions_dc_buffer_)) {
       view_.AddLocalLine(std::string(strings::kConditionDcNeedActive));
     } else {
-      int dc = 0;
-      if (!conditions_dc_buffer_.empty() &&
-          !ParseNumber(conditions_dc_buffer_, dc)) {
-        dc = 0;
-      }
-      it->save_dc = std::clamp(dc, 0, kMaxSaveDc);
       SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
                                     .conditions = conditions_draft_});
     }
@@ -849,7 +781,6 @@ auto App::ApplyConditionDc() -> void {
 auto App::SendAoe(const AoeTemplate& aoe) -> void {
   SendCommand(SetAoe{.aoe = aoe});
 }
-
 
 auto App::UpdateAoeFromCursor() -> void {
   if (!aoe_mode_) {
@@ -869,7 +800,6 @@ auto App::UpdateAoeFromCursor() -> void {
   aoe.origin = cell;
   SendAoe(aoe);
 }
-
 
 auto App::ToggleAoeMode() -> void {
   if (options_.mode != AppMode::kHost) {
@@ -895,7 +825,6 @@ auto App::ToggleAoeMode() -> void {
   aoe_mode_ = true;
 }
 
-
 auto App::ClearAoe() -> void {
   aoe_mode_ = false;
   if (options_.mode != AppMode::kHost) {
@@ -908,7 +837,6 @@ auto App::ClearAoe() -> void {
   aoe.shape = AoeShape::kNone;
   SendAoe(aoe);
 }
-
 
 auto App::HandleAoeKeyDown(const SDL_KeyboardEvent& key) -> bool {
   if (!aoe_mode_ || options_.mode != AppMode::kHost) {
@@ -954,7 +882,6 @@ auto App::HandleAoeKeyDown(const SDL_KeyboardEvent& key) -> bool {
   }
 }
 
-
 auto App::CycleSelectedColor() -> void {
   const Token* token = FindSelectedToken();
   if (token == nullptr) {
@@ -967,7 +894,6 @@ auto App::CycleSelectedColor() -> void {
   }
   SendCommand(SetTokenColor{.id = token->id, .color = NextTokenColor(*token)});
 }
-
 
 auto App::AdjustSelectedHp(int delta) -> void {
   if (selected_id_ == 0) {
@@ -983,7 +909,6 @@ auto App::AdjustSelectedHp(int delta) -> void {
   }
 }
 
-
 auto App::AdjustSelectedInitiative(int delta) -> void {
   if (selected_id_ == 0) {
     return;
@@ -997,7 +922,6 @@ auto App::AdjustSelectedInitiative(int delta) -> void {
     return;
   }
 }
-
 
 auto App::ApplyOutcome(PeerId from, const CommandOutcome& outcome) -> void {
   if (!outcome.accepted) {
@@ -1043,7 +967,6 @@ auto App::ApplyOutcome(PeerId from, const CommandOutcome& outcome) -> void {
   }
 }
 
-
 auto App::OpenLogHistory() -> void {
   // Сначала сбрасываем буфер: в файле должны быть строки этого кадра.
   FlushSessionLog();
@@ -1058,14 +981,12 @@ auto App::OpenLogHistory() -> void {
   chat_.Close();
 }
 
-
 auto App::CloseLogHistory() -> void {
   history_active_ = false;
   history_query_.clear();
   history_matches_.clear();
   history_lines_.clear();
 }
-
 
 auto App::RequestDeleteSelectedToken() -> void {
   if (selected_id_ == 0) {

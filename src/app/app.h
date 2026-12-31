@@ -73,23 +73,6 @@ enum class EditorPaintMode : std::uint8_t {
   kErase = 2,
 };
 
-// Поля инспектора клетки в редакторе: Tab/↑↓ выбирают, ←→ меняют.
-enum class InspectorField : std::uint8_t {
-  kWater = 0,
-  kCurrentDir = 1,
-  kCurrentStrength = 2,
-  kHazard = 3,
-  kRoad = 4,
-  kClimb = 5,
-  kSlippery = 6,
-  kCoverSide = 7,
-  kCoverLevel = 8,
-  kLight = 9,
-  kObscurement = 10,
-  kCount = 11,
-};
-inline constexpr InspectorField kInspectorFields = InspectorField::kCount;
-
 // Владеет окном/рендерером SDL и связывает ввод с командами, локальным
 // авторитетным GameServer и ClientView. Режим хоста обслуживает удалённых
 // клиентов по TCP; режим клиента работает с удалённым хостом без локального

@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -41,6 +41,7 @@
 #include "core/scene_light.h"
 #include "core/skills.h"
 #include "core/ui_hint.h"
+#include "core/ui_scale.h"
 #include "core/units.h"
 #include "core/update.h"
 #include "core/utf8.h"
@@ -65,19 +66,9 @@ constexpr int kMapHeight = 12;
 constexpr int kSightRadius = 0;
 
 constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
-
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
 constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
-
 
 constexpr TokenId kHeroId = 1;
 
@@ -119,10 +110,8 @@ auto App::ApplyUiScale() -> void {
   const float requested = kUiScales[static_cast<std::size_t>(ui_scale_index_)];
   // Меню не ужимается: если панель 640x660 с полями не влезает в логический
   // экран, масштаб выше 100% обрезал бы её сверху и снизу.
-  const bool fits =
-      static_cast<float>(width) >= kMenuMinWidthLogical * requested &&
-      static_cast<float>(height) >= kMenuMinHeightLogical * requested;
-  const float scale = fits ? requested : 1.0F;
+  const bool fits = UiScaleFits(requested, width, height);
+  const float scale = EffectiveUiScale(requested, width, height);
   if (!fits) {
     SDL_Log("ui scale %.0f%% does not fit the window; keeping 100%%",
             requested * 100.0F);
@@ -138,10 +127,8 @@ auto App::ApplyUiScale() -> void {
     SDL_SetRenderLogicalPresentation(renderer_, 0, 0,
                                      SDL_LOGICAL_PRESENTATION_DISABLED);
   } else {
-    const int logical_width =
-        std::max(1, static_cast<int>(static_cast<float>(width) / scale));
-    const int logical_height =
-        std::max(1, static_cast<int>(static_cast<float>(height) / scale));
+    const auto [logical_width, logical_height] =
+        UiScaleLogicalSize(width, height, scale);
     if (!SDL_SetRenderLogicalPresentation(renderer_, logical_width,
                                           logical_height,
                                           SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
@@ -162,16 +149,12 @@ auto App::ApplyUiScale() -> void {
   UpdateWindowMinimumSize();
 }
 
-
 auto App::UpdateWindowMinimumSize() -> void {
   if (window_ == nullptr) {
     return;
   }
   const float requested = kUiScales[static_cast<std::size_t>(ui_scale_index_)];
-  const int min_width = std::max(
-      1, static_cast<int>(std::ceil(kMenuMinWidthLogical * requested)));
-  const int min_height = std::max(
-      1, static_cast<int>(std::ceil(kMenuMinHeightLogical * requested)));
+  const auto [min_width, min_height] = UiScaleWindowMinimum(requested);
   SDL_SetWindowMinimumSize(window_, min_width, min_height);
   int current_width = 0;
   int current_height = 0;
@@ -185,18 +168,14 @@ auto App::UpdateWindowMinimumSize() -> void {
                     std::max(current_height, min_height));
 }
 
-
 auto App::CycleUiScale(int steps) -> void {
-  const int count = static_cast<int>(kUiScales.size());
-  ui_scale_index_ = std::clamp(ui_scale_index_ + steps, 0, count - 1);
+  ui_scale_index_ = StepUiScaleIndex(ui_scale_index_, steps);
   ApplyUiScale();
   if (in_game_ && !in_editor_) {
-    const auto percent = static_cast<int>(
-        kUiScales[static_cast<std::size_t>(ui_scale_index_)] * 100.0F);
+    const int percent = UiScalePercent(ui_scale_index_);
     view_.AddLocalLine("Масштаб интерфейса: " + std::to_string(percent) + "%");
   }
 }
-
 
 auto App::BackgroundTexture(std::string_view image) -> SDL_Texture* {
   if (image == background_texture_name_) {
@@ -215,7 +194,6 @@ auto App::BackgroundTexture(std::string_view image) -> SDL_Texture* {
   return background_texture_;
 }
 
-
 auto App::PortraitTexture(const std::string& image) -> SDL_Texture* {
   if (image.empty() || !IsSafeImageName(image)) {
     return nullptr;
@@ -231,7 +209,6 @@ auto App::PortraitTexture(const std::string& image) -> SDL_Texture* {
   return texture;
 }
 
-
 auto App::DrawBackground(const GridMap& map, const MapBackground& background)
     -> void {
   SDL_Texture* texture = BackgroundTexture(background.image);
@@ -246,7 +223,6 @@ auto App::DrawBackground(const GridMap& map, const MapBackground& background)
               SDL_Color{.r = 0xff, .g = 0x90, .b = 0x90, .a = SDL_ALPHA_OPAQUE},
               640.0F);
 }
-
 
 auto App::BottomHintText() const -> std::string {
   const bool is_client = options_.mode == AppMode::kClient;

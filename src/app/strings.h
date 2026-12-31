@@ -600,11 +600,20 @@ inline constexpr std::string_view kDamageUsage =
     "Использование: /damage 7 или /heal 5";
 inline constexpr std::string_view kAoeUsage =
     "Использование: /aoe 2d6 15 (урон и сложность спасброска)";
+inline constexpr std::string_view kAoeChatDmOnly =
+    "Урон по области наносит только DM";
 inline constexpr std::string_view kRevealUsage =
     "Использование: /reveal или /unreveal (область под курсором), "
     "/reveal off — скрыть всё";
 inline constexpr std::string_view kRevealDmOnly =
     "Области столу открывает только DM";
+inline constexpr std::string_view kRevealOffMap =
+    "Менять видимость можно только на клетках карты";
+inline constexpr std::string_view kDeathSaveZeroHp =
+    "Спасбросок от смерти нужен при 0 HP";
+inline constexpr std::string_view kStabilizeDmOnly = "Стабилизирует только DM";
+inline constexpr std::string_view kStabilizeZeroHp =
+    "Стабилизировать можно только при 0 HP";
 inline constexpr std::string_view kXpUsage =
     "Использование: /xp 300 или /xp 300 all";
 inline constexpr std::string_view kXpDmOnly = "Опыт начисляет только DM";
@@ -614,6 +623,7 @@ inline constexpr std::string_view kTimeDmOnly =
     "Время вне боя двигает только DM";
 inline constexpr std::string_view kRestUsage =
     "Использование: /rest, /rest 2 (до двух костей), /longrest";
+inline constexpr std::string_view kRestDmOnly = "Отдых объявляет только DM";
 inline constexpr std::string_view kFallUsage =
     "Использование: /fall 30 (высота падения в футах)";
 inline constexpr std::string_view kFallDmOnly = "Падение объявляет только DM";

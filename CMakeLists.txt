@@ -124,14 +124,17 @@ add_library(dnd_core STATIC
   src/core/chacha20.cpp
   src/core/chat_command.cpp
   src/core/chat_input.cpp
+  src/core/chat_route.cpp
   src/core/client_view.cpp
   src/core/conditions.cpp
+  src/core/conditions_draft.cpp
   src/core/content_library.cpp
   src/core/content_parser.cpp
   src/core/spell_catalog.cpp
   src/core/damage.cpp
   src/core/delete_confirm.cpp
   src/core/dice.cpp
+  src/core/editor_inspector.cpp
   src/core/editor_paint.cpp
   src/core/editor_token.cpp
   src/core/equipment.cpp
@@ -162,6 +165,7 @@ add_library(dnd_core STATIC
   src/core/monster_catalog.cpp
   src/core/movement.cpp
   src/core/navigation.cpp
+  src/core/number_input.cpp
   src/core/overlay.cpp
   src/core/overlay_io.cpp
   src/core/overlay_save.cpp
@@ -178,9 +182,11 @@ add_library(dnd_core STATIC
   src/core/session_log.cpp
   src/core/sha256.cpp
   src/core/sheet.cpp
+  src/core/sheet_update.cpp
   src/core/skills.cpp
   src/core/status_message.cpp
   src/core/ui_hint.cpp
+  src/core/ui_scale.cpp
   src/core/update.cpp
   src/core/utf8.cpp
   src/core/version.cpp
@@ -334,6 +340,7 @@ add_executable(dnd_core_tests
   tests/core_tests_protocol.cpp
   tests/core_tests_crypto.cpp
   tests/core_tests_ui_model.cpp
+tests/core_tests_app_logic.cpp
 )
 target_link_libraries(dnd_core_tests PRIVATE dnd_core)
 target_compile_options(dnd_core_tests PRIVATE ${DND_WARNINGS})

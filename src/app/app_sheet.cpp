@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -39,6 +39,7 @@
 #include "core/player_name.h"
 #include "core/scene_io.h"
 #include "core/scene_light.h"
+#include "core/sheet_update.h"
 #include "core/skills.h"
 #include "core/ui_hint.h"
 #include "core/units.h"
@@ -77,7 +78,6 @@ constexpr float kMenuMinHeightLogical = 720.0F;
 constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
-
 
 constexpr TokenId kHeroId = 1;
 
@@ -138,11 +138,9 @@ auto App::OpenSheet() -> void {
   LoadSheetFields(*token);
 }
 
-
 auto App::LoadSheetFields(const Token& token) -> void {
   sheet_state_.text_ = FormatSheetText(token);
 }
-
 
 auto App::ShowStatus(std::string_view message) -> void {
   if (in_editor_) {
@@ -151,7 +149,6 @@ auto App::ShowStatus(std::string_view message) -> void {
   }
   view_.AddLocalLine(std::string(message));
 }
-
 
 auto App::SheetToken() const -> const Token* {
   if (in_editor_) {
@@ -164,7 +161,6 @@ auto App::SheetToken() const -> const Token* {
   }
   return nullptr;
 }
-
 
 auto App::DrawActiveSheet() -> void {
   if (!sheet_state_.active_) {
@@ -184,17 +180,15 @@ auto App::DrawActiveSheet() -> void {
     equipment.weapon_scroll = sheet_state_.weapon_scroll_;
     equipment.armor_scroll = sheet_state_.armor_scroll_;
   }
-  DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_, sheet_state_.text_,
-                 sheet_state_.read_only_, equipment);
+  DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_,
+                 sheet_state_.text_, sheet_state_.read_only_, equipment);
 }
-
 
 auto App::CloseSheet() -> void {
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   sheet_state_.token_id_ = 0;
 }
-
 
 auto App::SaveSheet() -> void {
   if (sheet_state_.read_only_) {
@@ -212,7 +206,8 @@ auto App::SaveSheet() -> void {
       return;
     }
     ApplySheetValues(*token, values);
-    editor_state_.status_.Set(std::string(strings::kEditorSheetSaved) + token->name);
+    editor_state_.status_.Set(std::string(strings::kEditorSheetSaved) +
+                              token->name);
     CloseSheet();
     return;
   }
@@ -250,7 +245,6 @@ auto App::SaveSheet() -> void {
       .save_proficiency = values.save_proficiencies});
   CloseSheet();
 }
-
 
 auto App::ReadSheetValues(SheetValues& values) -> bool {
   const SheetError error = ParseSheetValues(sheet_state_.text_, values);
@@ -309,7 +303,6 @@ auto App::ReadSheetValues(SheetValues& values) -> bool {
   return false;
 }
 
-
 auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
   const Token* attacker = FindSelectedToken();
   if (attacker == nullptr) {
@@ -354,7 +347,6 @@ auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
                           .reaction = reaction});
 }
 
-
 auto App::CycleAttackProfile(int delta) -> void {
   const Token* token = FindSelectedToken();
   if (token == nullptr) {
@@ -382,7 +374,6 @@ auto App::CycleAttackProfile(int delta) -> void {
   SendCommand(SelectAttack{.id = token->id, .index = index});
 }
 
-
 auto App::RollSave() -> void {
   const Token* token = FindSelectedToken();
   if (token == nullptr) {
@@ -397,7 +388,6 @@ auto App::RollSave() -> void {
   });
 }
 
-
 auto App::RollInitiative() -> void {
   const Token* token = FindSelectedToken();
   if (token == nullptr) {
@@ -409,57 +399,11 @@ auto App::RollInitiative() -> void {
                      .label = RollLabel("Инициатива", token->name)});
 }
 
-
 auto App::HandleSheetTextInput(const char* text) -> void {
   if (text == nullptr || sheet_state_.read_only_) {
     return;
   }
-  if (SheetFieldLocked(sheet_state_.text_, sheet_state_.field_)) {
-    return;
-  }
-  std::string* buffer = SheetFieldText(sheet_state_.text_, sheet_state_.field_);
-  if (buffer == nullptr) {
-    // Переключатели «Авто HP» и «Считать по характеристикам» меняются
-    // пробелом или стрелками.
-    return;
-  }
-  if (sheet_state_.field_ == SheetField::kHitDie) {
-    AppendHitDieText(*buffer, text);
-    return;
-  }
-  if (sheet_state_.field_ == SheetField::kMaxHp &&
-      (sheet_state_.text_.auto_hp == "да" || sheet_state_.text_.auto_hp == "1")) {
-    return;
-  }
-  if (sheet_state_.field_ == SheetField::kDamage) {
-    std::string candidate = *buffer;
-    candidate += text;
-    if (IsDamageProfilePrefix(candidate) && candidate.size() <= 64) {
-      *buffer = std::move(candidate);
-    }
-    return;
-  }
-  if (sheet_state_.field_ == SheetField::kResist ||
-      sheet_state_.field_ == SheetField::kVulnerable ||
-      sheet_state_.field_ == SheetField::kImmune) {
-    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_state_.field_));
-    return;
-  }
-  if (sheet_state_.field_ == SheetField::kProficiencies ||
-      sheet_state_.field_ == SheetField::kSaveProficiencies) {
-    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_state_.field_));
-    return;
-  }
-  if (sheet_state_.field_ == SheetField::kNotes) {
-    AppendUtf8(*buffer, text, SheetFieldTextLimit(sheet_state_.field_));
-    return;
-  }
-  const std::optional<SheetNumberBounds> bounds =
-      SheetFieldBounds(sheet_state_.field_);
-  if (bounds.has_value()) {
-    AppendBoundedNumber(*buffer, text, bounds->minimum, bounds->maximum,
-                        bounds->allow_negative);
-  }
+  ApplySheetTextInput(sheet_state_.text_, sheet_state_.field_, text);
 }
 
 
@@ -509,35 +453,26 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
        sheet_state_.field_ == SheetField::kAbilityMode) &&
       (key.key == SDLK_SPACE || key.key == SDLK_LEFT ||
        key.key == SDLK_RIGHT)) {
-    std::string& toggle = sheet_state_.field_ == SheetField::kAutoHp
-                              ? sheet_state_.text_.auto_hp
-                              : sheet_state_.text_.ability_mode;
-    toggle = toggle == "да" ? "нет" : "да";
+    ToggleSheetFlag(sheet_state_.text_, sheet_state_.field_);
     return;
   }
   if (key.key != SDLK_BACKSPACE) {
     return;
   }
-  if (SheetFieldLocked(sheet_state_.text_, sheet_state_.field_)) {
-    return;
-  }
-  if (std::string* buffer = SheetFieldText(sheet_state_.text_, sheet_state_.field_);
-      buffer != nullptr) {
-    EraseLastCodePoint(*buffer);
-  }
+  BackspaceSheetText(sheet_state_.text_, sheet_state_.field_);
 }
 
 
 auto App::ScrollSheetEquipment(int delta) -> void {
   if (sheet_state_.field_ == SheetField::kEquipWeapon) {
-    sheet_state_.weapon_scroll_ = ScrollWindow(sheet_state_.weapon_scroll_, delta,
-                                        weapons_.size(), kEquipmentVisibleRows);
+    sheet_state_.weapon_scroll_ =
+        ScrollWindow(sheet_state_.weapon_scroll_, delta, weapons_.size(),
+                     kEquipmentVisibleRows);
     return;
   }
-  sheet_state_.armor_scroll_ = ScrollWindow(sheet_state_.armor_scroll_, delta, armors_.size(),
-                                     kEquipmentVisibleRows);
+  sheet_state_.armor_scroll_ = ScrollWindow(
+      sheet_state_.armor_scroll_, delta, armors_.size(), kEquipmentVisibleRows);
 }
-
 
 auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
   if (SheetPageOf(sheet_state_.field_) != SheetPage::kEquipment) {
@@ -552,13 +487,17 @@ auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
   if (key.key == SDLK_UP || key.key == SDLK_DOWN) {
     const int delta = key.key == SDLK_UP ? -1 : 1;
     if (sheet_state_.field_ == SheetField::kEquipWeapon) {
-      sheet_state_.weapon_row_ = StepIndex(sheet_state_.weapon_row_, delta, weapons_.size());
-      sheet_state_.weapon_scroll_ = FollowRow(sheet_state_.weapon_row_, sheet_state_.weapon_scroll_,
-                                       weapons_.size(), kEquipmentVisibleRows);
+      sheet_state_.weapon_row_ =
+          StepIndex(sheet_state_.weapon_row_, delta, weapons_.size());
+      sheet_state_.weapon_scroll_ =
+          FollowRow(sheet_state_.weapon_row_, sheet_state_.weapon_scroll_,
+                    weapons_.size(), kEquipmentVisibleRows);
     } else {
-      sheet_state_.armor_row_ = StepIndex(sheet_state_.armor_row_, delta, armors_.size());
-      sheet_state_.armor_scroll_ = FollowRow(sheet_state_.armor_row_, sheet_state_.armor_scroll_,
-                                      armors_.size(), kEquipmentVisibleRows);
+      sheet_state_.armor_row_ =
+          StepIndex(sheet_state_.armor_row_, delta, armors_.size());
+      sheet_state_.armor_scroll_ =
+          FollowRow(sheet_state_.armor_row_, sheet_state_.armor_scroll_,
+                    armors_.size(), kEquipmentVisibleRows);
     }
     return true;
   }
@@ -576,7 +515,6 @@ auto App::HandleSheetEquipmentKey(const SDL_KeyboardEvent& key) -> bool {
   }
   return false;
 }
-
 
 auto App::ApplySheetEquipmentRow() -> void {
   const Token* token = SheetToken();

@@ -102,35 +102,6 @@ inline auto AssetPath(std::string_view name) -> std::filesystem::path {
   return BaseDirectory() / std::string(name);
 }
 
-inline auto ParseNumber(std::string_view text, int& value) -> bool {
-  if (text.empty()) {
-    return false;
-  }
-  int parsed = 0;
-  const auto result =
-      std::from_chars(text.data(), text.data() + text.size(), parsed);
-  if (result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
-      parsed <= 0) {
-    return false;
-  }
-  value = parsed;
-  return true;
-}
-
-inline auto ParseSignedNumber(std::string_view text, int& value) -> bool {
-  if (text.empty()) {
-    return false;
-  }
-  int parsed = 0;
-  const auto result =
-      std::from_chars(text.data(), text.data() + text.size(), parsed);
-  if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
-    return false;
-  }
-  value = parsed;
-  return true;
-}
-
 // Подсказка для команды, которую не удалось разобрать.
 
 inline auto ChatUsageText(ChatCommandError error) -> std::string_view {
@@ -177,56 +148,6 @@ inline auto ChatUsageText(ChatCommandError error) -> std::string_view {
       break;
   }
   return {};
-}
-
-// Добавляет цифры (и минус, если он разрешён) из text в buffer, пропуская
-// всё остальное и не выпуская значение за пределы minimum..maximum.
-
-inline auto AppendBoundedNumber(std::string& buffer, const char* text,
-                                int minimum, int maximum, bool allow_negative)
-    -> void {
-  if (text == nullptr) {
-    return;
-  }
-  for (const char* it = text; *it != '\0'; ++it) {
-    const bool digit = *it >= '0' && *it <= '9';
-    const bool sign = allow_negative && *it == '-' && buffer.empty();
-    if (!digit && !sign) {
-      continue;
-    }
-    std::string candidate = buffer;
-    candidate.push_back(*it);
-    if (candidate == "-") {
-      buffer = std::move(candidate);
-      continue;
-    }
-    int value = 0;
-    if (ParseSignedNumber(candidate, value) && value >= minimum &&
-        value <= maximum) {
-      buffer = std::move(candidate);
-    }
-  }
-}
-
-// Ввод кости хитов в записи правил: одна латинская «d» в начале и цифры,
-// пока запись остаётся началом d6, d8, d10 или d12. Простое число тоже
-// допустимо.
-
-inline auto AppendHitDieText(std::string& buffer, const char* text) -> void {
-  if (text == nullptr) {
-    return;
-  }
-  for (const char* it = text; *it != '\0'; ++it) {
-    const bool digit = *it >= '0' && *it <= '9';
-    if (!digit && *it != 'd' && *it != 'D') {
-      continue;
-    }
-    std::string candidate = buffer;
-    candidate.push_back(*it);
-    if (IsHitDiePrefix(candidate)) {
-      buffer = std::move(candidate);
-    }
-  }
 }
 
 // Подпись броска с именем того, кто бросает: в общем логе видно, к кому

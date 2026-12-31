@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,12 +18,14 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
 #include "core/abilities.h"
 #include "core/attack.h"
 #include "core/bestiary.h"
+#include "core/chat_route.h"
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/damage.h"
@@ -78,7 +79,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -106,12 +106,60 @@ constexpr std::size_t kMaxLabelBytes = 64;
 
 #include "app/app_text.h"
 
+namespace {
+
+auto ChatNoticeText(ChatNotice notice) -> std::string_view {
+  switch (notice) {
+    case ChatNotice::kNone:
+      return {};
+    case ChatNotice::kMapEditorOnly:
+      return strings::kMapEditorOnly;
+    case ChatNotice::kKickDmOnly:
+      return strings::kKickDmOnly;
+    case ChatNotice::kScenesDmOnly:
+      return strings::kScenesDmOnly;
+    case ChatNotice::kScenesEditorOnly:
+      return strings::kScenesEditorOnly;
+    case ChatNotice::kAoeDmOnly:
+      return strings::kAoeChatDmOnly;
+    case ChatNotice::kSelectTokenForCommand:
+      return strings::kSelectTokenForCommand;
+    case ChatNotice::kMonsterOwnerDm:
+      return strings::kMonsterOwnerDm;
+    case ChatNotice::kRenameDmOnly:
+      return strings::kRenameDmOnly;
+    case ChatNotice::kDeathSaveZeroHp:
+      return strings::kDeathSaveZeroHp;
+    case ChatNotice::kStabilizeDmOnly:
+      return strings::kStabilizeDmOnly;
+    case ChatNotice::kStabilizeZeroHp:
+      return strings::kStabilizeZeroHp;
+    case ChatNotice::kRestDmOnly:
+      return strings::kRestDmOnly;
+    case ChatNotice::kFallDmOnly:
+      return strings::kFallDmOnly;
+    case ChatNotice::kTimeDmOnly:
+      return strings::kTimeDmOnly;
+    case ChatNotice::kRevealDmOnly:
+      return strings::kRevealDmOnly;
+    case ChatNotice::kRevealOffMap:
+      return strings::kRevealOffMap;
+    case ChatNotice::kXpDmOnly:
+      return strings::kXpDmOnly;
+    case ChatNotice::kCheckDmOnly:
+      return strings::kCheckDmOnly;
+  }
+  return {};
+}
+
+}  // namespace
+
 auto App::SubmitChat() -> void {
   const std::string text = chat_.Take();
   if (text.empty()) {
     return;
   }
-  // Синтаксис разбирает ядро; здесь остаются роль, выбранный токен и сцены.
+  // Синтаксис разбирает ядро; маршрут проверяет роль, токен и клетку.
   const ChatCommand command = ParseChatCommand(text);
   if (command.error != ChatCommandError::kNone) {
     view_.AddLocalLine(std::string(ChatUsageText(command.error)));
@@ -119,269 +167,46 @@ auto App::SubmitChat() -> void {
   }
 
   const Token* token = FindSelectedToken();
-  switch (command.kind) {
-    case ChatCommandKind::kSay:
-      SendCommand(Say{.text = command.text});
+  const Cell cursor = CellFromPixel(mouse_x_, mouse_y_);
+  ChatRouteContext context;
+  context.is_host = options_.mode == AppMode::kHost;
+  context.is_dm = IsDm();
+  context.has_token = token != nullptr;
+  context.token_is_character =
+      token != nullptr && token->kind == TokenKind::kPlayer;
+  context.token_hp = token != nullptr ? token->hp : 0;
+  context.cursor_on_map = view_.Map().Contains(cursor);
+  context.token_id = token != nullptr ? token->id : 0;
+  context.cursor = cursor;
+
+  const ChatRoute route = RouteChat(command, context);
+  switch (route.kind) {
+    case ChatRouteKind::kNone:
       return;
-    case ChatCommandKind::kRoll:
-      SendCommand(RollExpression{.expression = command.text});
+    case ChatRouteKind::kMessage:
+      view_.AddLocalLine(std::string(ChatNoticeText(route.notice)));
       return;
-    case ChatCommandKind::kClaim:
+    case ChatRouteKind::kCommand:
+      SendCommand(route.command);
+      return;
+    case ChatRouteKind::kClaim:
       ClaimSelectedToken();
       return;
-    case ChatCommandKind::kPing:
-      SubmitPing(CellFromPixel(mouse_x_, mouse_y_));
+    case ChatRouteKind::kPing:
+      SubmitPing(cursor);
       return;
-    case ChatCommandKind::kMapOff:
-    case ChatCommandKind::kMapOpacity:
-    case ChatCommandKind::kMapScale:
-    case ChatCommandKind::kMapImage:
-      // Подложка — авторская часть сцены: в игре её не меняют.
-      view_.AddLocalLine(std::string(strings::kMapEditorOnly));
+    case ChatRouteKind::kOpenScenes:
+      OpenScenes();
       return;
-    case ChatCommandKind::kKick:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kKickDmOnly));
-        return;
-      }
+    case ChatRouteKind::kSceneSwitch:
+      SwitchSceneByName(command.text);
+      return;
+    case ChatRouteKind::kKick:
       if (net_server_.KickByName(command.text)) {
         view_.AddLocalLine("Игрок " + command.text + " исключён");
       } else {
         view_.AddLocalLine("Игрок " + command.text + " не найден");
       }
-      return;
-    case ChatCommandKind::kSceneList:
-    case ChatCommandKind::kSceneNew:
-    case ChatCommandKind::kSceneRename:
-    case ChatCommandKind::kSceneSwitch:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kScenesDmOnly));
-        return;
-      }
-      if (command.kind == ChatCommandKind::kSceneList) {
-        OpenScenes();
-      } else if (command.kind == ChatCommandKind::kSceneNew ||
-                 command.kind == ChatCommandKind::kSceneRename) {
-        // В игре сцены только загружаются: структуру правит редактор карт.
-        view_.AddLocalLine(std::string(strings::kScenesEditorOnly));
-      } else {
-        SwitchSceneByName(command.text);
-      }
-      return;
-    case ChatCommandKind::kAoe:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine("Урон по области наносит только DM");
-        return;
-      }
-      SendCommand(AoeDamage{.expression = command.text,
-                            .save_dc = command.save_dc,
-                            .damage_type = command.damage_type});
-      return;
-    case ChatCommandKind::kOwner:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      // Монстра нельзя освободить или отдать игроку: владелец всегда DM.
-      if (token->kind != TokenKind::kPlayer &&
-          !SamePlayerName(command.text, kDmOwner)) {
-        view_.AddLocalLine(std::string(strings::kMonsterOwnerDm));
-        return;
-      }
-      SendCommand(SetTokenOwner{.id = token->id, .owner = command.text});
-      return;
-    case ChatCommandKind::kRename:
-      if (!IsDm()) {
-        view_.AddLocalLine(std::string(strings::kRenameDmOnly));
-        return;
-      }
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(RenameToken{.id = token->id, .name = command.text});
-      return;
-    case ChatCommandKind::kPortrait:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(SetTokenPortrait{.id = token->id, .portrait = command.text});
-      return;
-    case ChatCommandKind::kMaxHp:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(SetTokenMaxHp{.id = token->id, .max_hp = command.value});
-      return;
-    case ChatCommandKind::kDamage:
-    case ChatCommandKind::kHeal:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      if (command.kind == ChatCommandKind::kHeal) {
-        SendCommand(HealToken{.id = token->id, .amount = command.value});
-      } else {
-        SendCommand(DamageToken{.id = token->id,
-                                .amount = command.value,
-                                .damage_type = command.damage_type});
-      }
-      return;
-    case ChatCommandKind::kDeathSave:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      if (token->hp > 0) {
-        view_.AddLocalLine("Спасбросок от смерти нужен при 0 HP");
-        return;
-      }
-      SendCommand(DeathSave{.id = token->id});
-      return;
-    case ChatCommandKind::kStabilize:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine("Стабилизирует только DM");
-        return;
-      }
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      if (token->hp > 0) {
-        view_.AddLocalLine("Стабилизировать можно только при 0 HP");
-        return;
-      }
-      SendCommand(Stabilize{.id = token->id});
-      return;
-    case ChatCommandKind::kRest:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine("Отдых объявляет только DM");
-        return;
-      }
-      SendCommand(
-          RestParty{.long_rest = command.long_rest, .hit_dice = command.value});
-      return;
-    case ChatCommandKind::kFall: {
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kFallDmOnly));
-        return;
-      }
-      const Token* token = FindSelectedToken();
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(FallToken{.id = token->id, .feet = command.value});
-      return;
-    }
-    case ChatCommandKind::kTime:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kTimeDmOnly));
-        return;
-      }
-      SendCommand(AdvanceTime{.seconds = command.value});
-      return;
-    case ChatCommandKind::kReveal:
-    case ChatCommandKind::kUnreveal:
-    case ChatCommandKind::kRevealOff: {
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kRevealDmOnly));
-        return;
-      }
-      if (command.kind == ChatCommandKind::kRevealOff) {
-        SendCommand(ClearRevealed{});
-        return;
-      }
-      const Cell reveal_cell = CellFromPixel(mouse_x_, mouse_y_);
-      if (!view_.Map().Contains(reveal_cell)) {
-        view_.AddLocalLine("Менять видимость можно только на клетках карты");
-        return;
-      }
-      if (command.kind == ChatCommandKind::kUnreveal) {
-        SendCommand(
-            HideArea{.cell = reveal_cell, .radius = kRevealRadiusCells});
-        return;
-      }
-      SendCommand(
-          RevealArea{.cell = reveal_cell, .radius = kRevealRadiusCells});
-      return;
-    }
-    case ChatCommandKind::kXp:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kXpDmOnly));
-        return;
-      }
-      if (command.party) {
-        SendCommand(AwardXp{.amount = command.value, .party = true});
-        return;
-      }
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(AwardXp{.id = token->id, .amount = command.value});
-      return;
-    case ChatCommandKind::kLight:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(SetTokenLight{
-          .id = token->id,
-          .bright_cells = LightCellsFromMeters(command.light_bright_meters),
-          .dim_cells = LightCellsFromMeters(command.light_dim_meters)});
-      return;
-    case ChatCommandKind::kCheck:
-      if (options_.mode != AppMode::kHost) {
-        view_.AddLocalLine(std::string(strings::kCheckDmOnly));
-        return;
-      }
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(SkillCheck{
-          .id = token->id, .skill = command.skill, .dc = command.save_dc});
-      return;
-    case ChatCommandKind::kEquip:
-    case ChatCommandKind::kUnequip:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(EquipWeapon{.id = token->id,
-                              .item_id = command.kind == ChatCommandKind::kEquip
-                                             ? command.text
-                                             : std::string{}});
-      return;
-    case ChatCommandKind::kArmor:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(
-          SetArmor{.id = token->id, .item_id = command.text, .shield = false});
-      return;
-    case ChatCommandKind::kShield:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(SetShield{.id = token->id, .on = command.shield});
-      return;
-    case ChatCommandKind::kCast:
-      if (token == nullptr) {
-        view_.AddLocalLine(std::string(strings::kSelectTokenForCommand));
-        return;
-      }
-      SendCommand(CastSpell{.token = token->id,
-                            .spell_index = -1,
-                            .slot_level = command.cast_slot_level,
-                            .spell_id = command.cast_spell_id,
-                            .target = 0,
-                            .cell = CellFromPixel(mouse_x_, mouse_y_)});
       return;
   }
 }

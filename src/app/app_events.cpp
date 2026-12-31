@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -41,6 +41,7 @@
 #include "core/scene_light.h"
 #include "core/skills.h"
 #include "core/ui_hint.h"
+#include "core/ui_scale.h"
 #include "core/units.h"
 #include "core/update.h"
 #include "core/utf8.h"
@@ -65,8 +66,6 @@ constexpr int kMapHeight = 12;
 constexpr int kSightRadius = 0;
 
 constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
 // Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
 // отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
 // можно сузить так, что панель и подсказка обрезаются.
@@ -77,7 +76,6 @@ constexpr float kMenuMinHeightLogical = 720.0F;
 constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
-
 
 constexpr TokenId kHeroId = 1;
 
@@ -116,7 +114,6 @@ auto App::HandlePanMotion(const SDL_MouseMotionEvent& motion) -> void {
   pan_last_y_ = static_cast<float>(motion.y);
 }
 
-
 auto App::HandleWheel(const SDL_MouseWheelEvent& wheel) -> void {
   if (wheel.y == 0.0F) {
     return;
@@ -128,7 +125,6 @@ auto App::HandleWheel(const SDL_MouseWheelEvent& wheel) -> void {
   }
   ZoomCamera(camera_, wheel.mouse_x, wheel.mouse_y, wheel.y);
 }
-
 
 auto App::HandleEvent(SDL_Event event) -> void {
   // События мыши приходят в координатах окна: при масштабе интерфейса
@@ -475,7 +471,6 @@ auto App::HandleEvent(SDL_Event event) -> void {
   }
 }
 
-
 auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
   // Enter в режиме шаблона сразу готовит команду урона по области.
   if ((key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) && !chat_.Active() &&
@@ -626,7 +621,6 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
 }
 
-
 auto App::HandleDmHotkey(SDL_Keycode key) -> void {
   if (options_.mode != AppMode::kHost) {
     return;
@@ -684,7 +678,6 @@ auto App::HandleDmHotkey(SDL_Keycode key) -> void {
   }
 }
 
-
 auto App::HandleMouseDown(const SDL_MouseButtonEvent& button) -> void {
   // Панели списков рисуются поверх карты и первыми забирают клик.
   const TokenId listed =
@@ -739,7 +732,6 @@ auto App::HandleMouseDown(const SDL_MouseButtonEvent& button) -> void {
   }
 }
 
-
 auto App::HandleMouseUp(const SDL_MouseButtonEvent& button) -> void {
   if (measuring_) {
     measuring_ = false;
@@ -766,7 +758,6 @@ auto App::HandleMouseUp(const SDL_MouseButtonEvent& button) -> void {
   drag_target_.reset();
 }
 
-
 auto App::HandleMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
   mouse_x_ = motion.x;
   mouse_y_ = motion.y;
@@ -787,11 +778,9 @@ auto App::HandleMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
   }
 }
 
-
 auto App::CellFromPixel(float x, float y) const -> Cell {
   return CameraCellAt(camera_, x, y);
 }
-
 
 auto App::TokenAt(Cell cell) const -> TokenId {
   if (!view_.Fog().IsVisible(cell)) {
@@ -806,7 +795,6 @@ auto App::TokenAt(Cell cell) const -> TokenId {
   return 0;
 }
 
-
 auto App::SubmitMove(Cell target, bool crawl, bool jump) -> void {
   SendCommand(MoveToken{
       .id = selected_id_, .target = target, .crawl = crawl, .jump = jump});
@@ -816,7 +804,6 @@ auto App::SubmitMove(Cell target, bool crawl, bool jump) -> void {
     view_.PredictMove(selected_id_, target, CurrentTimeSeconds());
   }
 }
-
 
 auto App::JumpSelectedToken() -> void {
   const Token* token = FindSelectedToken();
@@ -836,7 +823,6 @@ auto App::JumpSelectedToken() -> void {
   SubmitMove(target, false, true);
 }
 
-
 auto App::SubmitPing(Cell cell) -> void {
   if (!view_.Map().Contains(cell)) {
     view_.AddLocalLine("Метка за пределами карты");
@@ -844,7 +830,6 @@ auto App::SubmitPing(Cell cell) -> void {
   }
   SendCommand(PingAt{.cell = cell});
 }
-
 
 auto App::PruneStaleViewState() -> void {
   const auto has_token = [this](TokenId id) -> bool {

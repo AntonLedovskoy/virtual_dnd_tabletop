@@ -189,3 +189,4 @@ auto RunChatTests() -> void;
 auto RunProtocolTests() -> void;
 auto RunCryptoTests() -> void;
 auto RunUiModelTests() -> void;
+auto RunAppLogicTests() -> void;
