@@ -274,6 +274,8 @@ auto App::ScrollbarOf(ScrollbarTarget target) const -> const ScrollbarMetrics* {
       return &sheet_scrollbars_.weapons;
     case ScrollbarTarget::kSheetArmors:
       return &sheet_scrollbars_.armors;
+    case ScrollbarTarget::kChatSuggest:
+      return &chat_suggest_scrollbar_;
     case ScrollbarTarget::kNone:
       break;
   }
@@ -353,6 +355,9 @@ auto App::ApplyScrollbarOffset(ScrollbarTarget target, std::size_t offset)
           ClampRowToWindow(sheet_state_.armor_row_, offset, armors_.size(),
                            kEquipmentVisibleRows);
       break;
+    case ScrollbarTarget::kChatSuggest:
+      chat_suggest_.SetFirstRow(offset);
+      break;
     case ScrollbarTarget::kNone:
       break;
   }
@@ -400,7 +405,10 @@ auto App::HandleScrollbarMouseDown(float x, float y) -> bool {
   }
   if (in_game_ && !in_editor_) {
     if (chat_.Active()) {
-      return false;
+      // У открытой подсказки команд своя полоса; скрытая полоса клик не
+      // забирает, и ввод чата продолжает работать как обычно.
+      return chat_suggest_.Open() &&
+             TryGrabScrollbar(ScrollbarTarget::kChatSuggest, x, y);
     }
     if (conditions_active_) {
       return TryGrabScrollbar(ScrollbarTarget::kConditions, x, y);
@@ -627,6 +635,22 @@ auto App::HandleEvent(SDL_Event event) -> void {
             SheetPageOf(sheet_state_.field_) == SheetPage::kEquipment) {
           ScrollSheetEquipment(event.wheel.y > 0.0F ? -1 : 1);
         }
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_LEFT) {
+          HandleSheetMouseDown(event.button);
+        }
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.button == SDL_BUTTON_LEFT) {
+          sheet_field_dragging_ = false;
+        }
+        break;
+      case SDL_EVENT_MOUSE_MOTION:
+        HandleSheetMouseMotion(event.motion);
+        break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+        sheet_field_dragging_ = false;
         break;
       default:
         break;
@@ -913,6 +937,10 @@ auto App::HandleEvent(SDL_Event event) -> void {
     case SDL_EVENT_MOUSE_WHEEL:
       if (in_game_ && !chat_.Active()) {
         HandleWheel(event.wheel);
+      } else if (in_game_ && chat_.Active() && chat_suggest_.Open() &&
+                 event.wheel.y != 0.0F) {
+        // Колесо листает только подсказку команд, когда она открыта.
+        chat_suggest_.Scroll(event.wheel.y > 0.0F ? -1 : 1);
       }
       break;
     case SDL_EVENT_KEY_DOWN:

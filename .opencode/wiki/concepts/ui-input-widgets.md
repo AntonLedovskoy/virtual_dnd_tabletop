@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/sheet_layout.h, src/core/sheet_layout.cpp, tests/core_tests_sheet.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -66,6 +66,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | 5 | Сведение — **готово** | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor` (остался только в `grid_common.h` для доски), короткие подсказки панелей без многоточия, `core/ui_hint` (нижняя строка, разделение `kSpellbook`/`kSpellbookKeys`), справка `F1` в `strings.h`, инспектор редактора по правилу фокуса, таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `src/app/app_editor_map.cpp`, `README.md`, `tests/core_tests_ui_model.cpp` | `TestUiHint` (нет дублей, клавиши режимов не протекают в подсказку стола) | сборка+ctest+tidy, полный прогон + снимки — пройдено |
 | 6 | §11.12 автодополнение команд чата — **готово** | список команд по алфавиту прямо над полем ввода чата при строке с `/`: префикс без учёта регистра, скрытие DM-команд от игрока, `↑`/`↓` — выбор, `Enter` — подстановка (с пробелом, если команда ждёт аргумент), `Esc` — закрыть список; `core/chat_suggest` — один список имён и для `ParseChatCommand` | `core/chat_suggest.{h,cpp}`, `core/chat_command.cpp`, `render/ui_chat.cpp`, `render/ui_renderer.h`, `app/app.h`, `app/app_chat.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_text.h`, `app/strings.h`, `tests/core_tests_chat.cpp` | `TestChatSuggest` | сборка+ctest+tidy, снимки хост+клиент — пройдено |
 | 7 | §11.13 скроллбары в панелях — **готово** | видимая полоса прокрутки в панелях, которые листаются колесом и клавишами: `core/scrollbar` — геометрия бегунка, попадание и пересчёт смещения по курсору (одна на рисунок и мышь); `DrawScrollbar` на `FillRoundedRect` справа внутри рамки; клик по дорожке и перетаскивание бегунка с захватом на `MOUSE_DOWN`; колесо и клавиши двигают то же окно; строк не больше окна — полосы нет | `core/scrollbar.{h,cpp}`, `core/navigation.{h,cpp}`, `core/log_scroll.{h,cpp}`, `render/ui_scrollbar.cpp`, `render/ui_renderer.h`, `render/ui_*.cpp`, `app/app.h`, `app/app_events.cpp`, `app/app_panels.cpp`, `app/app_party.cpp`, `app/app_editor_map.cpp`, `app/app_sheet.cpp`, `app/app_lifecycle.cpp`, `tests/core_tests_ui_model.cpp` | `TestScrollbar` (+ `SetOffset`, `CenterWindow`/`FollowWindow`/`ClampRowToWindow`) | сборка+ctest+tidy, снимки хост+клиент+редактор — пройдено |
+| 8 | §11.15 подсказка команд: полоса прокрутки; лист: выбор поля мышью — **готово** | полоса в подсказке автодополнения чата (`ChatSuggest::Scroll`/`SetFirstRow`, `ScrollbarTarget::kChatSuggest`, колесо и drag водят `first_row`, ширина панели растёт на полосу); геометрия листа вынесена в `core/sheet_layout` (`SheetPanelLayout`/`SheetFieldRect`/`SheetFieldAt`, страницы заклинаний и списки снаряжения) — одна на отрисовку и клик; клик выбирает поле и ставит каретку (`PlaceSheetCaret`: `CaretByteAt`, двойной клик — слово, `Shift` — продлить, drag — выделение), строка снаряжения выбирается кликом, просмотр листает страницы | `core/sheet_layout.{h,cpp}`, `core/chat_suggest.{h,cpp}`, `render/ui_chat.cpp`, `render/ui_sheet.cpp`, `render/ui_renderer.h`, `app/app.h`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_sheet.cpp`, `tests/core_tests_chat.cpp`, `tests/core_tests_sheet.cpp` | `TestChatSuggest` (полоса, клампы), `TestSheetLayout` (попадание на каждой странице, границы, промахи, заклинания, снаряжение) | сборка+ctest+tidy, живой GUI хост+клиент (полоса, колесо, drag; поле «КД», двойной клик, ввод, строки оружия/доспеха) — пройдено |
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
 но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
@@ -642,6 +643,59 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   (17 монстров при окне 9), состояниях, сценах игры и редактора, снаряжении
   листа и составе боя; короткий список (книга заклинаний без заклинаний)
   полосы не рисует. Протокол и форматы не тронуты.
+
+## §11.15: подсказка команд и выбор поля листа мышью (готово)
+
+Две дыры живого окна, формат и протокол не тронуты.
+
+- **Полоса в подсказке автодополнения чата.** `DrawChatSuggestPanel`
+  (`render/ui_chat.cpp`) получил выходной `ScrollbarMetrics* scrollbar`:
+  геометрия `ComputeScrollbar(entries.size(), kChatSuggestVisibleRows,
+  first, x + width - kPanelPadding - kScrollbarWidth, cursor_y,
+  kScrollbarWidth, visible * line_height - 2)`. При `total >
+  kChatSuggestVisibleRows` панель шириной растёт на `kScrollbarWidth + 4`,
+  полоса рисуется после строк. У `ChatSuggest` (`core/chat_suggest`) появились
+  `Scroll(int)` (колесо: `ScrollWindow` + `ClampRowToWindow`) и
+  `SetFirstRow(std::size_t)` (перетаскивание: кламп и сохранение выбора в
+  окне). В `App` — `ScrollbarTarget::kChatSuggest = 11`,
+  `chat_suggest_scrollbar_`, ветки `ScrollbarOf`/`ApplyScrollbarOffset`;
+  `HandleScrollbarMouseDown` при активном чате пускает в `TryGrabScrollbar`
+  только открытую подсказку, общий разбор колеса при открытой подсказке зовёт
+  `chat_suggest_.Scroll(...)`.
+- **Геометрия листа — `core/sheet_layout`.** `SheetRect`, `SheetPanelLayout`
+  (`ComputeSheetPanelLayout`: панель, `grid_row`/`column`, `wide_row`),
+  `SheetFieldRect`/`SheetFieldAt` (попадание мышью), `SheetSpellsLayout`/
+  `ComputeSheetSpellsLayout` (высота строки текста и число известных
+  заклинаний сдвигают поле id вниз), `SheetEquipLayout`/`ComputeSheetEquipLayout`
+  и `SheetEquipRowAt` (две колонки списков: `kEquipmentVisibleRows` строк).
+  Вынесено в `dnd_core`, а не в `render`: `core_tests` линкуется только с
+  `dnd_core`, одна геометрия для `DrawSheetPanel` и попадания важнее места.
+  `render/ui_sheet.cpp` берёт прямоугольники, подписи и константы оттуда же.
+- **Мышь в листе (`App::HandleSheetMouseDown`/`HandleSheetMouseMotion`).**
+  `SheetFieldAt` даёт поле и прямоугольник: клик выбирает поле
+  (`SelectSheetField`) и ставит каретку — `PlaceSheetCaret` (каретка по
+  `CaretByteAt` из `render/text_field`, двойной клик — `SelectWordAt`,
+  `Shift+клик` — `PlaceCaret(extend)`, drag тянет выделение через
+  `sheet_field_dragging_`). Клик по строке снаряжения выбирает колонку и
+  строку (`FollowRow`), строку каталога каретку снимает. Клик мимо поля ничего
+  не делает и фокус не сбрасывает. В просмотре (`read_only_`) клик по панели
+  листает страницы (`NextSheetPage`), строки снаряжения тоже выбираются.
+  Фокусная строка поля рисуется `DrawTextField` (2 px рамка, каретка,
+  выделение — `kFieldSelection`). Захват сбрасывают `CloseSheet`/`OpenSheet` и
+  `WINDOW_FOCUS_LOST`.
+- **Тесты.** `TestSheetLayout` (`tests/core_tests_sheet.cpp`): центр каждого
+  поля каждой страницы попадает в себя, границы и промахи (левее, выше
+  метки, заголовок, вне панели), сдвиг поля id от числа заклинаний, строки
+  снаряжения и окно `kEquipmentVisibleRows`. `TestChatSuggest` дополнен
+  геометрией полосы (полный список — видна, короткий — нет) и клампами
+  `SetFirstRow`/`Scroll`.
+- **Проверка:** `ctest` 2/2; `clang-tidy` — в новых файлах чисто; живой GUI
+  (хост): `/` даёт 6 строк и полосу справа, колесо и перетаскивание двигают
+  список (`/aoe`… → `/check`… → `/heal`…), короткий список полосы не имеет;
+  клиент (`--connect`): `/` без DM-команд, полоса есть. В листе клик по «КД»
+  ставит фокус и каретку, двойной клик выделяет «15» (тип «17» заменяет),
+  `Enter` сохраняет; клик по строке «Кинжал» и по «Кожаный доспех» выбирает
+  строки своих колонок.
 
 ## Риски и подводные камни (закрыто 31.12.2026)
 

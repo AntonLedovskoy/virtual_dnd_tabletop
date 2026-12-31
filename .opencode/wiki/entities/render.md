@@ -1,7 +1,7 @@
 ---
 title: Слой отрисовки (render)
 tags: [render, sdl, ttf, ui]
-sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h, src/render/ui_chat.cpp, src/render/ui_scrollbar.cpp]
+sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h, src/render/ui_chat.cpp, src/render/ui_scrollbar.cpp, src/render/ui_sheet.cpp, src/core/sheet_layout.h]
 lastReviewed: 2026-12-31
 ---
 
@@ -11,7 +11,7 @@ lastReviewed: 2026-12-31
 
 ## Состав (фаза 4 декомпозиции)
 
-- UI: 10 TU — `ui_log`, `ui_initiative`, `ui_tokens`, `ui_sheet`, `ui_bestiary`, `ui_conditions`, `ui_scenes`, `ui_overlay` (было 2042 строки `ui_renderer.cpp`), `ui_chat` (`DrawChatSuggestPanel` — список автодополнения команд прямо над полем ввода, верх поля — `ChatInputTop` из `ui_log.cpp`, §11.12; `ChatSuggestEntry` объявлен в `ui_renderer.h`), `ui_scrollbar` (`DrawScrollbar` — дорожка и бегунок полосы прокрутки на `FillRoundedRect`, §11.13).
+- UI: 10 TU — `ui_log`, `ui_initiative`, `ui_tokens`, `ui_sheet`, `ui_bestiary`, `ui_conditions`, `ui_scenes`, `ui_overlay` (было 2042 строки `ui_renderer.cpp`), `ui_chat` (`DrawChatSuggestPanel` — список автодополнения команд прямо над полем ввода, верх поля — `ChatInputTop` из `ui_log.cpp`, §11.12; `ChatSuggestEntry` объявлен в `ui_renderer.h`; с §11.15 отдаёт `ScrollbarMetrics*` и при длинном списке расширяет панель на `kScrollbarWidth + 4`, рисуя `DrawScrollbar`), `ui_scrollbar` (`DrawScrollbar` — дорожка и бегунок полосы прокрутки на `FillRoundedRect`, §11.13).
 - Доска: `grid_board` (доска/рельеф/свойства клетки) + `grid_tokens` (токены/линейка/aoe/пинги/свет/туман) — было 785 строк `grid_renderer.cpp`.
 - `ui_common.h`/`grid_common.h` — inline внутренние функции и `k*`-константы, нужные ≥2 TU; без `namespace dnd` (TU оборачивает include).
 - `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).
@@ -25,7 +25,7 @@ lastReviewed: 2026-12-31
 ## Ключевые правила
 
 - Текст только через `text_renderer` (`TTF_Text` + `TTF_DrawRendererText`, пул, `BeginFrame()`); пер-кадровые `TTF_RenderText_Blended` запрещены.
-- Геометрия строк для кликов живёт рядом с отрисовкой: `InitiativeTokenAt`, `PlayerRowAt`, `SceneRowAt` — ввод использует их, а не копию расчёта.
+- Геометрия строк для кликов живёт рядом с отрисовкой: `InitiativeTokenAt`, `PlayerRowAt`, `SceneRowAt` — ввод использует их, а не копию расчёта. У листа (`ui_sheet.cpp`) геометрия вынесена в `core/sheet_layout` (`SheetFieldRect`/`SheetEquipRowAt`), потому что её проверяет `core_tests`; рисунок и `App::HandleSheetMouseDown` берут одни и те же прямоугольники.
 - Полоса прокрутки: геометрия — `core/scrollbar` (`ComputeScrollbar`, `ScrollbarHitTest`, `ScrollbarOffsetForY`); `DrawScrollbar` рисует её по `ScrollbarMetrics`, который функция панели отдаёт наружу (у листа — `SheetEquipScrollbars{weapons, armors}`), и `App` проверяет попадание по той же копии. Панели не центрируют окно сами — `first_row`/`first` приходит из `App`; строк не больше окна — `visible = false`, полоса не рисуется. Детали — [[concepts/ui-input-widgets]].
 - Токены — круги из `SDL_RenderGeometry` (`DrawCircle`/`DrawTexturedCircle` в `grid_board.cpp`).
 - Порядок доски: `ClearBoard` → `DrawMapBackground` → `DrawGrid`, затем `DrawCellProps` (дороги/вода/течения/укрытия/опасности) и `DrawLight`, ниже токенов.

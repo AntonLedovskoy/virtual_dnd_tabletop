@@ -59,6 +59,7 @@
 #include "core/password.h"
 #include "core/player_name.h"
 #include "core/scene_io.h"
+#include "core/scrollbar.h"
 #include "core/serialization.h"
 #include "core/session_crypto.h"
 #include "core/session_log.h"
@@ -895,6 +896,35 @@ auto TestChatSuggest() -> void {
          "moving past the window scrolls it by one row");
   Expect(suggest.FirstRow() + dnd::kChatSuggestVisibleRows <= total,
          "the window stays inside the list");
+
+  // Полоса прокрутки подсказки: длинный список виден окном с бегунком.
+  suggest.Update("/", true);
+  const std::size_t all = suggest.Matches().size();
+  Expect(all > dnd::kChatSuggestVisibleRows,
+         "the full command list is longer than the window");
+  const dnd::ScrollbarMetrics long_bar = dnd::ComputeScrollbar(
+      all, dnd::kChatSuggestVisibleRows, suggest.FirstRow(), 10.0F, 20.0F,
+      dnd::kScrollbarWidth, 100.0F);
+  Expect(long_bar.visible && long_bar.total == all &&
+             long_bar.window == dnd::kChatSuggestVisibleRows &&
+             long_bar.max_offset == all - dnd::kChatSuggestVisibleRows,
+         "a long suggestion list gets a scrollbar");
+  suggest.SetFirstRow(1);
+  Expect(suggest.FirstRow() == 1 && suggest.Selected() >= suggest.FirstRow() &&
+             suggest.Selected() <
+                 suggest.FirstRow() + dnd::kChatSuggestVisibleRows,
+         "the scrollbar offset moves the window and keeps the selection");
+  suggest.Scroll(1);
+  Expect(suggest.FirstRow() == 2, "the wheel moves the same window by one row");
+  suggest.SetFirstRow(all * 2);
+  Expect(suggest.FirstRow() == all - dnd::kChatSuggestVisibleRows,
+         "the scrollbar offset stops at the last page");
+  suggest.SetFirstRow(0);
+  Expect(suggest.FirstRow() == 0, "the offset returns to the top");
+  const dnd::ScrollbarMetrics short_bar =
+      dnd::ComputeScrollbar(2, dnd::kChatSuggestVisibleRows, 0, 10.0F, 20.0F,
+                            dnd::kScrollbarWidth, 100.0F);
+  Expect(!short_bar.visible, "a short suggestion list draws no scrollbar");
 
   // Таблица имён по алфавиту: в этом же порядке идут строки подсказки.
   const std::span<const dnd::ChatCommandInfo> commands = dnd::ChatCommands();

@@ -188,6 +188,7 @@ src/core/chat_suggest.cpp
   src/core/session_log.cpp
   src/core/sha256.cpp
   src/core/sheet.cpp
+  src/core/sheet_layout.cpp
   src/core/sheet_update.cpp
   src/core/skills.cpp
   src/core/status_message.cpp

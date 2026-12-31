@@ -44,6 +44,7 @@
 #include "core/scrollbar.h"
 #include "core/session_log.h"
 #include "core/sheet.h"
+#include "core/sheet_layout.h"
 #include "core/status_message.h"
 #include "net/net_client.h"
 #include "net/net_server.h"
@@ -155,6 +156,7 @@ enum class ScrollbarTarget : std::uint8_t {
   kEditorScenes = 8,
   kSheetWeapons = 9,
   kSheetArmors = 10,
+  kChatSuggest = 11,
 };
 
 class App {
@@ -394,6 +396,13 @@ class App {
   // Сообщение об ошибке: в редакторе в панель, в игре в лог.
   auto ShowStatus(std::string_view message) -> void;
   auto HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void;
+  // Мышь в листе: клик по полю выбирает его и ставит каретку, двойной клик
+  // выделяет слово, Shift продлевает выделение; в просмотре клик листает
+  // страницы, а в снаряжении выбирает строку каталога.
+  auto HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void;
+  auto HandleSheetMouseMotion(const SDL_MouseMotionEvent& motion) -> void;
+  auto PlaceSheetCaret(const SheetRect& rect, float x, bool extend,
+                       bool select_word) -> void;
   // Страница «Снаряжение»: списки каталога вместо полей, поэтому клавиши и
   // применение строки живут отдельно. true — клавиша обработана.
   [[nodiscard]] auto HandleSheetEquipmentKey(const SDL_KeyboardEvent& key)
@@ -634,6 +643,8 @@ class App {
   int editor_inspector_cover_side_ = 0;
   CoverLevel editor_inspector_cover_level_ = CoverLevel::kNone;
 
+  // Перетаскивание выделения в поле листа (как у полей меню).
+  bool sheet_field_dragging_ = false;
   bool sheet_active_ = false;
   bool sheet_read_only_ = false;
   TokenId sheet_token_id_ = 0;
@@ -694,6 +705,7 @@ class App {
   ScrollbarMetrics combat_scrollbar_;
   ScrollbarMetrics scenes_scrollbar_;
   ScrollbarMetrics editor_scenes_scrollbar_;
+  ScrollbarMetrics chat_suggest_scrollbar_;
   SheetEquipScrollbars sheet_scrollbars_;
   ScrollbarTarget scrollbar_drag_ = ScrollbarTarget::kNone;
   // На сколько пикселей курсор отстоит от верха бегунка при перетаскивании.

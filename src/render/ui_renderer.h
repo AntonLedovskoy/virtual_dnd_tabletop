@@ -76,11 +76,13 @@ struct ChatSuggestEntry {
 // Список автодополнения команд прямо над полем ввода чата: field_top — верх
 // рамки поля (ChatInputTop), entries — уже отфильтрованные видимые команды,
 // selected — выбранная строка, first_row — первая строка окна (не больше
-// kChatSuggestVisibleRows строк).
+// kChatSuggestVisibleRows строк). scrollbar, если задан, получает геометрию
+// нарисованной полосы прокрутки: длинный список листается, короткий — нет.
 auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
                           const std::vector<ChatSuggestEntry>& entries,
                           std::size_t selected, std::size_t first_row,
-                          float field_top) -> void;
+                          float field_top,
+                          ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Модальный журнал стола: строки session.log всех сессий, найденные по
 // запросу. matches — индексы в lines, scroll — на сколько строк прокручено

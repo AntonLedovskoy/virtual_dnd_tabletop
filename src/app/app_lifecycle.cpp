@@ -944,7 +944,8 @@ auto App::Iterate() -> void {
     }
     DrawChatSuggestPanel(renderer_, text_.get(), entries,
                          chat_suggest_.Selected(), chat_suggest_.FirstRow(),
-                         ChatInputTop(renderer_, text_.get()));
+                         ChatInputTop(renderer_, text_.get()),
+                         &chat_suggest_scrollbar_);
   }
   DrawActiveSheet();
   if (spellbook_active_) {

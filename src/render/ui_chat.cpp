@@ -25,7 +25,11 @@ namespace dnd {
 auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
                           const std::vector<ChatSuggestEntry>& entries,
                           std::size_t selected, std::size_t first_row,
-                          float field_top) -> void {
+                          float field_top, ScrollbarMetrics* scrollbar)
+    -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr || entries.empty() ||
       field_top <= 0.0F) {
     return;
@@ -40,6 +44,9 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
   const std::size_t first =
       std::min(first_row, total - visible);  // окно не выходит за список
   const float line = text->LineHeight() + 2.0F;
+  // Длинный список получает полосу справа внутри рамки и ширину под неё.
+  const bool scrollable = total > kChatSuggestVisibleRows;
+  const float bar_extra = scrollable ? (kScrollbarWidth + 4.0F) : 0.0F;
   // Ширина по самой длинной строке окна, но не шире окна с полями.
   float content_width = 0.0F;
   for (std::size_t i = first; i < first + visible; ++i) {
@@ -48,9 +55,9 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
     content_width = std::max(content_width, text->Measure(row).width);
   }
   const float max_width =
-      static_cast<float>(window_width) - (2.0F * kPadding) - 20.0F;
+      static_cast<float>(window_width) - (2.0F * kPadding) - 20.0F - bar_extra;
   content_width = std::min(content_width, max_width);
-  const float width = content_width + 20.0F;
+  const float width = content_width + 20.0F + bar_extra;
   const float height =
       (2.0F * kPanelPadding) + (static_cast<float>(visible) * line) + line;
   const auto x = static_cast<float>(kPadding);
@@ -64,6 +71,13 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
 
   const float left = x + kPanelPadding;
   auto cursor_y = y + kPanelPadding;
+  const ScrollbarMetrics scroll_bar = ComputeScrollbar(
+      total, kChatSuggestVisibleRows, first,
+      x + width - kPanelPadding - kScrollbarWidth, cursor_y, kScrollbarWidth,
+      (static_cast<float>(visible) * line) - 2.0F);
+  if (scrollbar != nullptr) {
+    *scrollbar = scroll_bar;
+  }
   for (std::size_t i = first; i < first + visible; ++i) {
     const bool is_selected = i == selected;
     if (is_selected) {
@@ -91,6 +105,9 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
                std::max(0.0F, content_width - name_width - 12.0F));
     cursor_y += line;
   }
+  // Полоса рисуется после строк, чтобы подсветка выбранной строки не
+  // перекрывала бегунок.
+  DrawScrollbar(renderer, scroll_bar);
   text->Draw(strings::kSuggestHint, left, cursor_y, kHintText, content_width);
 }
 

@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -64,6 +63,7 @@
 #include "core/session_log.h"
 #include "core/sha256.h"
 #include "core/sheet.h"
+#include "core/sheet_layout.h"
 #include "core/skills.h"
 #include "core/status_message.h"
 #include "core/ui_hint.h"
@@ -73,6 +73,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestSkills() -> void {
@@ -133,7 +134,6 @@ auto TestSkills() -> void {
              dnd::ChatCommandError::kBadCheck,
          "/check rejects an unknown skill");
 }
-
 
 auto TestAbilities() -> void {
   using dnd::Ability;
@@ -220,7 +220,6 @@ auto TestAbilities() -> void {
          "a legacy sheet keeps the fixed ten-foot jump");
 }
 
-
 auto TestSheetFields() -> void {
   dnd::Token token;
   token.name = "hero";
@@ -297,7 +296,6 @@ auto TestSheetFields() -> void {
   Expect(dnd::ParseSheetValues(broken, values) == dnd::SheetError::kAbilityMode,
          "an unclear ability mode flag is rejected");
 }
-
 
 auto TestHelpReadyAndSkillCheck() -> void {
   const dnd::GridMap map(12, 3);
@@ -463,7 +461,6 @@ auto TestHelpReadyAndSkillCheck() -> void {
          "a skill check command survives serialization");
 }
 
-
 auto TestHiddenTokenVisibility() -> void {
   const dnd::GridMap map(12, 2);
   const dnd::GameSnapshot snapshot{
@@ -526,7 +523,6 @@ auto TestHiddenTokenVisibility() -> void {
   const dnd::Token goblin = TokenOf(server.State(), 3);
   Expect(goblin.hidden, "the goblin is hidden after the check");
 }
-
 
 auto TestMovementPathsAndDiagonals() -> void {
   const dnd::GridMap corridor(6, 1);
@@ -611,7 +607,6 @@ auto TestMovementPathsAndDiagonals() -> void {
   Expect(diagonals.HandleCommand(dnd::EndEncounter{}, "", true).accepted,
          "the encounter ends");
 }
-
 
 auto TestDmOwnsCharacter() -> void {
   // Взятый DM-ом персонаж играет по правилам игрока, а свободные персонажи,
@@ -799,7 +794,6 @@ auto TestDmOwnsCharacter() -> void {
          "a released character may be stacked by the DM");
 }
 
-
 auto TestCrawlJumpFall() -> void {
   // Ползание: не встаём, платим двойную цену, остаёмся «сбит с ног».
   const dnd::GridMap open(8, 8);
@@ -944,12 +938,142 @@ auto TestCrawlJumpFall() -> void {
          "immunity to bludgeoning prevents both damage and prone");
 }
 
+auto TestSheetLayout() -> void {
+  constexpr float kWindowWidth = 1280.0F;
+  constexpr float kWindowHeight = 720.0F;
+  constexpr float kLineHeight = 24.0F;
+  const dnd::SheetPanelLayout panel =
+      dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight);
+  Expect(panel.x == 320.0F && panel.y == 40.0F && panel.left == 360.0F &&
+             panel.content_width == 560.0F,
+         "the sheet panel is centred in the window");
+
+  // Центр каждого поля каждой страницы попадает в это же поле.
+  for (int i = 0; i < dnd::kSheetFieldCount; ++i) {
+    const auto field = static_cast<dnd::SheetField>(i);
+    const dnd::SheetPage page = dnd::SheetPageOf(field);
+    if (page == dnd::SheetPage::kEquipment) {
+      continue;
+    }
+    const dnd::SheetField page_field = dnd::FirstSheetField(page);
+    const std::size_t spells = page == dnd::SheetPage::kSpells ? 12 : 0;
+    const std::optional<dnd::SheetRect> rect =
+        dnd::SheetFieldRect(panel, page_field, field, kLineHeight, spells);
+    Expect(rect.has_value(), "every page field has a rectangle");
+    if (!rect.has_value()) {
+      continue;
+    }
+    const std::optional<dnd::SheetFieldHit> hit = dnd::SheetFieldAt(
+        kWindowWidth, kWindowHeight, kLineHeight, page_field, spells,
+        rect->x + (rect->w / 2.0F), rect->y + (rect->h / 2.0F));
+    Expect(hit.has_value() && hit->field == field,
+           "the centre of a field hits that field");
+  }
+
+  // Границы и промахи на основной странице.
+  const std::optional<dnd::SheetRect> ac = dnd::SheetFieldRect(
+      panel, dnd::SheetField::kAc, dnd::SheetField::kAc, kLineHeight, 0);
+  Expect(ac.has_value() && ac->x == panel.left && ac->y == panel.y + 96.0F &&
+             ac->w == dnd::kSheetColumnWidth && ac->h == dnd::kSheetFieldHeight,
+         "AC sits in the first grid cell");
+  if (ac.has_value()) {
+    Expect(dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                             dnd::SheetField::kAc, 0, ac->x + 1.0F,
+                             ac->y + ac->h - 1.0F)
+               .has_value(),
+           "a click on the field edge still hits the field");
+    Expect(
+        !dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                           dnd::SheetField::kAc, 0, ac->x - 1.0F, ac->y + 1.0F)
+             .has_value(),
+        "a click one pixel left of the field misses");
+    Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                              dnd::SheetField::kAc, 0, ac->x + (ac->w / 2.0F),
+                              ac->y - 10.0F)
+                .has_value(),
+           "a click on the label above the field misses");
+    const std::optional<dnd::SheetFieldHit> speed = dnd::SheetFieldAt(
+        kWindowWidth, kWindowHeight, kLineHeight, dnd::SheetField::kAc, 0,
+        ac->x + dnd::kSheetColumnStep + 5.0F, ac->y + 5.0F);
+    Expect(speed.has_value() && speed->field == dnd::SheetField::kSpeed,
+           "the neighbouring cell hits its own field");
+  }
+  Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                            dnd::SheetField::kAc, 0, panel.x + 10.0F,
+                            panel.y + 20.0F)
+              .has_value(),
+         "a click on the panel header misses");
+  Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                            dnd::SheetField::kAc, 0, panel.x - 5.0F,
+                            panel.y + 100.0F)
+              .has_value(),
+         "a click outside the panel misses");
+
+  // Страница заклинаний: поле id уходит вниз за списком известных.
+  const dnd::SheetSpellsLayout empty_spells =
+      dnd::ComputeSheetSpellsLayout(panel, kLineHeight, 0);
+  const dnd::SheetSpellsLayout full_spells =
+      dnd::ComputeSheetSpellsLayout(panel, kLineHeight, 12);
+  Expect(full_spells.list.y > empty_spells.list.y &&
+             empty_spells.list.y > empty_spells.slots.y,
+         "the spell list moves down with the known spells");
+  const std::optional<dnd::SheetRect> spell_list =
+      dnd::SheetFieldRect(panel, dnd::SheetField::kSpellSlots,
+                          dnd::SheetField::kSpellList, kLineHeight, 12);
+  Expect(spell_list.has_value() && spell_list->y == full_spells.list.y,
+         "the spell list field takes its row from the spells layout");
+
+  // Страница снаряжения: строки двух колонок и прокрутка окна.
+  const dnd::SheetEquipLayout equip =
+      dnd::ComputeSheetEquipLayout(panel, kLineHeight);
+  Expect(equip.list_width == 270.0F && equip.right_x == panel.left + 290.0F &&
+             equip.rows_top == equip.lists_top + kLineHeight + 4.0F,
+         "the equipment layout is two columns");
+  const float row_mid = equip.row_height / 2.0F;
+  const std::optional<dnd::SheetEquipHit> weapon0 = dnd::SheetEquipRowAt(
+      equip, 20, 20, 0, 0, equip.left_x + 10.0F, equip.rows_top + row_mid);
+  Expect(weapon0.has_value() && !weapon0->armor && weapon0->row == 0,
+         "the top left row is the first weapon");
+  const std::optional<dnd::SheetEquipHit> armor1 =
+      dnd::SheetEquipRowAt(equip, 20, 20, 0, 0, equip.right_x + 10.0F,
+                           equip.rows_top + equip.row_height + row_mid);
+  Expect(armor1.has_value() && armor1->armor && armor1->row == 1,
+         "the second right row is the second armor");
+  const std::optional<dnd::SheetEquipHit> scrolled = dnd::SheetEquipRowAt(
+      equip, 20, 20, 5, 0, equip.left_x + 10.0F, equip.rows_top + row_mid);
+  Expect(scrolled.has_value() && scrolled->row == 5,
+         "the scrolled window starts at its first row");
+  const std::optional<dnd::SheetEquipHit> tail = dnd::SheetEquipRowAt(
+      equip, 3, 20, 50, 0, equip.left_x + 10.0F, equip.rows_top + row_mid);
+  Expect(tail.has_value() && tail->row == 0,
+         "a short list clamps the scroll to zero");
+  Expect(!dnd::SheetEquipRowAt(equip, 20, 20, 0, 0,
+                               equip.left_x + equip.list_width + 10.0F,
+                               equip.rows_top + 5.0F)
+              .has_value(),
+         "the gap between the columns is not a row");
+  Expect(!dnd::SheetEquipRowAt(equip, 20, 20, 0, 0, equip.left_x + 10.0F,
+                               equip.lists_top + 2.0F)
+              .has_value(),
+         "the column title is not a row");
+  Expect(!dnd::SheetEquipRowAt(equip, 20, 20, 0, 0, equip.left_x + 10.0F,
+                               equip.rows_top + (equip.row_height * 13.0F))
+              .has_value(),
+         "below the visible rows there is no row");
+  Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                            dnd::SheetField::kEquipWeapon, 0,
+                            equip.left_x + 10.0F, equip.rows_top + row_mid)
+              .has_value(),
+         "the equipment page has rows, not fields");
+}
+
 }  // namespace
 
 auto RunSheetTests() -> void {
   TestSkills();
   TestAbilities();
   TestSheetFields();
+  TestSheetLayout();
   TestHelpReadyAndSkillCheck();
   TestHiddenTokenVisibility();
   TestMovementPathsAndDiagonals();

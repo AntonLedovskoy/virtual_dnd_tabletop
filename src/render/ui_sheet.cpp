@@ -19,6 +19,7 @@
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/player_name.h"
+#include "core/sheet_layout.h"
 #include "core/skills.h"
 #include "core/snapshot.h"
 #include "core/spell.h"
@@ -89,18 +90,21 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (!RenderSize(renderer, window_width, window_height)) {
     return;
   }
-  constexpr float width = 640.0F;
-  constexpr float height = 640.0F;
-  const float x = (static_cast<float>(window_width) - width) / 2.0F;
-  const float y = (static_cast<float>(window_height) - height) / 2.0F;
+  const SheetPanelLayout panel_layout = ComputeSheetPanelLayout(
+      static_cast<float>(window_width), static_cast<float>(window_height));
+  const float x = panel_layout.x;
+  const float y = panel_layout.y;
+  const float width = panel_layout.width;
+  const float height = panel_layout.height;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
-  const auto left = x + 40.0F;
-  const auto content_width = width - 80.0F;
-  auto cursor_y = y + 18.0F;
+  const auto left = panel_layout.left;
+  const auto content_width = panel_layout.content_width;
+  const float line_height = text->LineHeight();
+  auto cursor_y = panel_layout.y + 18.0F;
   const SheetPage page = SheetPageOf(active);
   const bool ability_page = page == SheetPage::kAbilities;
   const bool equipment_page = page == SheetPage::kEquipment;
@@ -123,20 +127,13 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                  std::to_string(token.xp),
              left, cursor_y, kHintText, content_width);
 
-  // Сетка из трёх колонок шагом 44 при высоте поля 24: метка поля рисуется
-  // на 20 px выше рамки и как раз укладывается в промежуток.
-  constexpr float row_step = 44.0F;
-  constexpr float field_height = 24.0F;
-  constexpr float column_width = 174.0F;
-  constexpr float column_step = 193.0F;
+  // Сетка и широкие строки: границы полей знает core/sheet_layout, чтобы
+  // клик мышью попадал в ту же рамку, что и отрисовка.
   const auto grid_row = [&](int row) -> float {
-    return y + 96.0F + row_step * static_cast<float>(row);
-  };
-  const auto wide_row = [&](int row) -> float {
-    return y + 364.0F + 40.0F * static_cast<float>(row);
+    return SheetGridRow(panel_layout, row);
   };
   const auto column = [&](int index) -> float {
-    return left + column_step * static_cast<float>(index);
+    return SheetColumn(panel_layout, index);
   };
 
   const bool editing = !read_only;
@@ -149,6 +146,17 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                               const std::string& value, bool hot) -> void {
     DrawSheetField(renderer, text, cache, now, rect, label, value, hot, edit);
   };
+  // Рисует поле по его прямоугольнику из общей раскладки страницы.
+  const auto draw_named = [&](SheetField field, const std::string& label,
+                              const std::string& value) -> void {
+    const std::optional<SheetRect> rect = SheetFieldRect(
+        panel_layout, active, field, line_height, token.spells.size());
+    if (!rect.has_value()) {
+      return;
+    }
+    draw_field(SDL_FRect{rect->x, rect->y, rect->w, rect->h}, label, value,
+               highlighted(field));
+  };
 
   // Справка «мастерство / HP за уровень»: отдельная строка заголовка
   // перекрывала бы метки полей, поэтому она живёт в свободных ячейках
@@ -157,105 +165,65 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (page == SheetPage::kMain && token.kind == TokenKind::kPlayer) {
     text->Draw(std::string(strings::kSheetProficiency) + " +" +
                    std::to_string(ProficiencyBonus(LevelForXp(token.xp))),
-               column(1), grid_row(5) + 2.0F, kHintText, column_width);
+               column(1), grid_row(5) + 2.0F, kHintText, kSheetColumnWidth);
     text->Draw(std::string(strings::kSheetPerLevel) + " +" +
                    std::to_string(HitPointsPerLevel(
                        token.hit_die, EffectiveConModifier(token))),
-               column(2), grid_row(5) + 2.0F, kHintText, column_width);
+               column(2), grid_row(5) + 2.0F, kHintText, kSheetColumnWidth);
   }
 
   // Основная страница: сетка полей. Страницы характеристик и снаряжения
   // рисуют свой блок и завершают функцию, поэтому проверка точная.
   if (page == SheetPage::kMain) {
-    const SDL_FRect ac_field{left, grid_row(0), column_width, field_height};
-    const SDL_FRect speed_field{left + column_step, grid_row(0), column_width,
-                                field_height};
-    const SDL_FRect initiative_field{left + 2.0F * column_step, grid_row(0),
-                                     column_width, field_height};
-    const SDL_FRect swim_field{left, grid_row(1), column_width, field_height};
-    const SDL_FRect climb_field{left + column_step, grid_row(1), column_width,
-                                field_height};
-    const SDL_FRect attack_field{left + 2.0F * column_step, grid_row(1),
-                                 column_width, field_height};
-    const SDL_FRect save_field{left, grid_row(2), column_width, field_height};
-    const SDL_FRect temp_hp_field{left + column_step, grid_row(2), column_width,
-                                  field_height};
-    const SDL_FRect hit_die_field{left + 2.0F * column_step, grid_row(2),
-                                  column_width, field_height};
-    const SDL_FRect con_field{left, grid_row(3), column_width, field_height};
-    const SDL_FRect range_field{left + column_step, grid_row(3), column_width,
-                                field_height};
-    const SDL_FRect darkvision_field{left + 2.0F * column_step, grid_row(3),
-                                     column_width, field_height};
-    const SDL_FRect max_hp_field{left, grid_row(4), column_width, field_height};
-    const SDL_FRect auto_hp_field{left + column_step, grid_row(4), column_width,
-                                  field_height};
-    const SDL_FRect hit_dice_count_field{left + 2.0F * column_step, grid_row(4),
-                                         column_width, field_height};
-    const SDL_FRect skill_field{left, grid_row(5), column_width, field_height};
-    // Широкие строки идут шагом 40 и заканчиваются выше подсказок.
-    const SDL_FRect damage_field{left, wide_row(0), content_width,
-                                 field_height};
-    const SDL_FRect resist_field{left, wide_row(1), content_width,
-                                 field_height};
-    const SDL_FRect vulnerable_field{left, wide_row(2), content_width,
-                                     field_height};
-    const SDL_FRect immune_field{left, wide_row(3), content_width,
-                                 field_height};
-    const SDL_FRect notes_field{left, wide_row(4), content_width, field_height};
-    const SDL_FRect proficiencies_field{left, wide_row(5), content_width,
-                                        field_height};
-
-    draw_field(ac_field, std::string(strings::kSheetAc), fields.ac,
-               highlighted(SheetField::kAc));
-    draw_field(speed_field, std::string(strings::kSheetSpeed), fields.speed,
-               highlighted(SheetField::kSpeed));
-    draw_field(initiative_field, std::string(strings::kSheetInitiative),
-               fields.initiative, highlighted(SheetField::kInitiative));
-    draw_field(swim_field, std::string(strings::kSheetSwim), fields.swim,
-               highlighted(SheetField::kSwim));
-    draw_field(climb_field, std::string(strings::kSheetClimb), fields.climb,
-               highlighted(SheetField::kClimb));
-    draw_field(attack_field, std::string(strings::kSheetAttack), fields.attack,
-               highlighted(SheetField::kAttack));
-    draw_field(save_field, std::string(strings::kSheetSave), fields.save,
-               highlighted(SheetField::kSave));
-    draw_field(temp_hp_field, std::string(strings::kSheetTempHp),
-               fields.temp_hp, highlighted(SheetField::kTempHp));
-    draw_field(hit_die_field, std::string(strings::kSheetHitDie),
-               fields.hit_die, highlighted(SheetField::kHitDie));
-    draw_field(con_field,
+    draw_named(SheetField::kAc, std::string(strings::kSheetAc), fields.ac);
+    draw_named(SheetField::kSpeed, std::string(strings::kSheetSpeed),
+               fields.speed);
+    draw_named(SheetField::kInitiative, std::string(strings::kSheetInitiative),
+               fields.initiative);
+    draw_named(SheetField::kSwim, std::string(strings::kSheetSwim),
+               fields.swim);
+    draw_named(SheetField::kClimb, std::string(strings::kSheetClimb),
+               fields.climb);
+    draw_named(SheetField::kAttack, std::string(strings::kSheetAttack),
+               fields.attack);
+    draw_named(SheetField::kSave, std::string(strings::kSheetSave),
+               fields.save);
+    draw_named(SheetField::kTempHp, std::string(strings::kSheetTempHp),
+               fields.temp_hp);
+    draw_named(SheetField::kHitDie, std::string(strings::kSheetHitDie),
+               fields.hit_die);
+    draw_named(SheetField::kCon,
                std::string(SheetFieldLocked(fields, SheetField::kCon)
                                ? strings::kSheetConDerived
                                : strings::kSheetCon),
-               fields.con, highlighted(SheetField::kCon));
-    draw_field(range_field, std::string(strings::kSheetRange), fields.range,
-               highlighted(SheetField::kRange));
-    draw_field(darkvision_field, std::string(strings::kSheetDarkvision),
-               fields.darkvision, highlighted(SheetField::kDarkvision));
-    draw_field(max_hp_field, std::string(strings::kSheetMaxHp), fields.max_hp,
-               highlighted(SheetField::kMaxHp));
-    draw_field(auto_hp_field, std::string(strings::kSheetAutoHp),
-               fields.auto_hp, highlighted(SheetField::kAutoHp));
-    draw_field(hit_dice_count_field, std::string(strings::kSheetHitDiceCount),
-               fields.hit_dice_count, highlighted(SheetField::kHitDiceCount));
-    draw_field(damage_field, std::string(strings::kSheetDamage), fields.damage,
-               highlighted(SheetField::kDamage));
-    draw_field(resist_field, std::string(strings::kSheetResist), fields.resist,
-               highlighted(SheetField::kResist));
-    draw_field(vulnerable_field, std::string(strings::kSheetVulnerable),
-               fields.vulnerable, highlighted(SheetField::kVulnerable));
-    draw_field(immune_field, std::string(strings::kSheetImmune), fields.immune,
-               highlighted(SheetField::kImmune));
-    draw_field(notes_field, std::string(strings::kSheetNotes), fields.notes,
-               highlighted(SheetField::kNotes));
-    draw_field(skill_field,
+               fields.con);
+    draw_named(SheetField::kRange, std::string(strings::kSheetRange),
+               fields.range);
+    draw_named(SheetField::kDarkvision, std::string(strings::kSheetDarkvision),
+               fields.darkvision);
+    draw_named(SheetField::kMaxHp, std::string(strings::kSheetMaxHp),
+               fields.max_hp);
+    draw_named(SheetField::kAutoHp, std::string(strings::kSheetAutoHp),
+               fields.auto_hp);
+    draw_named(SheetField::kHitDiceCount,
+               std::string(strings::kSheetHitDiceCount), fields.hit_dice_count);
+    draw_named(SheetField::kDamage, std::string(strings::kSheetDamage),
+               fields.damage);
+    draw_named(SheetField::kResist, std::string(strings::kSheetResist),
+               fields.resist);
+    draw_named(SheetField::kVulnerable, std::string(strings::kSheetVulnerable),
+               fields.vulnerable);
+    draw_named(SheetField::kImmune, std::string(strings::kSheetImmune),
+               fields.immune);
+    draw_named(SheetField::kNotes, std::string(strings::kSheetNotes),
+               fields.notes);
+    draw_named(SheetField::kSkill,
                std::string(SheetFieldLocked(fields, SheetField::kSkill)
                                ? strings::kSheetSkillDerived
                                : strings::kSheetSkill),
-               fields.skill, highlighted(SheetField::kSkill));
-    draw_field(proficiencies_field, std::string(strings::kSheetProficiencies),
-               fields.proficiencies, highlighted(SheetField::kProficiencies));
+               fields.skill);
+    draw_named(SheetField::kProficiencies,
+               std::string(strings::kSheetProficiencies), fields.proficiencies);
 
     if (read_only) {
       text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
@@ -275,20 +243,22 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (page == SheetPage::kSpells) {
     text->Draw(std::string(strings::kSpellbookTitle) + " — " + token.name, left,
                cursor_y, kAuthorText, content_width);
-    cursor_y += text->LineHeight() + 10.0F;
-    const SDL_FRect slots_field{left, cursor_y, content_width, field_height};
+    const SheetSpellsLayout spells_layout = ComputeSheetSpellsLayout(
+        panel_layout, line_height, token.spells.size());
+    const SDL_FRect slots_field{spells_layout.slots.x, spells_layout.slots.y,
+                                spells_layout.slots.w, spells_layout.slots.h};
     draw_field(slots_field, std::string(strings::kSpellSlotsLabel),
                fields.spell_slots_raw, highlighted(SheetField::kSpellSlots));
-    cursor_y += field_height + row_step;
+    cursor_y = spells_layout.slots.y + kSheetFieldHeight + kSheetRowStep;
     text->Draw("1:4 2:3 — максимумы ячеек по уровню", left, cursor_y, kHintText,
                content_width);
-    cursor_y += text->LineHeight() + 10.0F;
+    cursor_y += line_height + 10.0F;
     text->Draw(std::string(strings::kSpellListLabel) + ":", left, cursor_y,
                kHintText, content_width);
-    cursor_y += text->LineHeight() + 4.0F;
-    int shown = 0;
+    cursor_y += line_height + 4.0F;
+    std::size_t shown = 0;
     for (const SpellProfile& known : token.spells) {
-      if (shown >= 12) {
+      if (shown >= kSheetSpellListVisibleRows) {
         break;
       }
       const std::string line =
@@ -298,19 +268,20 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                : " (ячейка " + std::to_string(static_cast<int>(known.level)) +
                      ")");
       text->Draw(line, left, cursor_y, kLogText, content_width);
-      cursor_y += text->LineHeight() + 2.0F;
+      cursor_y += line_height + 2.0F;
       ++shown;
     }
     if (token.spells.empty()) {
       text->Draw("Известных заклинаний нет — добавьте по id ниже или /cast",
                  left, cursor_y, kHintText, content_width);
-      cursor_y += text->LineHeight() + 2.0F;
+      cursor_y += line_height + 2.0F;
     }
     cursor_y += 6.0F;
-    const SDL_FRect list_field{left, cursor_y, content_width, field_height};
+    const SDL_FRect list_field{spells_layout.list.x, spells_layout.list.y,
+                               spells_layout.list.w, spells_layout.list.h};
     draw_field(list_field, std::string(strings::kSpellListLabel) + " id",
                fields.spell_list_raw, highlighted(SheetField::kSpellList));
-    cursor_y += field_height + 10.0F;
+    cursor_y += kSheetFieldHeight + 10.0F;
     if (read_only) {
       text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
                  kHintText, content_width);
@@ -359,19 +330,20 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
       armor_equipped.push_back(HasArmorEquipped(token, armor));
     }
 
-    const float lists_top = grid_row(0) - 18.0F;
-    const float list_width = width / 2.0F - 50.0F;
+    const SheetEquipLayout equip_layout =
+        ComputeSheetEquipLayout(panel_layout, line_height);
     const float left_end = DrawEquipList(
-        renderer, text, left, lists_top, list_width, strings::kSheetWeapons,
-        weapon_rows, weapon_equipped, equipment.weapon_scroll,
-        equipment.weapon_row, active == SheetField::kEquipWeapon,
+        renderer, text, equip_layout.left_x, equip_layout.lists_top,
+        equip_layout.list_width, strings::kSheetWeapons, weapon_rows,
+        weapon_equipped, equipment.weapon_scroll, equipment.weapon_row,
+        active == SheetField::kEquipWeapon,
         scrollbars != nullptr ? &scrollbars->weapons : nullptr);
-    const float right_end =
-        DrawEquipList(renderer, text, left + list_width + 20.0F, lists_top,
-                      list_width, strings::kSheetArmors, armor_rows,
-                      armor_equipped, equipment.armor_scroll,
-                      equipment.armor_row, active == SheetField::kEquipArmor,
-                      scrollbars != nullptr ? &scrollbars->armors : nullptr);
+    const float right_end = DrawEquipList(
+        renderer, text, equip_layout.right_x, equip_layout.lists_top,
+        equip_layout.list_width, strings::kSheetArmors, armor_rows,
+        armor_equipped, equipment.armor_scroll, equipment.armor_row,
+        active == SheetField::kEquipArmor,
+        scrollbars != nullptr ? &scrollbars->armors : nullptr);
     auto info_y = std::max(left_end, right_end) + 8.0F;
     const auto format_modifier = [](int value) -> std::string {
       return value > 0 ? "+" + std::to_string(value) : std::to_string(value);
@@ -495,11 +467,11 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                                    int row) -> void {
     const int modifier =
         AbilityModifier(AbilityScore(preview.abilities, ability));
-    draw_field(
-        SDL_FRect{column(col), grid_row(row), column_width, field_height},
-        std::string(AbilityName(ability)) + " (мод " +
-            format_modifier(modifier) + ")",
-        value, highlighted(field));
+    draw_field(SDL_FRect{column(col), grid_row(row), kSheetColumnWidth,
+                         kSheetFieldHeight},
+               std::string(AbilityName(ability)) + " (мод " +
+                   format_modifier(modifier) + ")",
+               value, highlighted(field));
   };
   draw_ability_at(SheetField::kStrength, Ability::kStrength, fields.strength, 0,
                   0);
@@ -512,13 +484,11 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   draw_ability_at(SheetField::kWisdom, Ability::kWisdom, fields.wisdom, 1, 1);
   draw_ability_at(SheetField::kCharisma, Ability::kCharisma, fields.charisma, 2,
                   1);
-  draw_field(SDL_FRect{left, grid_row(2), column_width, field_height},
-             std::string(strings::kSheetAbilityMode), fields.ability_mode,
-             highlighted(SheetField::kAbilityMode));
-  draw_field(SDL_FRect{left, grid_row(3), content_width, field_height},
+  draw_named(SheetField::kAbilityMode, std::string(strings::kSheetAbilityMode),
+             fields.ability_mode);
+  draw_named(SheetField::kSaveProficiencies,
              std::string(strings::kSheetSaveProficiencies),
-             fields.save_proficiencies,
-             highlighted(SheetField::kSaveProficiencies));
+             fields.save_proficiencies);
 
   auto info_y = y + 356.0F;
   std::string modifiers = std::string(strings::kSheetModifiers) + ":";

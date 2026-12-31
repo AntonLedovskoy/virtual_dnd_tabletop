@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -48,6 +49,7 @@
 #include "net/tcp_socket.h"
 #include "render/grid_renderer.h"
 #include "render/menu_renderer.h"
+#include "render/text_field.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -121,6 +123,7 @@ auto App::OpenSheet() -> void {
   }
   sheet_state_.active_ = true;
   sheet_state_.read_only_ = !in_editor_ && !IsDm();
+  sheet_field_dragging_ = false;
   conditions_active_ = false;
   conditions_read_only_ = false;
   bestiary_active_ = false;
@@ -247,10 +250,132 @@ auto App::DrawActiveSheet() -> void {
                  equipment, &sheet_scrollbars_);
 }
 
+auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
+  if (button.button != SDL_BUTTON_LEFT || !sheet_state_.active_ ||
+      renderer_ == nullptr || text_ == nullptr) {
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer_, window_width, window_height) ||
+      window_width <= 0 || window_height <= 0) {
+    return;
+  }
+  const auto width = static_cast<float>(window_width);
+  const auto height = static_cast<float>(window_height);
+  const SheetPanelLayout panel = ComputeSheetPanelLayout(width, height);
+  if (button.x < panel.x || button.x > panel.x + panel.width ||
+      button.y < panel.y || button.y > panel.y + panel.height) {
+    return;
+  }
+  const float line_height = text_->LineHeight();
+  const SheetPage page = SheetPageOf(sheet_state_.field_);
+  if (page == SheetPage::kEquipment) {
+    const SheetEquipLayout equip = ComputeSheetEquipLayout(panel, line_height);
+    const std::optional<SheetEquipHit> hit = SheetEquipRowAt(
+        equip, weapons_.size(), armors_.size(), sheet_state_.weapon_scroll_,
+        sheet_state_.armor_scroll_, button.x, button.y);
+    if (hit.has_value()) {
+      sheet_state_.field_ =
+          hit->armor ? SheetField::kEquipArmor : SheetField::kEquipWeapon;
+      if (hit->armor) {
+        sheet_state_.armor_row_ = hit->row;
+        sheet_state_.armor_scroll_ =
+            FollowRow(sheet_state_.armor_row_, sheet_state_.armor_scroll_,
+                      armors_.size(), kEquipmentVisibleRows);
+      } else {
+        sheet_state_.weapon_row_ = hit->row;
+        sheet_state_.weapon_scroll_ =
+            FollowRow(sheet_state_.weapon_row_, sheet_state_.weapon_scroll_,
+                      weapons_.size(), kEquipmentVisibleRows);
+      }
+      // Строка каталога — не текстовое поле, каретку снимаем.
+      SheetEditFromText();
+      return;
+    }
+    if (sheet_state_.read_only_) {
+      SelectSheetField(FirstSheetField(NextSheetPage(page, 1)));
+    }
+    return;
+  }
+  if (sheet_state_.read_only_) {
+    // Просмотр: клик по панели листает страницы вперёд, поле не выбирается.
+    SelectSheetField(FirstSheetField(NextSheetPage(page, 1)));
+    return;
+  }
+  const Token* token = SheetToken();
+  const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
+  const std::optional<SheetFieldHit> hit =
+      SheetFieldAt(width, height, line_height, sheet_state_.field_,
+                   known_spells, button.x, button.y);
+  if (!hit.has_value()) {
+    // Клик по пустому месту ничего не делает и фокус не сбрасывает.
+    return;
+  }
+  if (hit->field != sheet_state_.field_) {
+    SelectSheetField(hit->field);
+  }
+  if (!CanEditSheetField()) {
+    return;
+  }
+  const bool word = button.clicks >= 2;
+  PlaceSheetCaret(hit->rect, button.x,
+                  (SDL_GetModState() & SDL_KMOD_SHIFT) != 0, word);
+  sheet_field_dragging_ = !word;
+}
+
+auto App::HandleSheetMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
+  if (!sheet_field_dragging_ || !sheet_state_.active_ || !CanEditSheetField() ||
+      renderer_ == nullptr || text_ == nullptr) {
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer_, window_width, window_height) ||
+      window_width <= 0 || window_height <= 0) {
+    return;
+  }
+  const Token* token = SheetToken();
+  const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
+  const SheetPanelLayout panel = ComputeSheetPanelLayout(
+      static_cast<float>(window_width), static_cast<float>(window_height));
+  const std::optional<SheetRect> rect =
+      SheetFieldRect(panel, sheet_state_.field_, sheet_state_.field_,
+                     text_->LineHeight(), known_spells);
+  if (!rect.has_value()) {
+    return;
+  }
+  PlaceSheetCaret(*rect, motion.x, true, false);
+}
+
+auto App::PlaceSheetCaret(const SheetRect& rect, float x, bool extend,
+                          bool select_word) -> void {
+  if (!CanEditSheetField() || text_ == nullptr) {
+    return;
+  }
+  const SDL_FRect field_rect{rect.x, rect.y, rect.w, rect.h};
+  const TextFieldView view{
+      .text = sheet_state_.edit_.edit.Text(),
+      .caret = sheet_state_.edit_.edit.Caret(),
+      .anchor = sheet_state_.edit_.edit.Anchor(),
+      .scroll_x = sheet_state_.edit_.scroll_x,
+      .focused = true,
+  };
+  const std::size_t caret =
+      CaretByteAt(sheet_field_cache_, *text_, field_rect, view, x);
+  if (select_word) {
+    sheet_state_.edit_.edit.SelectWordAt(caret);
+  } else {
+    sheet_state_.edit_.edit.PlaceCaret(caret, extend);
+  }
+  sheet_state_.edit_.Touch(NowSeconds());
+}
+
 auto App::CloseSheet() -> void {
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   sheet_state_.token_id_ = 0;
+  sheet_field_dragging_ = false;
   sheet_state_.edit_.Blur();
   sheet_state_.edit_.edit.SetValidator(nullptr);
   sheet_state_.edit_.edit.SetText(std::string_view{});

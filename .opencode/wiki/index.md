@@ -7,7 +7,7 @@ lastReviewed: 2026-12-31
 # Каталог
 
 - [[concepts/file-decomposition]] — декомпозиция больших файлов проекта: план фаз 0–7, статус, размеры файлов до/после
-- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0–5 готовы: меню, чат, кнопки, полировка — история чата `↑`/`↓`, undo в поле, `Ctrl+Backspace`, композиция IME; сведение — единый `DrawPanelBox`, подсказки без многоточия, справка `F1`, инспектор по правилу фокуса), политика валидации §11.8 (поля листа на `TextFieldState`/`TextEdit`, `AcceptSheetCandidate` до правки, диапазон на коммите), автодополнение команд чата §11.12 (`core/chat_suggest`, `DrawChatSuggestPanel`, скрытие DM-команд от игрока), скроллбары панелей §11.13 (`core/scrollbar`, `DrawScrollbar`, колесо/клавиши/клик по дорожке/перетаскивание бегунка), машина `ButtonState` с единым источником состояния (`SyncMenuButtons`), фокус поля своей рамкой в 2 px, итоги ревью фазы 3, матрица клавиш, риски
+- [[concepts/ui-input-widgets]] — план доработки UI: редактируемые поля (каретка, выделение, Ctrl/Shift, двойной клик), состояния кнопок, SDF-скругления через 9-grid; фазы 0–5 (0–5 готовы: меню, чат, кнопки, полировка — история чата `↑`/`↓`, undo в поле, `Ctrl+Backspace`, композиция IME; сведение — единый `DrawPanelBox`, подсказки без многоточия, справка `F1`, инспектор по правилу фокуса), политика валидации §11.8 (поля листа на `TextFieldState`/`TextEdit`, `AcceptSheetCandidate` до правки, диапазон на коммите), автодополнение команд чата §11.12 (`core/chat_suggest`, `DrawChatSuggestPanel`, скрытие DM-команд от игрока), скроллбары панелей §11.13 (`core/scrollbar`, `DrawScrollbar`, колесо/клавиши/клик по дорожке/перетаскивание бегунка), §11.15 (полоса в подсказке команд чата `ScrollbarTarget::kChatSuggest`, выбор поля листа мышью через общую геометрию `core/sheet_layout`), машина `ButtonState` с единым источником состояния (`SyncMenuButtons`), фокус поля своей рамкой в 2 px, итоги ревью фазы 3, матрица клавиш, риски
 - [[concepts/sdf-rounded-shapes]] — скругления виджетов: запечённые SDF-тайлы 9-grid (по умолчанию) и фрагментный SDF-шейдер под `--gpu-ui`, сборка SPIR-V, отступление шейдер → тайл → прямоугольник
 - [[entities/app]] — `src/app/app.h` (публичный API, не тронут) + 13 TU (`app_lifecycle.cpp`, `app_events.cpp`, `app_editor.cpp`, `app_editor_map.cpp`, `app_menu.cpp`, `app_sheet.cpp`, `app_panels.cpp`, `app_chat.cpp`, `app_net.cpp`, `app_session_log.cpp`, `app_campaign_save.cpp`, `app_party.cpp`, `app_ui.cpp`) + `src/app/app_text.h` (inline свободные функции; фаза 3 декомпозиции, готово)
 - [[entities/render]] — `src/render/ui_renderer.h`/`grid_renderer.h` (публичный API, не тронуты) + TU фазы 4: `ui_log.cpp`, `ui_initiative.cpp`, `ui_tokens.cpp`, `ui_sheet.cpp`, `ui_bestiary.cpp`, `ui_conditions.cpp`, `ui_scenes.cpp`, `ui_overlay.cpp` (панели и оверлей, 2042 строки монолита ui_renderer.cpp), `grid_board.cpp`, `grid_tokens.cpp` (доска/рельеф/токены, 785 строк монолита grid_renderer.cpp), плюс `ui_chat.cpp` (§11.12) и `ui_scrollbar.cpp` (§11.13) + `src/render/ui_common.h`/`src/render/grid_common.h` (inline внутренние функции и k*-блоки; фаза 4 декомпозиции, готово)
@@ -28,9 +28,11 @@ lastReviewed: 2026-12-31
 | src/core/chat_route.cpp | 245 (диспетчеризация чата: роль-гейты, токен/HP, payload команд, метры→клетки света; фаза 7b) |
 | src/core/sheet_update.h | 18 (`AcceptSheetCandidate`/`ToggleSheetFlag`; этап 11.8) |
 | src/core/sheet_update.cpp | 89 (правила кандидата поля листа: кость хитов, префикс урона, число/знак, свободный текст, ячейки и id заклинаний; лимит байт) |
-| src/core/chat_suggest.h | ~60 (`ChatCommandInfo`/`ChatCommands()`/`ChatCommandName` + `ChatSuggest`; этап 11.12 — один список имён и для `ParseChatCommand`) |
-| src/core/chat_suggest.cpp | ~150 (таблица из 29 команд по алфавиту с `dm_only`/`has_args`/`alias`, фильтр по префиксу без учёта регистра, выбор и окно `FollowRow`; этап 11.12) |
-| src/render/ui_chat.cpp | ~95 (`DrawChatSuggestPanel`/`ChatSuggestEntry`: список прямо над полем ввода чата, выделенная строка `FillRoundedRect`, подсказка клавиш; этап 11.12) |
+| src/core/chat_suggest.h | 75 (`ChatCommandInfo`/`ChatCommands()`/`ChatCommandName` + `ChatSuggest`; этап 11.12; §11.15: `Scroll`/`SetFirstRow`) |
+| src/core/chat_suggest.cpp | 138 (таблица из 29 команд по алфавиту с `dm_only`/`has_args`/`alias`, фильтр по префиксу без учёта регистра, выбор и окно `FollowRow`; этап 11.12) |
+| src/core/sheet_layout.h | 98 (`SheetRect`/`SheetPanelLayout`/`SheetFieldHit` + `ComputeSheetPanelLayout`/`SheetFieldRect`/`SheetFieldAt`/`SheetSpellsLayout`/`SheetEquipLayout`/`SheetEquipRowAt`; §11.15 — одна геометрия листа для рисунка и клика) |
+| src/core/sheet_layout.cpp | 287 (сетка полей по страницам, широкие строки, сдвиг поля заклинаний от числа известных, строки списков снаряжения; §11.15) |
+| src/render/ui_chat.cpp | 107 (`DrawChatSuggestPanel`/`ChatSuggestEntry`: список прямо над полем ввода чата, выделенная строка `FillRoundedRect`, подсказка клавиш; этап 11.12; §11.15: `ScrollbarMetrics*` и полоса при длинном списке) |
 | src/core/scrollbar.h | ~55 (`ScrollbarMetrics` + `ComputeScrollbar`/`ScrollbarHitTest`/`ScrollbarOffsetForY`, `kScrollbarWidth`/`kScrollbarMinThumb`; этап 11.13) |
 | src/core/scrollbar.cpp | ~70 (геометрия бегунка, попадание, первая строка по курсору; этап 11.13) |
 | src/render/ui_scrollbar.cpp | ~45 (`DrawScrollbar`: дорожка и бегунок на `FillRoundedRect`, §11.13) |
@@ -58,14 +60,14 @@ lastReviewed: 2026-12-31
 | src/core/game_server_combat.cpp | ~747 (атака/урон/опасности/действия хода) |
 | src/core/game_server_rest_time.cpp | ~490 (отдых/время/падение/спасы смерти) |
 | src/core/game_server_spell.cpp | ~392 (спелы/эффекты) |
-| src/app/app.h | 655 — публичный API не тронут; фаза 7: 3 структуры-композиции полей (EditorState 30, UpdateState 3, SheetState 9) перед `class App` + члены `editor_state_`/`update_state_`/`sheet_state_` (31 плоское поле убрано) |
+| src/app/app.h | 764 — публичный API не тронут; §11.15: `ScrollbarTarget::kChatSuggest`, `chat_suggest_scrollbar_`, `sheet_field_dragging_`, `HandleSheetMouse*`/`PlaceSheetCaret`; фаза 7: 3 структуры-композиции полей (EditorState 30, UpdateState 3, SheetState 9) перед `class App` + члены `editor_state_`/`update_state_`/`sheet_state_` (31 плоское поле убрано) |
 | src/app/app_text.h | 289 (inline свободные функции app; фаза 3; фаза 7: без `namespace dnd`-обёртки — TU открывает namespace перед include; фаза 7b: ParseNumber/ParseSignedNumber/AppendBoundedNumber/AppendHitDieText убраны в `core/number_input` и `core/sheet_update`) |
 | src/app/app_lifecycle.cpp | ~959 (жизненный цикл: App/Initialize/Shutdown/Iterate/Run/StartHost/StartClient/StartEditor/SubmitMenu/ExitToMenu/LoadFont + k*-блок) |
-| src/app/app_events.cpp | ~915 (HandleEvent/HandleKeyDown/HandleDmHotkey/HandleMouseDown/HandleMouseUp/HandleMouseMotion/HandleWheel/HandlePanMotion/CellFromPixel/TokenAt/SubmitMove/JumpSelectedToken/SubmitPing/PruneStaleViewState/FollowActiveTurn) |
+| src/app/app_events.cpp | 1362 (HandleEvent/HandleKeyDown/HandleDmHotkey/HandleMouseDown/HandleMouseUp/HandleMouseMotion/HandleWheel/HandlePanMotion/CellFromPixel/TokenAt/SubmitMove/JumpSelectedToken/SubmitPing/PruneStaleViewState/FollowActiveTurn; §11.13/§11.15: разбор полос и мыши листа) |
 | src/app/app_editor.cpp | ~467 (токены редактора: AddEditorToken/SpawnEditorBestiary/ApplyEditorBrush/…/CycleEditorTokenColor) |
 | src/app/app_editor_map.cpp | ~848 (фон/инспектор/сцены редактора: HandleEditorKeyDown/OpenEditorInspector/…/HandleEditorMouseUp; фаза 7b: инспектор — `core/editor_inspector`) |
 | src/app/app_menu.cpp | ~666 (меню: MenuTextBuffer/FocusNextMenuField/…/CheckAutosave) |
-| src/app/app_sheet.cpp | ~628 (лист: OpenSheet/…/RollInitiative + LoadSheetFields/ShowStatus/SheetToken/DrawActiveSheet/SaveSheet/ReadSheetValues; фаза 7b: ввод полей и backspace/переключатели — обёртки над `core/sheet_update`) |
+| src/app/app_sheet.cpp | 716 (лист: OpenSheet/…/RollInitiative + LoadSheetFields/ShowStatus/SheetToken/DrawActiveSheet/SaveSheet/ReadSheetValues; фаза 7b: ввод полей и backspace/переключатели — обёртки над `core/sheet_update`; §11.15: `HandleSheetMouseDown`/`HandleSheetMouseMotion`/`PlaceSheetCaret`) |
 | src/app/app_panels.cpp | ~1083 (условия/действия/бой/aoe/бестиарий/справка/журнал/выход/выбор цвета + FindSelectedToken/PlayerHasCharacter/ClaimSelectedToken/ReleaseSelectedToken/CanEditToken/CanOpenSheet/IsDm) |
 | src/app/app_chat.cpp | ~389 (SubmitChat/HandleChatTextInput/HandleChatKeyDown; фаза 7b: SubmitChat — тонкий диспетчер над `core/chat_route` + `ChatNoticeText`) |
 | src/app/app_net.cpp | ~330 (SendCommand/PumpClient/PumpHost/HandleNetEvent/ReconnectClient/Announce/BroadcastWorld) |
@@ -78,7 +80,7 @@ lastReviewed: 2026-12-31
 | src/render/ui_log.cpp | 273 (DrawLogPanel/DrawLogHistoryPanel/LogHistoryVisibleRows; фаза 5: панель лога — `DrawPanelBox` прямоугольником за края окна) |
 | src/render/ui_initiative.cpp | ~206 (DrawInitiativePanel/InitiativeTokenAt/DrawCombatPanel) |
 | src/render/ui_tokens.cpp | ~322 (DrawTokenPanel/DrawPlayersPanel/PlayerRowAt) |
-| src/render/ui_sheet.cpp | ~527 (DrawSheetPanel + DrawSheetField для активного поля через DrawTextField; DrawEquipList/DrawModalField inline в ui_common.h) |
+| src/render/ui_sheet.cpp | 508 (DrawSheetPanel + DrawSheetField для активного поля через DrawTextField; геометрия полей и списков — `core/sheet_layout`; DrawEquipList/DrawModalField inline в ui_common.h) |
 | src/render/ui_bestiary.cpp | ~189 (DrawBestiaryPanel/DrawSpellbookPanel) |
 | src/render/ui_conditions.cpp | ~259 (DrawConditionsPanel/DrawActionsPanel) |
 | src/render/ui_scenes.cpp | ~152 (DrawScenesPanel/SceneRowAt) |

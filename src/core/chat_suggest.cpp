@@ -1,5 +1,6 @@
 #include "core/chat_suggest.h"
 
+#include <algorithm>
 #include <array>
 
 #include "core/navigation.h"
@@ -126,6 +127,27 @@ auto ChatSuggest::Accept(std::string& out) -> bool {
   text_ = out;
   dismissed_ = true;
   return true;
+}
+
+auto ChatSuggest::Scroll(int delta) -> void {
+  if (!Open()) {
+    return;
+  }
+  first_row_ =
+      ScrollWindow(first_row_, delta, matches_.size(), kChatSuggestVisibleRows);
+  selected_ = ClampRowToWindow(selected_, first_row_, matches_.size(),
+                               kChatSuggestVisibleRows);
+}
+
+auto ChatSuggest::SetFirstRow(std::size_t offset) -> void {
+  if (!Open()) {
+    return;
+  }
+  const std::size_t window = kChatSuggestVisibleRows;
+  const std::size_t max_first =
+      matches_.size() > window ? matches_.size() - window : 0;
+  first_row_ = std::min(offset, max_first);
+  selected_ = ClampRowToWindow(selected_, first_row_, matches_.size(), window);
 }
 
 }  // namespace dnd

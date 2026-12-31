@@ -65,6 +65,14 @@ class ChatSuggest {
   // пробелом после имени) и закрывает подсказку. false — подсказка закрыта.
   auto Accept(std::string& out) -> bool;
 
+  // Колесо над подсказкой: окно сдвигается на delta строк, выбор остаётся
+  // внутри окна.
+  auto Scroll(int delta) -> void;
+
+  // Полоса прокрутки: окно встаёт на строку offset (не дальше конца списка),
+  // выбор остаётся внутри окна.
+  auto SetFirstRow(std::size_t offset) -> void;
+
   // Индексы ChatCommands() в порядке показа и позиция выбора в них.
   [[nodiscard]] auto Matches() const -> const std::vector<std::size_t>& {
     return matches_;
