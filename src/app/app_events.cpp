@@ -193,6 +193,64 @@ auto App::HandleExitDialogMouseMotion(const SDL_MouseMotionEvent& motion)
   exit_dialog_.Hover(ExitDialogButtonAt(motion.x, motion.y));
 }
 
+auto App::ActiveTextField() -> TextFieldState* {
+  if (exit_confirm_active_ || help_active_) {
+    return nullptr;
+  }
+  if (history_active_ && in_game_ && !in_editor_) {
+    return &history_query_field_;
+  }
+  if (sheet_state_.active_) {
+    return nullptr;
+  }
+  if (conditions_active_) {
+    if (conditions_dc_edit_) {
+      return &conditions_dc_field_;
+    }
+    if (conditions_custom_edit_) {
+      return &conditions_custom_field_;
+    }
+    return nullptr;
+  }
+  if (actions_active_ || combat_active_ || spellbook_active_ ||
+      bestiary_active_ || scenes_active_) {
+    return nullptr;
+  }
+  if (in_editor_) {
+    if (editor_state_.background_edit_) {
+      return &editor_state_.background_field_;
+    }
+    if (editor_state_.inspector_active_) {
+      return nullptr;
+    }
+    if (editor_state_.token_edit_) {
+      return &editor_state_.token_edit_field_;
+    }
+    if (editor_state_.scenes_active_) {
+      return editor_state_.scene_edit_ ? &editor_state_.scene_edit_field_
+                                       : nullptr;
+    }
+    return nullptr;
+  }
+  if (in_game_) {
+    return chat_.Active() ? &chat_.Field() : nullptr;
+  }
+  if (update_state_.mismatch_.has_value()) {
+    return nullptr;  // под диалогом версий поля меню не редактируются
+  }
+  return ActiveMenuEdit(menu_);
+}
+
+auto App::HandleTextEditing(const SDL_TextEditingEvent& edit) -> void {
+  TextFieldState* field = ActiveTextField();
+  if (field == nullptr) {
+    return;
+  }
+  // Пустой текст — конец или отмена композиции.
+  field->SetComposition(edit.text != nullptr ? edit.text : "");
+  field->Touch(NowSeconds());
+}
+
 auto App::HandleEvent(SDL_Event event) -> void {
   // События мыши приходят в координатах окна: при масштабе интерфейса
   // переводим их в координаты отрисовки, иначе панели не попадут под курсор.
@@ -200,6 +258,22 @@ auto App::HandleEvent(SDL_Event event) -> void {
   if (event.type == SDL_EVENT_WINDOW_RESIZED ||
       event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
     ApplyUiScale();
+  }
+  // Ввод IME: состав идёт в активное поле до коммита; коммит приходит обычным
+  // SDL_EVENT_TEXT_INPUT, и состав тогда больше не нужен.
+  if (event.type == SDL_EVENT_TEXT_EDITING) {
+    HandleTextEditing(event.edit);
+    return;
+  }
+  if (event.type == SDL_EVENT_TEXT_INPUT) {
+    if (TextFieldState* field = ActiveTextField(); field != nullptr) {
+      field->ClearComposition();
+    }
+  }
+  if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+    if (TextFieldState* field = ActiveTextField(); field != nullptr) {
+      field->ClearComposition();
+    }
   }
   // Ctrl+= и Ctrl+- меняют масштаб интерфейса в любом режиме и на любой
   // панели; Ctrl+0 возвращает 100%.
@@ -258,6 +332,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
     if (help_active_) {
       history_active_ = false;
       chat_.Close();
+      chat_history_.Reset();
     }
     return;
   }
@@ -502,6 +577,8 @@ auto App::HandleEvent(SDL_Event event) -> void {
         HandleMenuTextInput(event.text.text);
       } else if (chat_.Active()) {
         chat_.Append(event.text.text, NowSeconds());
+        // Набор текста выводит из просмотра истории.
+        chat_history_.Reset();
       }
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -579,6 +656,7 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
   if ((key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) && !chat_.Active() &&
       aoe_mode_ && options_.mode == AppMode::kHost) {
     chat_.OpenWith("/aoe ", NowSeconds());
+    chat_history_.Reset();
     return;
   }
   if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
@@ -588,11 +666,13 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     } else {
       chat_.Open(NowSeconds());
     }
+    chat_history_.Reset();
     return;
   }
   if (key.key == SDLK_ESCAPE) {
     if (chat_.Active()) {
       chat_.Close();
+      chat_history_.Reset();
     } else {
       // Сначала Esc снимает активный режим, и только свободный Esc спрашивает
       // подтверждение выхода: случайное нажатие не рвёт сессию.
@@ -612,9 +692,15 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     return;
   }
   if (chat_.Active()) {
-    // Строка чата — обычное поле: стрелки, Home/End, Delete и буфер обмена
-    // работают по каретке, а не только backspace в конце.
-    (void)HandleFieldKey(chat_.Field(), key);
+    // ↑/↓ при пустом поле листают историю отправленных строк.
+    if (HandleChatHistoryKey(key)) {
+      return;
+    }
+    // Строка чата — обычное поле: стрелки, Home/End, Delete, буфер обмена и
+    // Ctrl+Z работают по каретке текста, мировый undo сюда не доходит.
+    if (HandleFieldKey(chat_.Field(), key)) {
+      chat_history_.Reset();
+    }
     return;
   }
   if ((key.mod & SDL_KMOD_CTRL) != 0 && key.key == SDLK_Z) {

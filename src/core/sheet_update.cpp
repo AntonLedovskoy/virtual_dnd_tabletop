@@ -82,6 +82,15 @@ auto BackspaceSheetText(SheetText& text, SheetField field) -> void {
   }
 }
 
+auto DeleteWordSheetText(SheetText& text, SheetField field) -> void {
+  if (SheetFieldLocked(text, field)) {
+    return;
+  }
+  if (std::string* buffer = SheetFieldText(text, field); buffer != nullptr) {
+    buffer->erase(PrevWordStart(*buffer, buffer->size()));
+  }
+}
+
 auto ToggleSheetFlag(SheetText& text, SheetField field) -> bool {
   if (field != SheetField::kAutoHp && field != SheetField::kAbilityMode) {
     return false;

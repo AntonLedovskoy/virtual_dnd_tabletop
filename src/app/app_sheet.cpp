@@ -127,7 +127,8 @@ auto App::OpenSheet() -> void {
   actions_active_ = false;
   combat_active_ = false;
   editor_state_.token_edit_ = false;
-  editor_state_.token_edit_buffer_.clear();
+  editor_state_.token_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.token_edit_field_.ClearComposition();
   editor_state_.token_edit_ignore_text_ = false;
   sheet_state_.token_id_ = token->id;
   sheet_state_.field_ = SheetField::kAc;
@@ -140,6 +141,23 @@ auto App::OpenSheet() -> void {
 
 auto App::LoadSheetFields(const Token& token) -> void {
   sheet_state_.text_ = FormatSheetText(token);
+  sheet_state_.undo_.clear();
+}
+
+auto App::PushSheetUndo(const SheetText& snapshot) -> void {
+  // Глубина та же, что у текстовых полей: хватает перепечатать значение.
+  if (sheet_state_.undo_.size() >= kTextEditUndoDepth) {
+    sheet_state_.undo_.erase(sheet_state_.undo_.begin());
+  }
+  sheet_state_.undo_.push_back(snapshot);
+}
+
+auto App::UndoSheetEdit() -> void {
+  if (sheet_state_.undo_.empty()) {
+    return;
+  }
+  sheet_state_.text_ = std::move(sheet_state_.undo_.back());
+  sheet_state_.undo_.pop_back();
 }
 
 auto App::ShowStatus(std::string_view message) -> void {
@@ -188,6 +206,7 @@ auto App::CloseSheet() -> void {
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   sheet_state_.token_id_ = 0;
+  sheet_state_.undo_.clear();
 }
 
 auto App::SaveSheet() -> void {
@@ -403,9 +422,16 @@ auto App::HandleSheetTextInput(const char* text) -> void {
   if (text == nullptr || sheet_state_.read_only_) {
     return;
   }
+  SheetText before = sheet_state_.text_;
   ApplySheetTextInput(sheet_state_.text_, sheet_state_.field_, text);
+  const std::string* old_text = SheetFieldText(before, sheet_state_.field_);
+  const std::string* new_text =
+      SheetFieldText(sheet_state_.text_, sheet_state_.field_);
+  if (old_text == nullptr || new_text == nullptr || *old_text == *new_text) {
+    return;
+  }
+  PushSheetUndo(before);
 }
-
 
 auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (key.key == SDLK_ESCAPE) {
@@ -456,12 +482,26 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
     ToggleSheetFlag(sheet_state_.text_, sheet_state_.field_);
     return;
   }
+  if ((key.mod & SDL_KMOD_CTRL) != 0 && key.key == SDLK_Z) {
+    UndoSheetEdit();
+    return;
+  }
   if (key.key != SDLK_BACKSPACE) {
     return;
   }
-  BackspaceSheetText(sheet_state_.text_, sheet_state_.field_);
+  SheetText before = sheet_state_.text_;
+  if ((key.mod & SDL_KMOD_CTRL) != 0) {
+    DeleteWordSheetText(sheet_state_.text_, sheet_state_.field_);
+  } else {
+    BackspaceSheetText(sheet_state_.text_, sheet_state_.field_);
+  }
+  const std::string* old_text = SheetFieldText(before, sheet_state_.field_);
+  const std::string* new_text =
+      SheetFieldText(sheet_state_.text_, sheet_state_.field_);
+  if (old_text != nullptr && new_text != nullptr && *old_text != *new_text) {
+    PushSheetUndo(before);
+  }
 }
-
 
 auto App::ScrollSheetEquipment(int delta) -> void {
   if (sheet_state_.field_ == SheetField::kEquipWeapon) {

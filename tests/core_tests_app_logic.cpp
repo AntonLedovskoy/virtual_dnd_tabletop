@@ -438,6 +438,16 @@ auto TestSheetTextInput() -> void {
   dnd::BackspaceSheetText(text, dnd::SheetField::kNotes);
   Expect(text.notes == "д", "backspace erases a whole UTF-8 character");
 
+  // Ctrl+Backspace в листе стирает последнее слово целиком.
+  text.notes = "игрок с мечом";
+  dnd::DeleteWordSheetText(text, dnd::SheetField::kNotes);
+  Expect(text.notes == "игрок с ", "word delete removes one word");
+  dnd::DeleteWordSheetText(text, dnd::SheetField::kNotes);
+  Expect(text.notes == "игрок ", "word delete keeps the separator before it");
+  text.notes.clear();
+  dnd::DeleteWordSheetText(text, dnd::SheetField::kNotes);
+  Expect(text.notes.empty(), "word delete on an empty field is harmless");
+
   // Переключатели «да»/«нет».
   text.auto_hp.clear();
   Expect(dnd::ToggleSheetFlag(text, dnd::SheetField::kAutoHp) &&
@@ -851,6 +861,20 @@ auto TestNumberInput() -> void {
   buffer.clear();
   dnd::AppendBoundedNumber(buffer, "-", 0, 10, true);
   Expect(buffer == "-", "a lone minus can be typed");
+
+  // Проверка кандидата целиком: то же правило для вставки в середину.
+  Expect(dnd::AcceptBoundedNumber("", 0, 30, false),
+         "an empty number is a valid draft");
+  Expect(dnd::AcceptBoundedNumber("30", 0, 30, false),
+         "the upper bound is accepted");
+  Expect(!dnd::AcceptBoundedNumber("31", 0, 30, false),
+         "a number above the bound is refused");
+  Expect(!dnd::AcceptBoundedNumber("-1", 0, 30, false),
+         "a minus is refused when negatives are off");
+  Expect(dnd::AcceptBoundedNumber("-", -10, 10, true),
+         "a lone minus is a valid draft when allowed");
+  Expect(!dnd::AcceptBoundedNumber("1x", 0, 30, false),
+         "a letter inside the candidate is refused");
 }
 
 }  // namespace

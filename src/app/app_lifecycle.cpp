@@ -405,6 +405,7 @@ auto App::StartHost() -> bool {
   dragging_ = false;
   drag_target_.reset();
   chat_.Close();
+  chat_history_.Reset();
   help_active_ = false;
   log_scroll_.ToNewest();
   log_top_ = 0.0F;
@@ -511,7 +512,8 @@ auto App::StartEditor() -> void {
   editor_state_.scenes_selected_ = editor_state_.scene_;
   editor_state_.scenes_status_.Clear();
   editor_state_.scene_edit_ = false;
-  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.scene_edit_field_.ClearComposition();
   editor_state_.scene_edit_ignore_text_ = false;
   editor_state_.delete_scene_.Clear();
   EndEditorStroke();
@@ -521,6 +523,7 @@ auto App::StartEditor() -> void {
   drag_target_.reset();
   panning_ = false;
   chat_.Close();
+  chat_history_.Reset();
   help_active_ = false;
   log_scroll_.ToNewest();
   log_top_ = 0.0F;
@@ -578,6 +581,7 @@ auto App::ExitToMenu() -> void {
   }
 
   chat_.Close();
+  chat_history_.Reset();
   help_active_ = false;
   history_active_ = false;
   sheet_state_.active_ = false;
@@ -682,10 +686,10 @@ auto App::Iterate() -> void {
       std::string edit_buffer;
       if (editor_state_.background_edit_) {
         edit_label = std::string(strings::kEditorBackgroundLabel);
-        edit_buffer = editor_state_.background_buffer_;
+        edit_buffer = FieldDisplayText(editor_state_.background_field_);
       } else if (editor_state_.token_edit_) {
         edit_label = std::string(strings::kEditorTokenNameLabel);
-        edit_buffer = editor_state_.token_edit_buffer_;
+        edit_buffer = FieldDisplayText(editor_state_.token_edit_field_);
       }
       DrawEditorPanel(renderer_, text_.get(), scene_, editor_state_.brush_,
                       editor_state_.scene_, campaign_.scenes.size(), map_name,
@@ -696,11 +700,11 @@ auto App::Iterate() -> void {
       const std::string edit_label = editor_state_.scene_edit_
                                          ? std::string(strings::kSceneNameLabel)
                                          : std::string{};
-      DrawScenesPanel(renderer_, text_.get(), campaign_.scenes,
-                      campaign_.active, editor_state_.scenes_selected_,
-                      edit_label, editor_state_.scene_edit_buffer_,
-                      editor_state_.scenes_status_.Text(),
-                      strings::kEditorScenesHint);
+      DrawScenesPanel(
+          renderer_, text_.get(), campaign_.scenes, campaign_.active,
+          editor_state_.scenes_selected_, edit_label,
+          FieldDisplayText(editor_state_.scene_edit_field_),
+          editor_state_.scenes_status_.Text(), strings::kEditorScenesHint);
     }
     if (editor_state_.inspector_active_) {
       DrawEditorInspector(
@@ -934,11 +938,11 @@ auto App::Iterate() -> void {
     if (condition_token == nullptr) {
       CloseConditions();
     } else {
-      DrawConditionsPanel(renderer_, text_.get(), *condition_token,
-                          view_.Tokens(), conditions_draft_,
-                          conditions_read_only_, conditions_selected_,
-                          conditions_dc_edit_, conditions_dc_buffer_,
-                          conditions_custom_edit_, conditions_custom_buffer_);
+      DrawConditionsPanel(
+          renderer_, text_.get(), *condition_token, view_.Tokens(),
+          conditions_draft_, conditions_read_only_, conditions_selected_,
+          conditions_dc_edit_, FieldDisplayText(conditions_dc_field_),
+          conditions_custom_edit_, FieldDisplayText(conditions_custom_field_));
     }
   }
   if (actions_active_) {
@@ -976,9 +980,9 @@ auto App::Iterate() -> void {
     history_scroll_.SetVisibleLines(
         LogHistoryVisibleRows(renderer_, text_.get()));
     history_scroll_.Scroll(0, history_matches_.size());
-    DrawLogHistoryPanel(renderer_, text_.get(), history_lines_,
-                        history_matches_, history_query_,
-                        history_scroll_.Offset());
+    DrawLogHistoryPanel(
+        renderer_, text_.get(), history_lines_, history_matches_,
+        FieldDisplayText(history_query_field_), history_scroll_.Offset());
   }
   // Клиент остаётся на последнем снапшоте, пока идёт переподключение; баннер
   // нужен, чтобы он не принял замороженный стол за настоящий.

@@ -115,7 +115,7 @@ auto App::HandleEditorBackgroundTextInput(const char* text) -> void {
     editor_state_.background_ignore_text_ = false;
     return;
   }
-  AppendUtf8(editor_state_.background_buffer_, text, kMaxImageNameLength);
+  editor_state_.background_field_.edit.Insert(text);
 }
 
 auto App::HandleEditorBackgroundKeyDown(const SDL_KeyboardEvent& key) -> void {
@@ -127,21 +127,24 @@ auto App::HandleEditorBackgroundKeyDown(const SDL_KeyboardEvent& key) -> void {
     editor_state_.status_.Clear();
   } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
     CommitEditorBackgroundEdit();
-  } else if (key.key == SDLK_BACKSPACE) {
-    EraseLastCodePoint(editor_state_.background_buffer_);
+  } else {
+    // Каретка, Ctrl+Backspace по словам и Ctrl+Z — общий путь поля.
+    (void)HandleFieldKey(editor_state_.background_field_, key);
   }
 }
 
 auto App::BeginEditorBackgroundEdit() -> void {
   editor_state_.background_edit_ = true;
-  editor_state_.background_buffer_.clear();
+  editor_state_.background_field_.edit.SetText(std::string_view{});
+  editor_state_.background_field_.ClearComposition();
   editor_state_.background_ignore_text_ = true;
   editor_state_.status_.Set(std::string(strings::kEditorBackgroundHint));
 }
 
 auto App::CancelEditorBackgroundEdit() -> void {
   editor_state_.background_edit_ = false;
-  editor_state_.background_buffer_.clear();
+  editor_state_.background_field_.edit.SetText(std::string_view{});
+  editor_state_.background_field_.ClearComposition();
   editor_state_.background_ignore_text_ = false;
 }
 
@@ -149,7 +152,7 @@ auto App::CommitEditorBackgroundEdit() -> void {
   if (!editor_state_.background_edit_) {
     return;
   }
-  const std::string text(TrimText(editor_state_.background_buffer_));
+  const std::string text(TrimText(editor_state_.background_field_.edit.Text()));
   MapBackground next = scene_.background;
   if (text.empty() || text == "off") {
     next = MapBackground{};
@@ -451,7 +454,8 @@ auto App::OpenEditorScenes() -> void {
   editor_state_.scenes_selected_ = editor_state_.scene_;
   editor_state_.scenes_status_.Clear();
   editor_state_.scene_edit_ = false;
-  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.scene_edit_field_.ClearComposition();
   editor_state_.scene_edit_ignore_text_ = false;
   editor_state_.delete_scene_.Clear();
 }
@@ -487,8 +491,7 @@ auto App::HandleEditorScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
       CancelEditorSceneRename();
     } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
       CommitEditorSceneRename();
-    } else if (key.key == SDLK_BACKSPACE) {
-      EraseLastCodePoint(editor_state_.scene_edit_buffer_);
+    } else if (HandleFieldKey(editor_state_.scene_edit_field_, key)) {
       editor_state_.scenes_status_.Clear();
     }
     return;
@@ -544,7 +547,7 @@ auto App::HandleEditorScenesTextInput(const char* text) -> void {
     editor_state_.scene_edit_ignore_text_ = false;
     return;
   }
-  AppendUtf8(editor_state_.scene_edit_buffer_, text, kMaxSceneNameLength);
+  editor_state_.scene_edit_field_.edit.Insert(text);
   editor_state_.scenes_status_.Clear();
 }
 
@@ -554,14 +557,16 @@ auto App::BeginEditorSceneRename() -> void {
   }
   editor_state_.scene_edit_ = true;
   // Имя набирается с нуля: старое стирать не нужно.
-  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.scene_edit_field_.ClearComposition();
   editor_state_.scene_edit_ignore_text_ = true;
   editor_state_.scenes_status_.Clear();
 }
 
 auto App::CancelEditorSceneRename() -> void {
   editor_state_.scene_edit_ = false;
-  editor_state_.scene_edit_buffer_.clear();
+  editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.scene_edit_field_.ClearComposition();
   editor_state_.scene_edit_ignore_text_ = false;
 }
 
@@ -571,7 +576,7 @@ auto App::CommitEditorSceneRename() -> void {
     CancelEditorSceneRename();
     return;
   }
-  std::string name(TrimText(editor_state_.scene_edit_buffer_));
+  std::string name(TrimText(editor_state_.scene_edit_field_.edit.Text()));
   if (name.empty()) {
     editor_state_.scenes_status_.Set(std::string(strings::kSceneNameEmpty));
     return;

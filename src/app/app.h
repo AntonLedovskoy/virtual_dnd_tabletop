@@ -21,14 +21,18 @@
 #include "core/campaign_io.h"
 #include "core/campaign_save.h"
 #include "core/chat_command.h"
+#include "core/chat_history.h"
 #include "core/chat_input.h"
 #include "core/client_view.h"
+#include "core/conditions.h"
 #include "core/content_library.h"
 #include "core/delete_confirm.h"
 #include "core/editor_paint.h"
+#include "core/editor_token.h"
 #include "core/exit_dialog.h"
 #include "core/focus_order.h"
 #include "core/game_server.h"
+#include "core/image_name.h"
 #include "core/local_transport.h"
 #include "core/log_history.h"
 #include "core/log_scroll.h"
@@ -89,7 +93,7 @@ struct EditorState {
   std::size_t scenes_selected_ = 0;
   StatusMessage scenes_status_;
   bool scene_edit_ = false;
-  std::string scene_edit_buffer_;
+  TextFieldState scene_edit_field_{kMaxSceneNameLength};
   bool scene_edit_ignore_text_ = false;
   DeleteConfirm delete_scene_;
   EditorBrush brush_ = EditorBrush::kWall;
@@ -101,10 +105,10 @@ struct EditorState {
   TokenId drag_token_ = 0;
   bool token_edit_ = false;
   TokenId token_edit_id_ = 0;
-  std::string token_edit_buffer_;
+  TextFieldState token_edit_field_{kMaxTokenNameLength};
   bool token_edit_ignore_text_ = false;
   bool background_edit_ = false;
-  std::string background_buffer_;
+  TextFieldState background_field_{kMaxImageNameLength};
   bool background_ignore_text_ = false;
   bool inspector_active_ = false;
   Cell inspector_cell_{};
@@ -130,6 +134,8 @@ struct SheetState {
   std::size_t armor_row_ = 0;
   std::size_t weapon_scroll_ = 0;
   std::size_t armor_scroll_ = 0;
+  // Стек текстовых правок листа (Ctrl+Z): снимок до каждого ввода/стирания.
+  std::vector<SheetText> undo_;
 };
 
 class App {
@@ -273,10 +279,21 @@ class App {
   [[nodiscard]] auto MenuFocusItemNow() const -> const MenuFocusItem*;
   // Кэш метрик поля меню: адрес, порт, имя, пароль.
   [[nodiscard]] auto MenuFieldCacheFor(MenuField field) -> TextFieldCache*;
-  // Правка однострочного поля по клавише: каретка, выделение, буфер обмена.
+  // Правка однострочного поля по клавише: каретка, выделение, буфер обмена,
+  // Ctrl+Z (только текст поля).
   // true — клавиша обработана полем и дальше не идёт.
   auto HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
       -> bool;
+  // Активное текстовое поле сейчас: меню, чат, поля редактора, условий или
+  // журнала. nullptr — ввод идёт не в поле или панель его не держит.
+  [[nodiscard]] auto ActiveTextField() -> TextFieldState*;
+  // SDL_EVENT_TEXT_EDITING: состав IME в активное поле.
+  auto HandleTextEditing(const SDL_TextEditingEvent& edit) -> void;
+  // ↑/↓ в чате: история отправленных строк при пустом поле.
+  auto HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool;
+  // Снимок листа перед текстовой правкой для Ctrl+Z.
+  auto PushSheetUndo(const SheetText& snapshot) -> void;
+  auto UndoSheetEdit() -> void;
   // I-beam над полем ввода, стрелка в остальном окне.
   auto UpdateTextCursor(bool over_field) -> void;
   // Баннер обновления в меню: что показать и что делает кнопка.
@@ -608,10 +625,11 @@ class App {
   std::vector<Condition> conditions_draft_;
   std::size_t conditions_selected_ = 0;
   bool conditions_dc_edit_ = false;
-  std::string conditions_dc_buffer_;
+  // КД сохраняется числом 0..kMaxSaveDc: две цифры и запас.
+  TextFieldState conditions_dc_field_{4};
   // Ввод своего состояния: T открывает строку, Enter добавляет.
   bool conditions_custom_edit_ = false;
-  std::string conditions_custom_buffer_;
+  TextFieldState conditions_custom_field_{kMaxConditionNameBytes};
   // Первый TEXT_INPUT после T — это сама горячая клавиша, её не вводим.
   bool conditions_custom_ignore_text_ = false;
 
@@ -651,6 +669,8 @@ class App {
   std::chrono::steady_clock::time_point connect_deadline_;
 
   ChatInput chat_;
+  // История отправленных строк чата: ↑/↓ при пустом поле.
+  ChatHistory chat_history_;
   // Кэш метрик строки чата: TTF не пересчитывается на каждый кадр каретки.
   TextFieldCache chat_field_cache_;
 
@@ -678,7 +698,7 @@ class App {
   bool history_active_ = false;
   std::vector<HistoryLine> history_lines_;
   std::vector<std::size_t> history_matches_;
-  std::string history_query_;
+  TextFieldState history_query_field_{kMaxHistoryQueryBytes};
   LogScroll history_scroll_{kLogHistoryVisibleRows};
   // Индекс в kUiScales: 1.0, 1.25, 1.5, 2.0.
   int ui_scale_index_ = 0;

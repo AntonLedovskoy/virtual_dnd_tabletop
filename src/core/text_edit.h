@@ -4,11 +4,16 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace dnd {
 
 // Лимит в байтах: 0 — без предела. Поля интерфейса передают свой предел.
 inline constexpr std::size_t kUnlimitedTextBytes = 0;
+
+// Глубина отмены в одном поле: хватает перепечатать строку, а память одной
+// строкой ограничена.
+inline constexpr std::size_t kTextEditUndoDepth = 64;
 
 // Движение каретки: вид и направление одним значением, у Home/End
 // направления нет. Стрелки принадлежат сфокусированному полю, а не фокусу.
@@ -66,16 +71,31 @@ class TextEdit {
   auto DeleteWordBackward() -> void;
   auto DeleteWordForward() -> void;
 
+  // Отмена последней правки (Ctrl+Z внутри поля): возвращает текст, каретку и
+  // якорь. Каждая вставка и удаление — отдельный шаг; SetText стек очищает.
+  [[nodiscard]] auto CanUndo() const -> bool;
+  auto Undo() -> bool;
+  auto ClearUndo() -> void;
+
  private:
+  struct Snapshot {
+    std::string text;
+    std::size_t caret = 0;
+    std::size_t anchor = 0;
+  };
+
   auto EraseRange(std::size_t begin, std::size_t end) -> void;
   [[nodiscard]] auto SnapToBoundary(std::size_t position) const -> std::size_t;
   // Сколько байт вставки ещё влезает в лимит.
   [[nodiscard]] auto RoomFor(std::size_t selection_size) const -> std::size_t;
+  // Запоминает состояние перед правкой, не давая стеку расти без предела.
+  auto RecordUndo() -> void;
 
   std::string text_;
   std::size_t caret_ = 0;
   std::size_t anchor_ = 0;
   std::size_t max_bytes_ = kUnlimitedTextBytes;
+  std::vector<Snapshot> undo_;
 };
 
 }  // namespace dnd

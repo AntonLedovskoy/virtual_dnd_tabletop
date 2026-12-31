@@ -80,6 +80,31 @@ auto TextEdit::SetText(std::string_view text) -> void {
   }
   caret_ = text_.size();
   anchor_ = caret_;
+  // Программная замена (открытие поля, история чата) начинает правку с нуля.
+  undo_.clear();
+}
+
+auto TextEdit::RecordUndo() -> void {
+  if (undo_.size() >= kTextEditUndoDepth) {
+    undo_.erase(undo_.begin());
+  }
+  undo_.push_back(Snapshot{.text = text_, .caret = caret_, .anchor = anchor_});
+}
+
+auto TextEdit::CanUndo() const -> bool { return !undo_.empty(); }
+
+auto TextEdit::ClearUndo() -> void { undo_.clear(); }
+
+auto TextEdit::Undo() -> bool {
+  if (undo_.empty()) {
+    return false;
+  }
+  Snapshot snapshot = std::move(undo_.back());
+  undo_.pop_back();
+  text_ = std::move(snapshot.text);
+  caret_ = snapshot.caret;
+  anchor_ = snapshot.anchor;
+  return true;
 }
 
 auto TextEdit::SetCaret(std::size_t position) -> void {
@@ -158,6 +183,10 @@ auto TextEdit::Insert(std::string_view text) -> void {
   const std::size_t end = SelectionEnd();
   const std::size_t room = RoomFor(end - start);
   const std::size_t take = Utf8PrefixLength(text, room);
+  if (take == 0 && start == end) {
+    return;
+  }
+  RecordUndo();
   text_.replace(start, end - start, text.substr(0, take));
   caret_ = start + take;
   anchor_ = caret_;
@@ -165,38 +194,58 @@ auto TextEdit::Insert(std::string_view text) -> void {
 
 auto TextEdit::DeleteBackward() -> void {
   if (HasSelection()) {
+    RecordUndo();
     EraseRange(SelectionStart(), SelectionEnd());
     return;
   }
   if (caret_ == 0) {
     return;
   }
+  RecordUndo();
   EraseRange(PreviousCodePointStart(std::string_view(text_).substr(0, caret_)),
              caret_);
 }
 
 auto TextEdit::DeleteForward() -> void {
   if (HasSelection()) {
+    RecordUndo();
     EraseRange(SelectionStart(), SelectionEnd());
     return;
   }
-  EraseRange(caret_, NextCodePointStart(text_, caret_));
+  const std::size_t next = NextCodePointStart(text_, caret_);
+  if (next == caret_) {
+    return;
+  }
+  RecordUndo();
+  EraseRange(caret_, next);
 }
 
 auto TextEdit::DeleteWordBackward() -> void {
   if (HasSelection()) {
+    RecordUndo();
     EraseRange(SelectionStart(), SelectionEnd());
     return;
   }
-  EraseRange(PrevWordStart(text_, caret_), caret_);
+  const std::size_t start = PrevWordStart(text_, caret_);
+  if (start == caret_) {
+    return;
+  }
+  RecordUndo();
+  EraseRange(start, caret_);
 }
 
 auto TextEdit::DeleteWordForward() -> void {
   if (HasSelection()) {
+    RecordUndo();
     EraseRange(SelectionStart(), SelectionEnd());
     return;
   }
-  EraseRange(caret_, NextWordEnd(text_, caret_));
+  const std::size_t end = NextWordEnd(text_, caret_);
+  if (end == caret_) {
+    return;
+  }
+  RecordUndo();
+  EraseRange(caret_, end);
 }
 
 }  // namespace dnd

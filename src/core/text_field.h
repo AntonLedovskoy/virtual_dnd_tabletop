@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 #include "core/text_edit.h"
 
@@ -30,6 +31,9 @@ struct TextFieldState {
   float scroll_x = 0.0F;
   // ЛКМ тянет выделение: движение мыши продлевает его от якоря.
   bool dragging = false;
+  // Незакоммиченный ввод IME (preedit): рисуется у каретки, в текст не входит.
+  // Приходит из SDL_EVENT_TEXT_EDITING, коммит — обычный TEXT_INPUT.
+  std::string composition;
   CaretBlink blink;
 
   explicit TextFieldState(std::size_t max_bytes = kUnlimitedTextBytes);
@@ -38,10 +42,17 @@ struct TextFieldState {
   // мимо текста. Прокрутку пересчитывает отрисовка.
   auto Focus(double now) -> void;
   // Снятие фокуса: выделение складывается, чтобы после возврата не остался
-  // подсвеченный кусок, которого игрок не выбирал.
+  // подсвеченный кусок, которого игрок не выбирал; композиция сбрасывается.
   auto Blur() -> void;
   // Правка или движение каретки: мигание начинается с видимой фазы.
   auto Touch(double now) -> void;
+  // Ввод IME: пустой текст снимает композицию. Каретка композиции не
+  // хранится — она рисуется в конце preedit.
+  auto SetComposition(std::string_view text) -> void;
+  auto ClearComposition() -> void;
+  [[nodiscard]] auto HasComposition() const -> bool {
+    return !composition.empty();
+  }
 };
 
 // Прокрутка, при которой каретка видна в поле шириной width (внутренняя

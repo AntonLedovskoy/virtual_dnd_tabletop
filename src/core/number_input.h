@@ -14,4 +14,10 @@ namespace dnd {
 auto AppendBoundedNumber(std::string& buffer, std::string_view text,
                          int minimum, int maximum, bool allow_negative) -> void;
 
+// Проверка кандидата целиком: пустая строка и одинокий минус (когда он
+// разрешён) допустимы, остальное — число в границах minimum..maximum.
+[[nodiscard]] auto AcceptBoundedNumber(std::string_view candidate, int minimum,
+                                       int maximum, bool allow_negative)
+    -> bool;
+
 }  // namespace dnd

@@ -23,6 +23,7 @@ TextFieldState::TextFieldState(std::size_t max_bytes) : edit(max_bytes) {}
 auto TextFieldState::Focus(double now) -> void {
   focused = true;
   dragging = false;
+  composition.clear();
   edit.SetCaret(edit.Size());
   blink.Reset(now);
 }
@@ -30,6 +31,7 @@ auto TextFieldState::Focus(double now) -> void {
 auto TextFieldState::Blur() -> void {
   focused = false;
   dragging = false;
+  composition.clear();
   edit.Collapse();
 }
 
@@ -39,6 +41,12 @@ auto TextFieldState::Touch(double now) -> void {
     focused = true;
   }
 }
+
+auto TextFieldState::SetComposition(std::string_view text) -> void {
+  composition.assign(text);
+}
+
+auto TextFieldState::ClearComposition() -> void { composition.clear(); }
 
 auto ClampFieldScroll(float scroll_x, float caret_x, float text_width,
                       float width) -> float {

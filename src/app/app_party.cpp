@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -78,7 +78,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -132,7 +131,6 @@ auto App::StartNewParty() -> void {
   }
 }
 
-
 auto App::AcceptParty() -> void {
   if (!party_mismatch_) {
     return;
@@ -152,7 +150,6 @@ auto App::AcceptParty() -> void {
     menu_.status = std::string(strings::kPartyAccepted);
   }
 }
-
 
 auto App::ResetActiveSceneToCampaign() -> void {
   if (party_mismatch_ || party_error_) {
@@ -189,7 +186,6 @@ auto App::ResetActiveSceneToCampaign() -> void {
   }
 }
 
-
 auto App::SwitchScene(std::size_t index) -> void {
   if (options_.mode != AppMode::kHost) {
     view_.AddLocalLine(std::string(strings::kScenesDmOnly));
@@ -213,7 +209,6 @@ auto App::SwitchScene(std::size_t index) -> void {
   RequestOverlaySave();
 }
 
-
 auto App::SwitchSceneByName(std::string_view name) -> void {
   for (std::size_t index = 0; index < campaign_.scenes.size(); ++index) {
     if (campaign_.scenes[index].name == name) {
@@ -223,7 +218,6 @@ auto App::SwitchSceneByName(std::string_view name) -> void {
   }
   view_.AddLocalLine(std::string(strings::kScenesEmpty));
 }
-
 
 auto App::OpenScenes() -> void {
   if (options_.mode != AppMode::kHost) {
@@ -240,11 +234,10 @@ auto App::OpenScenes() -> void {
   actions_active_ = false;
   combat_active_ = false;
   chat_.Close();
+  chat_history_.Reset();
 }
 
-
 auto App::CloseScenes() -> void { scenes_active_ = false; }
-
 
 auto App::HandleScenesMouseDown(const SDL_MouseButtonEvent& button) -> void {
   if (button.button != SDL_BUTTON_LEFT) {
@@ -261,7 +254,6 @@ auto App::HandleScenesMouseDown(const SDL_MouseButtonEvent& button) -> void {
     SwitchScene(index);
   }
 }
-
 
 auto App::HandleScenesKeyDown(const SDL_KeyboardEvent& key) -> void {
   switch (key.key) {

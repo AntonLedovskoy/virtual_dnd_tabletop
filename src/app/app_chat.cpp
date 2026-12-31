@@ -154,11 +154,30 @@ auto ChatNoticeText(ChatNotice notice) -> std::string_view {
 
 }  // namespace
 
+auto App::HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool {
+  if (key.key != SDLK_UP && key.key != SDLK_DOWN) {
+    return false;
+  }
+  std::string line;
+  const bool moved = key.key == SDLK_UP
+                         ? chat_history_.Previous(chat_.Text(), line)
+                         : chat_history_.Next(line);
+  if (!moved) {
+    return false;
+  }
+  chat_.Field().edit.SetText(line);
+  chat_.Field().ClearComposition();
+  chat_.Field().Touch(NowSeconds());
+  return true;
+}
+
 auto App::SubmitChat() -> void {
   const std::string text = chat_.Take();
   if (text.empty()) {
     return;
   }
+  // История помнит отправленное как есть, даже если команда не разобралась.
+  chat_history_.Push(text);
   // Синтаксис разбирает ядро; маршрут проверяет роль, токен и клетку.
   const ChatCommand command = ParseChatCommand(text);
   if (command.error != ChatCommandError::kNone) {

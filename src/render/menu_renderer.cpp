@@ -228,6 +228,7 @@ auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
       .password = password,
       .placeholder = {},
       .label = label,
+      .composition = field.composition,
   };
   DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
 }

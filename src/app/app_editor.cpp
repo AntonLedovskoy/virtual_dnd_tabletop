@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -78,7 +78,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -133,7 +132,6 @@ auto App::AddEditorToken(Cell cell, TokenKind kind) -> void {
   scene_.tokens.push_back(std::move(token));
 }
 
-
 auto App::SpawnEditorBestiary(int index, bool group) -> void {
   if (index < 0 || std::cmp_greater_equal(index, bestiary_.size())) {
     return;
@@ -163,7 +161,6 @@ auto App::SpawnEditorBestiary(int index, bool group) -> void {
   editor_state_.status_.Set("Добавлен монстр: " + monster.name);
   bestiary_active_ = false;
 }
-
 
 auto App::ApplyEditorBrush(Cell cell) -> void {
   if (!scene_.map.Contains(cell)) {
@@ -251,7 +248,6 @@ auto App::ApplyEditorBrush(Cell cell) -> void {
   scene_.encounter = Encounter{};
 }
 
-
 auto App::BeginEditorStroke(EditorPaintMode mode, Cell cell) -> void {
   if (mode == EditorPaintMode::kNone) {
     return;
@@ -260,7 +256,6 @@ auto App::BeginEditorStroke(EditorPaintMode mode, Cell cell) -> void {
   editor_state_.stroke_.Begin(cell);
   PaintEditorCell(cell, mode);
 }
-
 
 auto App::ContinueEditorStroke(Cell cell) -> void {
   if (editor_state_.paint_mode_ == EditorPaintMode::kNone) {
@@ -271,12 +266,10 @@ auto App::ContinueEditorStroke(Cell cell) -> void {
   }
 }
 
-
 auto App::EndEditorStroke() -> void {
   editor_state_.paint_mode_ = EditorPaintMode::kNone;
   editor_state_.stroke_.End();
 }
-
 
 auto App::PaintEditorCell(Cell cell, EditorPaintMode mode) -> void {
   if (mode == EditorPaintMode::kBrush) {
@@ -285,7 +278,6 @@ auto App::PaintEditorCell(Cell cell, EditorPaintMode mode) -> void {
     EraseEditorCell(cell);
   }
 }
-
 
 auto App::EraseEditorCell(Cell cell) -> void {
   if (!scene_.map.Contains(cell)) {
@@ -318,7 +310,6 @@ auto App::EraseEditorCell(Cell cell) -> void {
   scene_.encounter = Encounter{};
 }
 
-
 auto App::EditorTokenAt(Cell cell) const -> const Token* {
   for (const Token& token : scene_.tokens) {
     if (token.cell == cell) {
@@ -328,10 +319,9 @@ auto App::EditorTokenAt(Cell cell) const -> const Token* {
   return nullptr;
 }
 
-
 auto App::RequestDeleteEditorToken(TokenId id) -> void {
   if (editor_state_.delete_token_.Request(static_cast<std::size_t>(id),
-                                   std::chrono::steady_clock::now())) {
+                                          std::chrono::steady_clock::now())) {
     const auto before = scene_.tokens.size();
     std::erase_if(scene_.tokens,
                   [id](const Token& token) -> bool { return token.id == id; });
@@ -347,7 +337,6 @@ auto App::RequestDeleteEditorToken(TokenId id) -> void {
   }
   editor_state_.status_.Set(std::string(strings::kEditorTokenDeleteConfirm));
 }
-
 
 auto App::FindEditorToken(TokenId id) const -> const Token* {
   if (id == 0) {
@@ -373,7 +362,6 @@ auto App::FindEditorToken(TokenId id) -> Token* {
   return nullptr;
 }
 
-
 auto App::MoveEditorToken(TokenId id, Cell cell) -> void {
   if (!MoveTokenToCell(scene_.tokens, scene_.map, id, cell)) {
     return;
@@ -382,7 +370,6 @@ auto App::MoveEditorToken(TokenId id, Cell cell) -> void {
   editor_state_.status_.Clear();
 }
 
-
 auto App::BeginEditorTokenRename() -> void {
   if (FindEditorToken(selected_id_) == nullptr) {
     editor_state_.status_.Set(std::string(strings::kSelectToken));
@@ -390,19 +377,19 @@ auto App::BeginEditorTokenRename() -> void {
   }
   editor_state_.token_edit_ = true;
   editor_state_.token_edit_id_ = selected_id_;
-  editor_state_.token_edit_buffer_.clear();
+  editor_state_.token_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.token_edit_field_.ClearComposition();
   editor_state_.token_edit_ignore_text_ = true;
   editor_state_.status_.Clear();
 }
 
-
 auto App::CancelEditorTokenRename() -> void {
   editor_state_.token_edit_ = false;
   editor_state_.token_edit_id_ = 0;
-  editor_state_.token_edit_buffer_.clear();
+  editor_state_.token_edit_field_.edit.SetText(std::string_view{});
+  editor_state_.token_edit_field_.ClearComposition();
   editor_state_.token_edit_ignore_text_ = false;
 }
-
 
 auto App::CommitEditorTokenRename() -> void {
   if (!editor_state_.token_edit_) {
@@ -413,17 +400,17 @@ auto App::CommitEditorTokenRename() -> void {
     CancelEditorTokenRename();
     return;
   }
-  std::string name = TrimTokenName(editor_state_.token_edit_buffer_);
+  std::string name = TrimTokenName(editor_state_.token_edit_field_.edit.Text());
   if (name.empty()) {
     editor_state_.status_.Set(std::string(strings::kEditorTokenNameEmpty));
     return;
   }
   TruncateUtf8(name, kMaxTokenNameLength);
   token->name = std::move(name);
-  editor_state_.status_.Set(std::string(strings::kEditorTokenRenamed) + token->name);
+  editor_state_.status_.Set(std::string(strings::kEditorTokenRenamed) +
+                            token->name);
   CancelEditorTokenRename();
 }
-
 
 auto App::HandleEditorTokenTextInput(const char* text) -> void {
   if (!editor_state_.token_edit_ || text == nullptr) {
@@ -434,10 +421,9 @@ auto App::HandleEditorTokenTextInput(const char* text) -> void {
     editor_state_.token_edit_ignore_text_ = false;
     return;
   }
-  AppendUtf8(editor_state_.token_edit_buffer_, text, kMaxTokenNameLength);
+  editor_state_.token_edit_field_.edit.Insert(text);
   editor_state_.status_.Clear();
 }
-
 
 auto App::HandleEditorTokenEditKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (!editor_state_.token_edit_) {
@@ -447,12 +433,11 @@ auto App::HandleEditorTokenEditKeyDown(const SDL_KeyboardEvent& key) -> void {
     CancelEditorTokenRename();
   } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
     CommitEditorTokenRename();
-  } else if (key.key == SDLK_BACKSPACE) {
-    EraseLastCodePoint(editor_state_.token_edit_buffer_);
+  } else if (HandleFieldKey(editor_state_.token_edit_field_, key)) {
+    // Каретка, Ctrl+Backspace по словам и Ctrl+Z работают как в меню и чате.
     editor_state_.status_.Clear();
   }
 }
-
 
 auto App::CycleEditorTokenColor() -> void {
   Token* token = FindEditorToken(selected_id_);

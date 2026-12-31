@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -78,7 +78,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -110,23 +109,21 @@ auto App::ScrollLog(int lines) -> void {
   log_scroll_.Scroll(lines, view_.Log().size());
 }
 
-
 auto App::SyncLogScroll() -> void { log_scroll_.OnAppend(view_.Log().size()); }
-
 
 auto App::HandleLogHistoryTextInput(const char* text) -> void {
   if (text == nullptr) {
     return;
   }
-  const std::string before = history_query_;
-  AppendUtf8(history_query_, text, 64);
-  if (history_query_ == before) {
+  const std::string before(history_query_field_.edit.Text());
+  history_query_field_.edit.Insert(text);
+  if (history_query_field_.edit.Text() == before) {
     return;
   }
-  history_matches_ = SearchSessionLog(history_lines_, history_query_);
+  history_matches_ =
+      SearchSessionLog(history_lines_, history_query_field_.edit.Text());
   history_scroll_.ToNewest();
 }
-
 
 auto App::HandleLogHistoryKeyDown(const SDL_KeyboardEvent& key) -> void {
   const int visible = LogHistoryVisibleRows(renderer_, text_.get());
@@ -134,38 +131,40 @@ auto App::HandleLogHistoryKeyDown(const SDL_KeyboardEvent& key) -> void {
   switch (key.key) {
     case SDLK_ESCAPE:
       CloseLogHistory();
-      break;
-    case SDLK_BACKSPACE:
-      if (!history_query_.empty()) {
-        EraseLastCodePoint(history_query_);
-        history_matches_ = SearchSessionLog(history_lines_, history_query_);
-        history_scroll_.ToNewest();
-      }
-      break;
+      return;
     case SDLK_UP:
       history_scroll_.Scroll(1, history_matches_.size());
-      break;
+      return;
     case SDLK_DOWN:
       history_scroll_.Scroll(-1, history_matches_.size());
-      break;
+      return;
     case SDLK_PAGEUP:
       history_scroll_.Scroll(visible, history_matches_.size());
-      break;
+      return;
     case SDLK_PAGEDOWN:
       history_scroll_.Scroll(-visible, history_matches_.size());
-      break;
+      return;
     case SDLK_HOME:
       history_scroll_.Scroll(static_cast<int>(history_matches_.size()),
                              history_matches_.size());
-      break;
+      return;
     case SDLK_END:
       history_scroll_.ToNewest();
-      break;
+      return;
     default:
       break;
   }
+  // Правка запроса: каретка, Backspace/Delete, Ctrl+A/C/X/V и Ctrl+Z.
+  const std::string before(history_query_field_.edit.Text());
+  if (!HandleFieldKey(history_query_field_, key)) {
+    return;
+  }
+  if (history_query_field_.edit.Text() != before) {
+    history_matches_ =
+        SearchSessionLog(history_lines_, history_query_field_.edit.Text());
+    history_scroll_.ToNewest();
+  }
 }
-
 
 auto App::OpenSessionLog() -> void {
   const std::string path = SessionLogPath().string();
@@ -173,7 +172,6 @@ auto App::OpenSessionLog() -> void {
     SDL_Log("session log is unavailable: %s", path.c_str());
   }
 }
-
 
 auto App::FlushSessionLog() -> void {
   const std::uint64_t appended = view_.AppendedLogLines();

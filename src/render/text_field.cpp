@@ -214,19 +214,49 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
     }
   }
 
-  if (shown.empty()) {
+  // Композиция IME вставляется в позицию каретки: префикс, состав с
+  // подчёркиванием и хвост строки. Каретка стоит в конце состава.
+  const bool composing =
+      view.focused && !view.password && !view.composition.empty();
+  float caret_x = inner.x - view.scroll_x;
+  if (composing) {
+    const std::size_t caret_byte = std::min(view.caret, view.text.size());
+    const std::string prefix(view.text.substr(0, caret_byte));
+    const float prefix_w = text->Measure(prefix).width;
+    const float comp_w = text->Measure(view.composition).width;
+    const float base_x = inner.x - view.scroll_x;
+    if (!prefix.empty()) {
+      text->Draw(prefix, base_x, text_y, style.text);
+    }
+    text->Draw(view.composition, base_x + prefix_w, text_y, style.text);
+    if (caret_byte < view.text.size()) {
+      text->Draw(view.text.substr(caret_byte), base_x + prefix_w + comp_w,
+                 text_y, style.text);
+    }
+    SDL_SetRenderDrawColor(renderer, style.caret.r, style.caret.g,
+                           style.caret.b, style.caret.a);
+    const SDL_FRect underline{
+        .x = base_x + prefix_w,
+        .y = text_y + line_height - 2.0F,
+        .w = comp_w,
+        .h = 1.5F,
+    };
+    SDL_RenderFillRect(renderer, &underline);
+    caret_x = base_x + prefix_w + comp_w;
+  } else if (shown.empty()) {
     if (!view.placeholder.empty()) {
       text->Draw(view.placeholder, inner.x, text_y, style.placeholder);
     }
   } else {
     text->Draw(shown, inner.x - view.scroll_x, text_y, style.text);
+    if (view.focused && metrics != nullptr) {
+      const std::size_t caret_index =
+          BoundaryIndexOfByte(*metrics, std::min(view.caret, view.text.size()));
+      caret_x = inner.x - view.scroll_x + metrics->boundary_x[caret_index];
+    }
   }
 
-  if (view.focused && view.caret_visible && metrics != nullptr) {
-    const std::size_t caret_index =
-        BoundaryIndexOfByte(*metrics, std::min(view.caret, view.text.size()));
-    const float caret_x =
-        inner.x - view.scroll_x + metrics->boundary_x[caret_index];
+  if (view.focused && view.caret_visible && (composing || metrics != nullptr)) {
     SDL_SetRenderDrawColor(renderer, style.caret.r, style.caret.g,
                            style.caret.b, style.caret.a);
     const SDL_FRect caret{

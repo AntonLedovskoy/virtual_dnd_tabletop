@@ -44,4 +44,20 @@ auto AppendBoundedNumber(std::string& buffer, std::string_view text,
   }
 }
 
+auto AcceptBoundedNumber(std::string_view candidate, int minimum, int maximum,
+                         bool allow_negative) -> bool {
+  if (candidate.empty()) {
+    return true;
+  }
+  if (candidate == "-") {
+    return allow_negative;
+  }
+  if (!allow_negative && candidate.front() == '-') {
+    return false;
+  }
+  int value = 0;
+  return ParseSignedNumber(candidate, value) && value >= minimum &&
+         value <= maximum;
+}
+
 }  // namespace dnd

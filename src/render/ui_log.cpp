@@ -155,6 +155,7 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
           .password = false,
           .placeholder = {},
           .label = {},
+          .composition = field->composition,
       };
       DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
     } else if (offset > 0) {

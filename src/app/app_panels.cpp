@@ -414,9 +414,11 @@ auto App::OpenConditions() -> void {
   conditions_draft_ = token->conditions;
   conditions_selected_ = 0;
   conditions_dc_edit_ = false;
-  conditions_dc_buffer_.clear();
+  conditions_dc_field_.edit.SetText(std::string_view{});
+  conditions_dc_field_.ClearComposition();
   conditions_custom_edit_ = false;
-  conditions_custom_buffer_.clear();
+  conditions_custom_field_.edit.SetText(std::string_view{});
+  conditions_custom_field_.ClearComposition();
   conditions_custom_ignore_text_ = false;
   const auto& standard = DefaultConditions();
   for (std::size_t i = 0; i < standard.size(); ++i) {
@@ -438,9 +440,11 @@ auto App::CloseConditions() -> void {
   conditions_active_ = false;
   conditions_read_only_ = false;
   conditions_dc_edit_ = false;
-  conditions_dc_buffer_.clear();
+  conditions_dc_field_.edit.SetText(std::string_view{});
+  conditions_dc_field_.ClearComposition();
   conditions_custom_edit_ = false;
-  conditions_custom_buffer_.clear();
+  conditions_custom_field_.edit.SetText(std::string_view{});
+  conditions_custom_field_.ClearComposition();
   conditions_custom_ignore_text_ = false;
   conditions_token_id_ = 0;
   conditions_draft_.clear();
@@ -597,7 +601,6 @@ auto App::ToggleCondition(int index, bool until_removed) -> void {
                                 .conditions = conditions_draft_});
 }
 
-
 auto App::SetConditionSourceFromCursor() -> void {
   if (conditions_read_only_) {
     return;
@@ -628,7 +631,6 @@ auto App::SetConditionSourceFromCursor() -> void {
                                 .conditions = conditions_draft_});
 }
 
-
 auto App::RemoveExhaustionLevelFromDraft() -> void {
   if (conditions_read_only_) {
     return;
@@ -640,11 +642,11 @@ auto App::RemoveExhaustionLevelFromDraft() -> void {
                                 .conditions = conditions_draft_});
 }
 
-
 auto App::ApplyConditionCustom(bool until_removed) -> void {
-  const std::string name = NormalizeConditionName(conditions_custom_buffer_);
+  const std::string name =
+      NormalizeConditionName(conditions_custom_field_.edit.Text());
   conditions_custom_edit_ = false;
-  conditions_custom_buffer_.clear();
+  conditions_custom_field_.edit.SetText(std::string_view{});
   if (name.empty() || conditions_read_only_) {
     return;
   }
@@ -653,14 +655,17 @@ auto App::ApplyConditionCustom(bool until_removed) -> void {
                                 .conditions = conditions_draft_});
 }
 
-
 auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
   if (conditions_dc_edit_ || conditions_custom_edit_) {
+    TextFieldState& field =
+        conditions_dc_edit_ ? conditions_dc_field_ : conditions_custom_field_;
     if (key.key == SDLK_ESCAPE) {
       conditions_dc_edit_ = false;
-      conditions_dc_buffer_.clear();
+      conditions_dc_field_.edit.SetText(std::string_view{});
+      conditions_dc_field_.ClearComposition();
       conditions_custom_edit_ = false;
-      conditions_custom_buffer_.clear();
+      conditions_custom_field_.edit.SetText(std::string_view{});
+      conditions_custom_field_.ClearComposition();
       return;
     }
     if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
@@ -671,11 +676,8 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
       }
       return;
     }
-    if (key.key == SDLK_BACKSPACE) {
-      EraseLastCodePoint(conditions_dc_edit_ ? conditions_dc_buffer_
-                                             : conditions_custom_buffer_);
-      return;
-    }
+    // Каретка, Ctrl+Backspace по словам и Ctrl+Z — общий путь поля.
+    (void)HandleFieldKey(field, key);
     return;
   }
   if (key.key == SDLK_ESCAPE || key.key == SDLK_K) {
@@ -706,7 +708,8 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
   }
   if (key.key == SDLK_T) {
     conditions_custom_edit_ = true;
-    conditions_custom_buffer_.clear();
+    conditions_custom_field_.edit.SetText(std::string_view{});
+    conditions_custom_field_.ClearComposition();
     conditions_custom_ignore_text_ = true;
     return;
   }
@@ -728,13 +731,15 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
       return;
     }
     conditions_dc_edit_ = true;
-    conditions_dc_buffer_ = it->save_dc > 0 ? std::to_string(it->save_dc) : "";
+    conditions_dc_field_.edit.SetText(
+        it->save_dc > 0 ? std::to_string(it->save_dc) : std::string{});
+    conditions_dc_field_.ClearComposition();
     return;
   }
   if (key.key == SDLK_0) {
     conditions_draft_.clear();
     conditions_dc_edit_ = false;
-    conditions_dc_buffer_.clear();
+    conditions_dc_field_.edit.SetText(std::string_view{});
     SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
                                   .conditions = conditions_draft_});
     return;
@@ -750,7 +755,16 @@ auto App::HandleConditionsTextInput(const char* text) -> void {
     return;
   }
   if (conditions_dc_edit_) {
-    AppendBoundedNumber(conditions_dc_buffer_, text, 0, kMaxSaveDc, false);
+    // Кандидат целиком: вставка в середину не даёт «-» или числа больше 30.
+    const std::string_view current = conditions_dc_field_.edit.Text();
+    const std::size_t start = conditions_dc_field_.edit.SelectionStart();
+    const std::size_t end = conditions_dc_field_.edit.SelectionEnd();
+    std::string candidate(current.substr(0, start));
+    candidate += text;
+    candidate += current.substr(end);
+    if (AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false)) {
+      conditions_dc_field_.edit.Insert(text);
+    }
     return;
   }
   if (conditions_custom_edit_) {
@@ -758,7 +772,7 @@ auto App::HandleConditionsTextInput(const char* text) -> void {
       conditions_custom_ignore_text_ = false;
       return;
     }
-    AppendUtf8(conditions_custom_buffer_, text, kMaxConditionNameBytes);
+    conditions_custom_field_.edit.Insert(text);
   }
 }
 
@@ -766,7 +780,8 @@ auto App::ApplyConditionDc() -> void {
   const auto& standard = DefaultConditions();
   if (!std::cmp_greater_equal(conditions_selected_, standard.size())) {
     const std::string& name = standard[conditions_selected_];
-    if (!SetDraftConditionDc(conditions_draft_, name, conditions_dc_buffer_)) {
+    if (!SetDraftConditionDc(conditions_draft_, name,
+                             conditions_dc_field_.edit.Text())) {
       view_.AddLocalLine(std::string(strings::kConditionDcNeedActive));
     } else {
       SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
@@ -774,9 +789,8 @@ auto App::ApplyConditionDc() -> void {
     }
   }
   conditions_dc_edit_ = false;
-  conditions_dc_buffer_.clear();
+  conditions_dc_field_.edit.SetText(std::string_view{});
 }
-
 
 auto App::SendAoe(const AoeTemplate& aoe) -> void {
   SendCommand(SetAoe{.aoe = aoe});
@@ -971,19 +985,23 @@ auto App::OpenLogHistory() -> void {
   // Сначала сбрасываем буфер: в файле должны быть строки этого кадра.
   FlushSessionLog();
   history_lines_ = LoadSessionLog(SessionLogPath().string(), kMaxHistoryLines);
-  history_query_.clear();
-  history_matches_ = SearchSessionLog(history_lines_, history_query_);
+  history_query_field_.edit.SetText(std::string_view{});
+  history_query_field_.ClearComposition();
+  history_matches_ =
+      SearchSessionLog(history_lines_, history_query_field_.edit.Text());
   history_scroll_.SetVisibleLines(
       LogHistoryVisibleRows(renderer_, text_.get()));
   history_scroll_.ToNewest();
   history_active_ = true;
   help_active_ = false;
   chat_.Close();
+  chat_history_.Reset();
 }
 
 auto App::CloseLogHistory() -> void {
   history_active_ = false;
-  history_query_.clear();
+  history_query_field_.edit.SetText(std::string_view{});
+  history_query_field_.ClearComposition();
   history_matches_.clear();
   history_lines_.clear();
 }

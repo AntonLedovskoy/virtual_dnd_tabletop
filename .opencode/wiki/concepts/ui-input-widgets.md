@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/button.h, src/core/button.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet_update.h, src/core/number_input.h, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -60,9 +60,9 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 |---|---|---|---|---|---|
 | 0 | SDF-скругления (фундамент) — **готово** | `FillRoundedRect`/`StrokeRoundedRect`/`FillRoundedShadow`/`DrawPanelBox`: кэш текстур по `{вид, радиус, поле}`, CPU-SDF-тайл, `SDL_RenderTexture9Grid`, tint через `SDL_SetTextureColorMod/AlphaMod`; опция `--gpu-ui` поднимает рендерер `gpu` и фрагментный SDF-шейдер, отступление шейдер → тайл → прямоугольник | `render/shape_renderer.{h,cpp}`, `render/shape_shader.{h,cpp}`, `render/shaders/rounded_rect.frag`, `tools/embed_binary.cmake`, `render/ui_common.h` (`DrawPanelBox`), `CMakeLists.txt`, все `ui_*.cpp`/`menu_renderer`/`editor_renderer` | визуально | сборка+ctest+tidy, снимки панелей 100 %/125 % на d3d11 и `gpu` |
 | 1 | Текстовый движок — **готово** | `TextEdit`: каретка+якорь (byte-смещения на границе code point), `Insert`/`DeleteBackward`/`DeleteForward`/`DeleteWord*`, `MoveCaret(kChar/kWord/kHome/kEnd, extend)`, `SelectAll`/`SelectWordAt`/`Collapse`/`SelectedText`, лимит в байтах с обрезкой по границе; расширение `core/utf8` (`IsCodePointBoundary`, `NextCodePointStart`, `CountCodePoints`, `Utf8PrefixLength`, `IsWordByte`, `PrevWordStart`, `NextWordEnd`) | `core/text_edit.{h,cpp}`, `core/utf8.{h,cpp}` | новый `tests/core_tests_text_edit.cpp` (`RunTextEditTests`, 7 групп), CMake + `core_tests.cpp` | сборка+ctest+tidy — пройдено |
-| 2 | Виджет поля — **готово для меню и чата** (лист/инспектор — далее) | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging, CaretBlink blink}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextFieldCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_SYSTEM_CURSOR_TEXT` по наведению, `SDL_SetTextInputArea` под поле; фокус — `core/focus_order` + цепочка меню, `Tab`/`Shift+Tab` — единственный переход | `core/text_field.{h,cpp}`, `core/focus_order.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/app.h`, `app/app_menu.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `core/menu_model.{h,cpp}`, `core/chat_input.{h,cpp}` | `core_tests_ui_model.cpp` (`TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain`), обновлены `TestMenuModel`/`TestChatInput` | сборка+ctest+tidy, снимки полей — пройдено |
+| 2 | Виджет поля — **готово** (поля листа/условий/журнала переведены в фазе 4) | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging, CaretBlink blink}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextFieldCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_SYSTEM_CURSOR_TEXT` по наведению, `SDL_SetTextInputArea` под поле; фокус — `core/focus_order` + цепочка меню, `Tab`/`Shift+Tab` — единственный переход | `core/text_field.{h,cpp}`, `core/focus_order.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/app.h`, `app/app_menu.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `core/menu_model.{h,cpp}`, `core/chat_input.{h,cpp}` | `core_tests_ui_model.cpp` (`TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain`), обновлены `TestMenuModel`/`TestChatInput` | сборка+ctest+tidy, снимки полей — пройдено |
 | 3 | Кнопки — **готово** | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y,tab) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + `MenuHitTest`), `app/app_menu.cpp`, `app/app.h` (`hot_widget_`/`captured_widget_`), `app/app_events.cpp` (`WINDOW_FOCUS_LOST`) | новый `tests/core_tests_button.cpp` (`RunButtonTests`: клик, отмена, возврат курсора, выключенная кнопка, фокус) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus — снимки частично (см. «Фаза 3»: opened findings) |
-| 4 | Полировка | история команд в чате (`↑`/`↓`), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo остаётся вне полей), `Ctrl+Backspace` в редакторе карты, IME (`SDL_EVENT_TEXT_EDITING`) | `app/*`, `render/text_field.cpp` | по месту | снимки |
+| 4 | Полировка — **готово** | история команд в чате (`↑`/`↓` при пустом поле), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo вне полей), `Ctrl+Backspace` в полях редактора, композиция IME (`SDL_EVENT_TEXT_EDITING`); старые буфера полей листа/условий/инспектора/журнала переведены на `TextFieldState` | `core/chat_history.{h,cpp}`, `core/text_edit.{h,cpp}`, `core/text_field.{h,cpp}`, `core/number_input.{h,cpp}`, `core/sheet_update.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/*` | `TestChatHistory`, `TestUndo`, `TestTextFieldState` (композиция), `TestNumberInput`, `TestSheetTextInput` | сборка+ctest+tidy, снимки: чат `↑`/`↓`, `Ctrl+Z` в поле и вне, `Ctrl+Backspace` в редакторе — пройдено (IME живьём не проверялся: нет IME в системе) |
 | 5 | Сведение | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor`, обновление подсказок: `core/ui_hint` (нижняя строка), `strings.h` (справка `F1`), таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `README.md` | `core_tests_ui_model.cpp` (`ui_hint`) | полный прогон + снимки |
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
@@ -164,10 +164,51 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 целым символам, `Esc` снимает фокус; в чате — каретка в конце и в середине,
 `Home`, выделение, очистка, длинная строка со скроллом, отправка по `Enter`.
 
-**Осталось в фазе 2:** поля листа, условий, инспектора редактора и исторического
-журнала всё ещё живут на старых буферах (`edit_text_`, `token_edit_buffer_`,
-`conditions_dc_buffer_`, `history_query_`) с backspace в конец. Их перевод на
-`TextFieldState` — следующий шаг; поведение и лимиты не меняются.
+**Остаток фазы 2 закрыт в фазе 4:** поля листа, условий, инспектора редактора и
+исторического журнала переведены со старых буферов (`edit_text_`,
+`token_edit_buffer_`, `conditions_dc_buffer_`, `history_query_`) на
+`TextFieldState`; поведение и лимиты прежние.
+
+## Фаза 4: полировка (как сделано)
+
+- **История команд чата** — `core/chat_history.{h,cpp}` (`ChatHistory`):
+  `Push` помнит отправленную строку как есть (даже если команда не
+  разобралась), пустую и повтор последней не пишет, кольцо до
+  `kMaxChatHistoryLines` (50). `Previous(draft, out)` листает только при пустом
+  поле и запоминает черновик; `Next(out)` возвращает черновик и выходит из
+  просмотра; `Reset()` сбрасывает просмотр (не строки). В `App` — `chat_history_`;
+  `HandleChatHistoryKey` вызывается из `HandleKeyDown` до `HandleFieldKey`.
+  `Reset` на открытии/закрытии чата, наборе текста и правке поля; строки
+  переживают отправку и переподключение.
+- **Undo в поле** — снимки в `TextEdit` (`kTextEditUndoDepth` = 64):
+  `RecordUndo` перед фактической правкой (отклонённая вставка/удаление шаг не
+  пишет), `Undo()`/`CanUndo()`/`ClearUndo()`, `SetText` начинает свежую историю.
+  `HandleFieldKey`: `Ctrl+Z` → `Undo()`; в чате `Ctrl+Z` не доходит до мирового
+  `UndoLastAction`, вне поля — прежний мировой undo. Каждое изменение — отдельный
+  шаг (набор «abc» отменяется по символу).
+- **`Ctrl+Backspace`** — тот же `HandleFieldKey` → `DeleteWordBackward`; в листе
+  свой стек undo (`SheetText`, `PushSheetUndo`/`UndoSheetEdit`) и
+  `DeleteWordSheetText` в `core/sheet_update`.
+- **Перевод старых буферов** — `TextFieldState` у полей сцены, имени токена и
+  подложки редактора, DC и произвольного условия, поиска `F3`
+  (`kMaxHistoryQueryBytes` = 64). Панели, которые рендер получает строкой,
+  показывают текст через `FieldDisplayText` (`app_text.h`): `edit.Text()` плюс
+  текущий состав IME. Кандидат числовых полей проверяет `AcceptBoundedNumber`
+  (`core/number_input`).
+- **Композиция IME** — `TextFieldState::composition`
+  (`SetComposition`/`ClearComposition`/`HasComposition`), `Focus`/`Blur` её
+  чистят. `SDL_EVENT_TEXT_EDITING` рано перехватывается в `HandleEvent` →
+  `HandleTextEditing` в `ActiveTextField()` (меню, чат, поля листа, редактора,
+  журнала, условий; модальные панели и диалоги текст не принимают). В
+  `DrawTextField` состав рисуется в позиции каретки с подчёркиванием (для пароля
+  — нет), каретка стоит в конце состава; `TEXT_INPUT` и потеря фокуса состав
+  чистят.
+- **Проверено живьём** (хост + клиент, снимки): `↑` → последняя команда
+  (`/heal 5`), второй `↑` → `/roll d20`, `↓` → назад к `/heal 5`, ещё `↓` →
+  пустой черновик; `Ctrl+Backspace` в чате и в поле подложки редактора удаляет
+  слово, `Ctrl+Z` возвращает; в чате `Ctrl+Z` правит только текст (токен,
+  добавленный `P`, остаётся), вне поля `Ctrl+Z` отменяет мировое действие
+  (токен исчезает). IME живьём не проверялся — в системе нет IME.
 
 ## Фокус и клавиши (решения)
 
@@ -193,7 +234,8 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | `Backspace` | текстовое поле | удалить назад (или выделение), `Ctrl` — слово |
 | `Ctrl+A`/`C`/`X`/`V` | текстовое поле | выделить всё / копировать / вырезать / вставить (SDL clipboard в `app`) |
 | `Ctrl+=`/`-`/`0` | везде | масштаб UI (перехват остаётся выше виджетов) |
-| `Ctrl+Z` | поле в фокусе | undo текста (фаза 4); вне поля — мировый undo, как сейчас |
+| `Ctrl+Z` | поле в фокусе | undo текста; вне поля — мировый undo |
+| `↑`/`↓` | чат, пустое поле | история отправленных строк (`↑` старше, `↓` к черновику) |
 
 Что меняется относительно текущего поведения (осознанно):
 

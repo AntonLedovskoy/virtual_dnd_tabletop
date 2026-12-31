@@ -268,6 +268,50 @@ auto TestByteLimit() -> void {
          "the cut text stays valid UTF-8");
 }
 
+// Отмена: каждая вставка и удаление — шаг, шаги идут назад, SetText чистит.
+auto TestUndo() -> void {
+  dnd::TextEdit edit;
+  Expect(!edit.CanUndo() && !edit.Undo(), "a new field has nothing to undo");
+  edit.Insert("аб");
+  edit.Insert("вг");
+  Expect(edit.Text() == "абвг", "two insertions build the text");
+  Expect(edit.Undo() && edit.Text() == "аб", "undo removes the last insertion");
+  Expect(edit.CanUndo() && edit.Undo() && edit.Text().empty(),
+         "undo removes the first insertion");
+  Expect(!edit.CanUndo() && !edit.Undo(),
+         "the undo stack empties after the first insertion");
+
+  edit.SetText("привет мир");
+  Expect(!edit.CanUndo(), "set text starts a fresh undo history");
+  edit.MoveCaret(dnd::CaretMove::kEnd, false);
+  edit.DeleteWordBackward();
+  Expect(edit.Text() == "привет " && edit.CanUndo(),
+         "deleting a word is an undoable step");
+  Expect(edit.Undo() && edit.Text() == "привет мир",
+         "undo returns the deleted word");
+  Expect(edit.Caret() == edit.Size(), "undo restores the caret");
+
+  // Глубина стека ограничена: самые старые шаги вытесняются.
+  dnd::TextEdit deep;
+  for (std::size_t i = 0; i < dnd::kTextEditUndoDepth + 5; ++i) {
+    deep.Insert("я");
+  }
+  std::size_t steps = 0;
+  while (deep.Undo()) {
+    ++steps;
+  }
+  Expect(steps == dnd::kTextEditUndoDepth, "the undo stack stops at its depth");
+  Expect(deep.Text().size() == 10, "the oldest insertions stay in place");
+
+  // Правка без изменений (вставка в переполненное поле) не даёт шага.
+  dnd::TextEdit full(2);
+  full.SetText("аб");
+  full.Insert("в");
+  Expect(!full.CanUndo(), "a refused insertion records no undo step");
+  full.ClearUndo();
+  Expect(!full.CanUndo(), "clear undo empties the stack");
+}
+
 }  // namespace
 
 auto RunTextEditTests() -> void {
@@ -278,4 +322,5 @@ auto RunTextEditTests() -> void {
   TestSelection();
   TestWordDeletion();
   TestByteLimit();
+  TestUndo();
 }

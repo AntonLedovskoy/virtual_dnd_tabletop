@@ -83,6 +83,9 @@ struct TextFieldView {
   bool password = false;
   std::string_view placeholder;
   std::string_view label;
+  // Состав IME (preedit): рисуется на месте каретки с подчёркиванием; текст и
+  // выделение остаются прежними, в текст поля композиция не входит.
+  std::string_view composition;
 };
 
 // Скруглённое поле: фон и рамка (в фокусе рамка толще и ярче, под курсором

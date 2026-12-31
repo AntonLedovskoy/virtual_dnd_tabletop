@@ -4,6 +4,16 @@ tags: [wiki]
 lastReviewed: 2026-12-31
 ---
 
+## [2026-12-31] ingest | Фаза 4 UI: полировка ввода — ГОТОВО (история чата, undo в поле, `Ctrl+Backspace`, IME)
+
+- `core/chat_history.{h,cpp}` (новый) — `ChatHistory`: `Push` (пустая строка и повтор последней пропускаются, кольцо `kMaxChatHistoryLines` = 50), `Previous(draft, out)` (только при пустом поле, запоминает черновик), `Next(out)` (возвращает черновик, выходит из просмотра), `Reset()` (сбрасывает просмотр, не строки), `Browsing()`, `Size()`. В `App` — `chat_history_`, `HandleChatHistoryKey` до `HandleFieldKey`, `Reset` на открытии/закрытии чата, наборе и правке; `Push` в `SubmitChat` до разбора команды.
+- `core/text_edit.{h,cpp}` — снимки undo (`kTextEditUndoDepth` = 64): `RecordUndo` только перед фактической правкой, `Undo()`/`CanUndo()`/`ClearUndo()`, `SetText` чистит историю; `Ctrl+Z` в поле — `HandleFieldKey` → `Undo()`, мировый `UndoLastAction` остаётся вне поля.
+- `core/text_field.{h,cpp}` — `composition` (`SetComposition`/`ClearComposition`/`HasComposition`), `Focus`/`Blur` её чистят; `render/text_field.cpp` рисует состав в позиции каретки с подчёркиванием (не для пароля); `SDL_EVENT_TEXT_EDITING` → `HandleTextEditing` в `ActiveTextField()` (`app_events.cpp`), `TEXT_INPUT` и потеря фокуса состав чистят.
+- Старые буфера переведены на `TextFieldState`: поля сцены/токена/подложки редактора, DC и произвольного условия, поиск `F3` (`kMaxHistoryQueryBytes` = 64); строки панелей получают текст через `FieldDisplayText` (`app_text.h`). `AcceptBoundedNumber` (`core/number_input`) — проверка кандидата; `DeleteWordSheetText` (`core/sheet_update`) и стек `SheetText` undo листа (`PushSheetUndo`/`UndoSheetEdit`).
+- Тесты: `TestUndo`, `TestChatHistory`, композиция в `TestTextFieldState`, `AcceptBoundedNumber` в `TestNumberInput`, `DeleteWordSheetText` в `TestSheetTextInput`. Два первых прогона падали на ожиданиях тестов (лимит поля резал «привет» до «прив», слово «привет» удалялось целиком) — исправлены ожидания, код не менялся.
+- Проверка: `build.bat -p debug` + `ctest` 2/2; `build.bat -t` — 0 находок в новых файлах и добавленных строках (исправлены `kSheetUndoDepth` и trailing comma в `render/text_field.cpp`; остальное — предсуществующее). Живой GUI (хост + клиент, снимки): `↑`/`↓` истории чата, `Ctrl+Backspace` и `Ctrl+Z` в чате и в поле подложки редактора, `Ctrl+Z` в поле не отменяет мировое действие (`P`-токен остаётся), вне поля отменяет. IME живьём не проверялся — в системе нет IME.
+- Документы: `PLAN.md` §11.6 (готово) + §11.4/§11.10/§11.11, `AGENTS.md` (пути ввода, undo, история, IME), `concepts/ui-input-widgets.md` (фаза 2 — готово, раздел фазы 4, таблица клавиш, sourceRefs), `index.md`.
+
 ## [2026-12-31] ingest | Диалог выхода в меню: две кнопки вместо подсказки
 
 - `core/exit_dialog.{h,cpp}` — `ExitDialogButton` (`kExit`/`kStay`/`kNone`), `ExitDialogState`: две `ButtonState`, фокус по умолчанию на «Выйти в меню», `Open`/`Cancel`/`CycleFocus`/`Hover`/`Press`/`Release`, без SDL; `TestExitDialog` в `tests/core_tests_button.cpp`.

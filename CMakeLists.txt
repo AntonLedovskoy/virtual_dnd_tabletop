@@ -124,6 +124,7 @@ add_library(dnd_core STATIC
   src/core/campaign_save.cpp
   src/core/chacha20.cpp
   src/core/chat_command.cpp
+  src/core/chat_history.cpp
   src/core/chat_input.cpp
   src/core/chat_route.cpp
   src/core/client_view.cpp

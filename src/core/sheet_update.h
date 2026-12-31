@@ -15,6 +15,10 @@ auto ApplySheetTextInput(SheetText& text, SheetField field,
 // Стирает последний символ текстового поля; заблокированное поле не трогает.
 auto BackspaceSheetText(SheetText& text, SheetField field) -> void;
 
+// Ctrl+Backspace в поле листа: стирает последнее слово (разделители вместе с
+// ним); заблокированное поле не трогает.
+auto DeleteWordSheetText(SheetText& text, SheetField field) -> void;
+
 // Переключает «да»/«нет» у поля-переключателя (Авто HP, режим
 // характеристик); false — поле не переключатель.
 auto ToggleSheetFlag(SheetText& text, SheetField field) -> bool;

@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -78,7 +78,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -124,9 +123,8 @@ auto App::SaveScene() -> void {
   campaign_.active = editor_state_.scene_;
   SaveCampaign();
   editor_state_.status_.Set(std::string(strings::kEditorSceneSaved) + ": " +
-                     campaign_.scenes[editor_state_.scene_].name);
+                            campaign_.scenes[editor_state_.scene_].name);
 }
-
 
 auto App::LoadScene() -> void {
   const std::optional<GameSnapshot> loaded = ReadSnapshot(ScenePath());
@@ -147,7 +145,6 @@ auto App::LoadScene() -> void {
   editor_state_.status_.Set(std::string(strings::kEditorSceneLoaded));
   CenterCamera();
 }
-
 
 auto App::ResizeScene(int width, int height) -> void {
   width = std::clamp(width, 4, 100);
@@ -173,9 +170,8 @@ auto App::ResizeScene(int width, int height) -> void {
   dragging_ = false;
   drag_target_.reset();
   editor_state_.status_.Set("Размер карты: " + std::to_string(width) + " x " +
-                     std::to_string(height));
+                            std::to_string(height));
 }
-
 
 auto App::CenterCamera() -> void {
   int window_width = 0;
@@ -188,7 +184,6 @@ auto App::CenterCamera() -> void {
                            static_cast<float>(window_height), map.Width(),
                            map.Height(), camera_.cell_size);
 }
-
 
 auto App::CenterCameraOnFocus() -> void {
   int window_width = 0;
@@ -210,7 +205,6 @@ auto App::CenterCameraOnFocus() -> void {
                          map.Height(), *focus, camera_.cell_size);
 }
 
-
 auto App::SaveGame() -> void {
   if (options_.mode == AppMode::kClient) {
     SDL_Log("saving is only available on the host");
@@ -224,7 +218,6 @@ auto App::SaveGame() -> void {
     SDL_Log("party saved");
   }
 }
-
 
 auto App::LoadGame() -> void {
   if (options_.mode == AppMode::kClient) {
@@ -270,7 +263,6 @@ auto App::LoadGame() -> void {
   SDL_Log("party loaded");
 }
 
-
 auto App::SaveCampaign() -> void {
   // Кампания — авторский файл: игра пишет только оверлей.
   if (!in_editor_) {
@@ -287,7 +279,6 @@ auto App::SaveCampaign() -> void {
   autosave_.Saved();
 }
 
-
 auto App::RequestCampaignSave() -> void {
   const std::string file = campaign_files_.empty()
                                ? std::string("campaign.dndcamp")
@@ -301,7 +292,6 @@ auto App::RequestCampaignSave() -> void {
   saved_revision_ = world_revision_;
   campaign_saver_.Request(campaign_, AssetPath(file));
 }
-
 
 auto App::SaveOverlay() -> bool {
   if (!campaign_file_loaded_) {
@@ -324,7 +314,6 @@ auto App::SaveOverlay() -> bool {
   return true;
 }
 
-
 auto App::RequestOverlaySave() -> void {
   if (!campaign_file_loaded_) {
     return;
@@ -334,14 +323,12 @@ auto App::RequestOverlaySave() -> void {
   overlay_saver_.Request(overlay_, OverlayFilePath());
 }
 
-
 auto App::OverlayFilePath() const -> std::filesystem::path {
   const std::string file = campaign_files_.empty()
                                ? std::string("campaign.dndcamp")
                                : campaign_files_[campaign_index_];
   return OverlayPath(AssetPath(file));
 }
-
 
 auto App::RefreshCampaignLibrary() -> void {
   const std::string current = campaign_files_.empty()
@@ -364,7 +351,6 @@ auto App::RefreshCampaignLibrary() -> void {
   }
 }
 
-
 auto App::PrepareDefaultCampaign() -> void {
   // Файла ещё нет: начинаем с отдельной сцены или со стартовой карты.
   const std::optional<GameSnapshot> loaded_scene = ReadSnapshot(ScenePath());
@@ -384,7 +370,6 @@ auto App::PrepareDefaultCampaign() -> void {
   view_.Reset(server_.DmSnapshot(), server_.FullFogState());
 }
 
-
 auto App::ApplyPartyToCampaign() -> void {
   const OverlayMerge merged = ApplyOverlay(base_campaign_, overlay_);
   campaign_ = merged.campaign;
@@ -398,7 +383,6 @@ auto App::ApplyPartyToCampaign() -> void {
     menu_.status = std::string(strings::kPartyRolledBack);
   }
 }
-
 
 auto App::LoadSelectedCampaign(LoadMode mode) -> bool {
   if (campaign_files_.empty()) {
@@ -480,7 +464,6 @@ auto App::LoadSelectedCampaign(LoadMode mode) -> bool {
   return !party_error_ && !party_mismatch_;
 }
 
-
 auto App::StoreActiveScene() -> void {
   if (campaign_.scenes.empty() || campaign_.active >= campaign_.scenes.size()) {
     return;
@@ -498,19 +481,16 @@ auto App::StoreActiveScene() -> void {
   SetActive(overlay_, active.id);
 }
 
-
 auto App::ResetWorld(GameSnapshot snapshot) -> void {
   ClearUndo();
   // Бой принадлежит прошлому миру: в новой сцене он начинается заново.
   ApplyWorld(std::move(snapshot), true);
 }
 
-
 auto App::RestoreUndoWorld(GameSnapshot snapshot) -> void {
   // Отмена возвращает и бой: состояние до действия должно совпасть.
   ApplyWorld(std::move(snapshot), false);
 }
-
 
 auto App::ApplyWorld(GameSnapshot snapshot, bool reset_encounter) -> void {
   if (reset_encounter) {
@@ -528,6 +508,7 @@ auto App::ApplyWorld(GameSnapshot snapshot, bool reset_encounter) -> void {
   show_movement_range_ = false;
   aoe_mode_ = false;
   chat_.Close();
+  chat_history_.Reset();
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   conditions_active_ = false;
@@ -539,7 +520,6 @@ auto App::ApplyWorld(GameSnapshot snapshot, bool reset_encounter) -> void {
   BroadcastWorld();
 }
 
-
 auto App::PushUndo(GameSnapshot snapshot) -> void {
   undo_stack_.push_back(std::move(snapshot));
   while (undo_stack_.size() > kUndoDepth) {
@@ -547,9 +527,7 @@ auto App::PushUndo(GameSnapshot snapshot) -> void {
   }
 }
 
-
 auto App::ClearUndo() -> void { undo_stack_.clear(); }
-
 
 auto App::UndoLastAction() -> void {
   if (options_.mode != AppMode::kHost || !in_game_) {

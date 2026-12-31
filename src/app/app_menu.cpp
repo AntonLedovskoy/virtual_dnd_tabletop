@@ -301,6 +301,14 @@ auto App::HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
       SDL_free(clip);
       break;
     }
+    case SDLK_Z:
+      // Ctrl+Z в активном поле отменяет только текст поля: мировый undo
+      // остаётся для клавиш вне поля.
+      if (!ctrl) {
+        return false;
+      }
+      (void)field.edit.Undo();
+      break;
     default:
       return false;
   }

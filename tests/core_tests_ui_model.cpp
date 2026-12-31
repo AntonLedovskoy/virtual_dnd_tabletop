@@ -28,6 +28,7 @@
 #include "core/campaign_save.h"
 #include "core/chacha20.h"
 #include "core/chat_command.h"
+#include "core/chat_history.h"
 #include "core/chat_input.h"
 #include "core/client_view.h"
 #include "core/conditions.h"
@@ -727,6 +728,20 @@ auto TestTextFieldState() -> void {
   Expect(!field.focused && !field.edit.HasSelection(),
          "blur collapses the selection");
 
+  // Состав IME (preedit) живёт вне текста и снимается при потере фокуса.
+  field.SetComposition("にほん");
+  Expect(field.HasComposition() && field.composition == "にほん" &&
+             field.edit.Text() == "прив",
+         "composition is shown beside the text, not inserted into it");
+  field.Focus(20.0);
+  Expect(!field.HasComposition(), "focus starts without a composition");
+  field.SetComposition("にほん");
+  field.Blur();
+  Expect(!field.HasComposition(), "blur drops the unfinished composition");
+  field.SetComposition("にほん");
+  field.ClearComposition();
+  Expect(!field.HasComposition(), "clear composition drops the preedit");
+
   // Прокрутка: пока текст влезает, её нет; каретка справа держит запас.
   Expect(dnd::ClampFieldScroll(0.0F, 40.0F, 120.0F, 200.0F) == 0.0F,
          "a short text never scrolls");
@@ -836,6 +851,56 @@ auto TestChatInput() -> void {
   Expect(typed.Text().empty(), "backspace with a selection clears the line");
 }
 
+auto TestChatHistory() -> void {
+  dnd::ChatHistory history;
+  std::string line;
+  Expect(!history.Browsing() && !history.Previous("", line),
+         "an empty history has nothing to browse");
+
+  history.Push("/roll d20");
+  history.Push("/roll d20");
+  history.Push("");
+  Expect(history.Size() == 1, "duplicates and empty lines are not stored");
+  history.Push("/heal 5");
+  Expect(history.Size() == 2, "a different line is stored");
+
+  // Стрелка вверх начинает просмотр только с пустого поля.
+  Expect(!history.Previous("черновик", line),
+         "browsing does not start over typed text");
+  Expect(history.Previous("", line) && line == "/heal 5" && history.Browsing(),
+         "the first arrow up shows the newest line");
+  Expect(history.Previous("", line) && line == "/roll d20",
+         "the next arrow up goes back");
+  Expect(!history.Previous("", line), "the start of history stops browsing");
+  Expect(history.Next(line) && line == "/heal 5",
+         "the arrow down goes forward");
+  Expect(history.Next(line) && line.empty() && !history.Browsing(),
+         "going past the newest line restores the saved draft");
+  Expect(!history.Next(line), "the arrow down does nothing without browsing");
+
+  // Черновик, который был в поле до первого шага, возвращается на выходе.
+  Expect(history.Previous("", line) && history.Previous("", line) &&
+             line == "/roll d20",
+         "browsing reaches the oldest line");
+  Expect(history.Next(line) && history.Next(line) && line.empty(),
+         "leaving history returns the empty draft");
+  history.Reset();
+  Expect(!history.Browsing(), "reset ends the browse");
+
+  // Предел истории: самые старые строки вытесняются.
+  dnd::ChatHistory bounded;
+  for (int i = 0; i < 60; ++i) {
+    bounded.Push("строка " + std::to_string(i));
+  }
+  Expect(bounded.Size() == dnd::kMaxChatHistoryLines,
+         "the chat history keeps its last lines");
+  std::string oldest;
+  (void)bounded.Previous("", oldest);
+  while (bounded.Previous("", oldest)) {
+  }
+  Expect(oldest == "строка 10", "the oldest line is evicted, not the newest");
+}
+
 }  // namespace
 
 auto RunUiModelTests() -> void {
@@ -854,4 +919,5 @@ auto RunUiModelTests() -> void {
   TestTextFieldState();
   TestMenuFocusChain();
   TestChatInput();
+  TestChatHistory();
 }

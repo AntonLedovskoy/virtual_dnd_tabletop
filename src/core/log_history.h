@@ -11,6 +11,8 @@ namespace dnd {
 // конца: журнал растёт годами, а панель показывает последнюю его часть.
 inline constexpr std::size_t kMaxHistoryLines = 2000;
 inline constexpr std::size_t kMaxHistoryBytes = std::size_t{512} * 1024;
+// Предел строки поиска в модальном журнале (байты UTF-8).
+inline constexpr std::size_t kMaxHistoryQueryBytes = 64;
 
 // Строка файла сессии в том виде, в каком её показывает панель журнала.
 // header — заголовок «=== сессия ... ===»; у обычной строки время может быть
