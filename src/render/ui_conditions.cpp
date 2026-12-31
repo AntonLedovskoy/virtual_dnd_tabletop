@@ -24,6 +24,7 @@
 #include "core/spell.h"
 #include "core/units.h"
 #include "render/shape_renderer.h"
+#include "render/text_field.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -36,9 +37,9 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<Condition>& conditions,
                          bool read_only, std::size_t selected,
                          std::size_t first_row, bool edit_dc,
-                         const std::string& dc_buffer, bool edit_custom,
-                         const std::string& custom_buffer,
-                         ScrollbarMetrics* scrollbar) -> void {
+                         TextFieldState* dc_field, bool edit_custom,
+                         TextFieldState* custom_field, TextFieldCache& cache,
+                         double now, ScrollbarMetrics* scrollbar) -> void {
   if (scrollbar != nullptr) {
     *scrollbar = ScrollbarMetrics{};
   }
@@ -179,13 +180,18 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
                y + height - 30.0F, kHintText, content_width);
     return;
   }
+  // Поля КС и своего состояния — общий виджет поля ввода: подпись сверху,
+  // рамка фокуса, каретка, выделение, прокрутка и IME.
+  const SDL_FRect field_rect{left, y + height - 100.0F, 280.0F, 24.0F};
   if (edit_dc) {
-    text->Draw(std::string(strings::kConditionDcPrompt) + dc_buffer + "_", left,
-               y + height - 98.0F, kAuthorText, content_width);
+    DrawFieldWidget(renderer, text, cache, field_rect, dc_field, {}, now,
+                    TextFieldWidgetOptions{.label = strings::kConditionDcPrompt,
+                                           .label_offset = 20.0F});
   } else if (edit_custom) {
-    text->Draw(
-        std::string(strings::kConditionCustomPrompt) + custom_buffer + "_",
-        left, y + height - 98.0F, kAuthorText, content_width);
+    DrawFieldWidget(
+        renderer, text, cache, field_rect, custom_field, {}, now,
+        TextFieldWidgetOptions{.label = strings::kConditionCustomPrompt,
+                               .label_offset = 20.0F});
   }
   text->Draw(std::string(strings::kConditionsPanelHint), left,
              y + height - 70.0F, kHintText, content_width);

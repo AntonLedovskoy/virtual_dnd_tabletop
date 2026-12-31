@@ -5,6 +5,7 @@
 
 #include "app/strings.h"
 #include "render/shape_renderer.h"
+#include "render/text_field.h"
 #include "render/text_renderer.h"
 
 namespace dnd {
@@ -77,7 +78,8 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
                      std::size_t scene_index, std::size_t scene_count,
                      const std::string& scene_name, const std::string& status,
                      std::uint32_t selected_id, const std::string& edit_label,
-                     const std::string& edit_text) -> void {
+                     TextFieldState* edit_field, TextFieldCache& cache,
+                     double now) -> void {
   if (renderer == nullptr || text == nullptr) {
     return;
   }
@@ -139,10 +141,20 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
                         max_text_width) +
       6.0F;
 
-  if (!edit_label.empty()) {
-    y = text->DrawWrapped(edit_label + edit_text + "_", text_x, y, kTitleText,
-                          max_text_width) +
-        4.0F;
+  if (!edit_label.empty() && edit_field != nullptr) {
+    // Поле переименования — общий виджет поля ввода: подпись сверху, рамка
+    // фокуса, каретка, выделение, прокрутка и IME композиции.
+    y += 20.0F;
+    const SDL_FRect field_rect{
+        .x = text_x,
+        .y = y,
+        .w = max_text_width,
+        .h = text->LineHeight() + 8.0F,
+    };
+    DrawFieldWidget(
+        renderer, text, cache, field_rect, edit_field, {}, now,
+        TextFieldWidgetOptions{.label = edit_label, .label_offset = 20.0F});
+    y += field_rect.h + 6.0F;
     if (!status.empty()) {
       text->DrawWrapped(status, text_x, y, kHint, max_text_width);
     }

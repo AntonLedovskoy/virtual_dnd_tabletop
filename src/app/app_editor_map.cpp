@@ -137,6 +137,7 @@ auto App::BeginEditorBackgroundEdit() -> void {
   editor_state_.background_edit_ = true;
   editor_state_.background_field_.edit.SetText(std::string_view{});
   editor_state_.background_field_.ClearComposition();
+  editor_state_.background_field_.Focus(NowSeconds());
   editor_state_.background_ignore_text_ = true;
   editor_state_.status_.Set(std::string(strings::kEditorBackgroundHint));
 }
@@ -145,6 +146,7 @@ auto App::CancelEditorBackgroundEdit() -> void {
   editor_state_.background_edit_ = false;
   editor_state_.background_field_.edit.SetText(std::string_view{});
   editor_state_.background_field_.ClearComposition();
+  editor_state_.background_field_.Blur();
   editor_state_.background_ignore_text_ = false;
 }
 
@@ -460,6 +462,7 @@ auto App::OpenEditorScenes() -> void {
   editor_state_.scene_edit_ = false;
   editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
   editor_state_.scene_edit_field_.ClearComposition();
+  editor_state_.scene_edit_field_.Blur();
   editor_state_.scene_edit_ignore_text_ = false;
   editor_state_.delete_scene_.Clear();
 }
@@ -573,6 +576,7 @@ auto App::BeginEditorSceneRename() -> void {
   // Имя набирается с нуля: старое стирать не нужно.
   editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
   editor_state_.scene_edit_field_.ClearComposition();
+  editor_state_.scene_edit_field_.Focus(NowSeconds());
   editor_state_.scene_edit_ignore_text_ = true;
   editor_state_.scenes_status_.Clear();
 }
@@ -581,6 +585,7 @@ auto App::CancelEditorSceneRename() -> void {
   editor_state_.scene_edit_ = false;
   editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
   editor_state_.scene_edit_field_.ClearComposition();
+  editor_state_.scene_edit_field_.Blur();
   editor_state_.scene_edit_ignore_text_ = false;
 }
 

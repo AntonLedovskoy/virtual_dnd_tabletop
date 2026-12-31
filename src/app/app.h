@@ -141,6 +141,8 @@ struct SheetState {
   // Активное поле листа: каретка, выделение, прокрутка, стек отмены и состав
   // IME. Правила поля — валидатор AcceptSheetCandidate.
   TextFieldState edit_;
+  // Поле под курсором: hover рамки и I-beam (только для правящего листа).
+  std::optional<SheetField> hovered_field_;
 };
 
 // Какую прокрутку ведёт полоса под мышью: у каждой панели своя.
@@ -392,6 +394,8 @@ class App {
   // Можно ли править текущее поле: не просмотр, не переключатель, не выведено
   // из характеристик и не максимум HP в авто-режиме.
   [[nodiscard]] auto CanEditSheetField() const -> bool;
+  // То же для конкретного поля листа: по нему решаются hover, курсор и клик.
+  [[nodiscard]] auto SheetFieldEditable(SheetField field) const -> bool;
   [[nodiscard]] auto ReadSheetValues(SheetValues& values) -> bool;
   // Сообщение об ошибке: в редакторе в панель, в игре в лог.
   auto ShowStatus(std::string_view message) -> void;
@@ -746,6 +750,12 @@ class App {
   TextFieldCache chat_field_cache_;
   // Кэш метрик активного поля листа (каретка, выделение, прокрутка).
   TextFieldCache sheet_field_cache_;
+  // Кэши полей остальных панелей: общий виджет поля ввода просит метрики.
+  TextFieldCache history_field_cache_;
+  TextFieldCache conditions_field_cache_;
+  TextFieldCache editor_field_cache_;
+  TextFieldCache editor_scenes_field_cache_;
+  TextFieldCache scenes_field_cache_;
 
   AutosaveTimer autosave_;
   // Автосейв пишет кампанию в отдельном потоке, чтобы кадр не ждал диск.

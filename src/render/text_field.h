@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "core/text_field.h"
+
 namespace dnd {
 
 class TextRenderer;
@@ -86,6 +88,8 @@ struct TextFieldView {
   // Состав IME (preedit): рисуется на месте каретки с подчёркиванием; текст и
   // выделение остаются прежними, в текст поля композиция не входит.
   std::string_view composition;
+  // Расстояние от рамки до подписи над полем: у листа сетка плотнее, там 20.
+  float label_offset = 24.0F;
 };
 
 // Скруглённое поле: фон и рамка (в фокусе рамка толще и ярче, под курсором
@@ -96,6 +100,28 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
                    TextFieldCache& cache, const SDL_FRect& rect,
                    const TextFieldView& view, const TextFieldStyle& style)
     -> void;
+
+// Настройки общего виджета поля ввода: одинаковые для всех окон и панелей.
+struct TextFieldWidgetOptions {
+  // Курсор над полем: рамка и подпись светлее покоя, фокус ярче наведения.
+  bool hovered = false;
+  bool password = false;
+  // Подпись над полем; пустая — без подписи.
+  std::string_view label;
+  float label_offset = 24.0F;
+  // Текст-заглушка пустого поля.
+  std::string_view placeholder;
+};
+
+// Единый виджет поля ввода для всех окон и панелей: собирает TextFieldView
+// (фокус, hover, прокрутка каретки, мигание, IME) и рисует DrawTextField.
+// field — состояние редактируемого поля; nullptr рисует поле только для
+// показа value (просмотр, неактивное поле листа). cache используется для
+// метрик, когда поле сфокусировано.
+auto DrawFieldWidget(SDL_Renderer* renderer, TextRenderer* text,
+                     TextFieldCache& cache, const SDL_FRect& rect,
+                     TextFieldState* field, std::string_view value, double now,
+                     const TextFieldWidgetOptions& options = {}) -> void;
 
 // Байтовое смещение каретки под точкой внутри поля: клик ставит каретку, не
 // выходя за текст.

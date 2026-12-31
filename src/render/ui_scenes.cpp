@@ -24,6 +24,7 @@
 #include "core/spell.h"
 #include "core/units.h"
 #include "render/shape_renderer.h"
+#include "render/text_field.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -71,10 +72,10 @@ auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
 auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const std::vector<Scene>& scenes, std::size_t active,
                      std::size_t selected, std::size_t first_row,
-                     const std::string& edit_label,
-                     const std::string& edit_text, const std::string& status,
-                     std::string_view hint, ScrollbarMetrics* scrollbar)
-    -> void {
+                     const std::string& edit_label, TextFieldState* edit_field,
+                     TextFieldCache& cache, double now,
+                     const std::string& status, std::string_view hint,
+                     ScrollbarMetrics* scrollbar) -> void {
   if (scrollbar != nullptr) {
     *scrollbar = ScrollbarMetrics{};
   }
@@ -138,11 +139,20 @@ auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
     cursor_y += note_step;
   }
   const float bottom_y = y + height - 56.0F;
-  if (!edit_label.empty()) {
-    text->Draw(edit_label + edit_text + "_", left, bottom_y, kInputText,
-               content_width);
+  if (!edit_label.empty() && edit_field != nullptr) {
+    // Поле имени сцены — общий виджет поля ввода: подпись сверху, рамка
+    // фокуса, каретка, выделение, прокрутка и IME композиции.
+    const SDL_FRect field_rect{
+        .x = left,
+        .y = bottom_y,
+        .w = content_width,
+        .h = text->LineHeight() + 8.0F,
+    };
+    DrawFieldWidget(
+        renderer, text, cache, field_rect, edit_field, {}, now,
+        TextFieldWidgetOptions{.label = edit_label, .label_offset = 20.0F});
     if (!status.empty()) {
-      text->Draw(status, left, bottom_y + text->LineHeight() + 2.0F, kErrorText,
+      text->Draw(status, left, bottom_y + field_rect.h + 4.0F, kErrorText,
                  content_width);
     }
   } else if (!status.empty()) {

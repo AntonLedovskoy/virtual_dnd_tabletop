@@ -54,18 +54,23 @@ auto DrawScrollbar(SDL_Renderer* renderer, const ScrollbarMetrics& bar) -> void;
 // сколько строк прокручено вверх от самых свежих. hint — готовая контекстная
 // подсказка под строкой ввода (какие клавиши показать, решает App).
 // field — поле чата с кареткой и выделением; nullptr рисует строку как текст.
+// hovered — курсор над полем чата (общий виджет поля).
 // scrollbar, если задан, получает геометрию нарисованной полосы для мыши.
 // Возвращает верхнюю границу панели или 0, если она не нарисована.
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
                   TextFieldState* field, TextFieldCache& cache, double now,
-                  std::string_view hint, int scroll,
+                  std::string_view hint, int scroll, bool hovered = false,
                   ScrollbarMetrics* scrollbar = nullptr) -> float;
 
 // Верх рамки поля ввода чата при активном наборе (нижняя панель нарисована
 // DrawLogPanel). На него опирается список автодополнения, чтобы стоять прямо
 // над полем, а не над всей панелью лога. 0 — панели нет.
 auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float;
+
+// Прямоугольник рамки поля ввода чата: общий для отрисовки и проверки
+// наведения мышью. Пустой прямоугольник — панели нет.
+auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text) -> SDL_FRect;
 
 // Строка автодополнения чата: имя команды и её короткое назначение.
 struct ChatSuggestEntry {
@@ -86,12 +91,18 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
 
 // Модальный журнал стола: строки session.log всех сессий, найденные по
 // запросу. matches — индексы в lines, scroll — на сколько строк прокручено
-// вверх от самых свежих.
+// вверх от самых свежих. field — поле поиска (общий виджет поля ввода),
+// hovered — курсор над ним.
 auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<HistoryLine>& lines,
                          const std::vector<std::size_t>& matches,
-                         std::string_view query, int scroll,
+                         TextFieldState& field, TextFieldCache& cache,
+                         double now, bool hovered, int scroll,
                          ScrollbarMetrics* scrollbar = nullptr) -> void;
+
+// Прямоугольник поля поиска журнала стола; пустой — панели нет.
+auto LogHistorySearchBounds(SDL_Renderer* renderer, TextRenderer* text)
+    -> SDL_FRect;
 
 // Сколько строк журнала реально помещается при текущем размере окна и
 // масштабе: панель ужимается, а не вылезает за экран. Нужно App, чтобы
@@ -166,12 +177,13 @@ struct SheetEquipScrollbars {
 // Модальный лист персонажа или монстра. read_only — игрок только смотрит,
 // поля не подсвечиваются и не редактируются. Страница выводится из active:
 // «Основное», «Характеристики» или «Снаряжение». edit — поле активного поля
-// листа с кареткой и выделением; nullptr или снятый фокус рисует простую
-// рамку.
+// листа с кареткой и выделением; nullptr или снятый фокус рисует простое
+// поле. hovered — поле под курсором: рамка и подпись светлее.
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
                     TextFieldState* edit, TextFieldCache& cache, double now,
+                    std::optional<SheetField> hovered = std::nullopt,
                     const SheetEquipView& equipment = {},
                     SheetEquipScrollbars* scrollbars = nullptr) -> void;
 
@@ -198,9 +210,10 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<Condition>& conditions,
                          bool read_only, std::size_t selected,
                          std::size_t first_row, bool edit_dc,
-                         const std::string& dc_buffer, bool edit_custom,
-                         const std::string& custom_buffer,
-                         ScrollbarMetrics* scrollbar = nullptr) -> void;
+                         TextFieldState* dc_field, bool edit_custom,
+                         TextFieldState* custom_field, TextFieldCache& cache,
+                         double now, ScrollbarMetrics* scrollbar = nullptr)
+    -> void;
 
 // Модальный список действий хода (2024): рывок, отход, уклонение и другие.
 // own_turn — ход этого токена и действие ещё не потрачено.
@@ -213,9 +226,9 @@ auto DrawActionsPanel(SDL_Renderer* renderer, TextRenderer* text,
 auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const std::vector<Scene>& scenes, std::size_t active,
                      std::size_t selected, std::size_t first_row,
-                     const std::string& edit_label,
-                     const std::string& edit_text, const std::string& status,
-                     std::string_view hint,
+                     const std::string& edit_label, TextFieldState* edit_field,
+                     TextFieldCache& cache, double now,
+                     const std::string& status, std::string_view hint,
                      ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Сцена под точкой в модальной панели сцен; kNoScene — мимо списка.

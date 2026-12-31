@@ -177,7 +177,7 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
     DrawPanelBox(renderer, rect, style.background, border, kFieldRadius);
   }
   if (!view.label.empty()) {
-    text->Draw(view.label, rect.x, rect.y - 24.0F,
+    text->Draw(view.label, rect.x, rect.y - view.label_offset,
                view.focused   ? style.border_focused
                : view.hovered ? style.border_hovered
                               : style.placeholder,
@@ -265,6 +265,59 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
   }
 
   ClearClip(renderer);
+}
+
+auto DrawFieldWidget(SDL_Renderer* renderer, TextRenderer* text,
+                     TextFieldCache& cache, const SDL_FRect& rect,
+                     TextFieldState* field, std::string_view value, double now,
+                     const TextFieldWidgetOptions& options) -> void {
+  if (renderer == nullptr || text == nullptr) {
+    return;
+  }
+  std::string_view shown = value;
+  std::size_t caret = 0;
+  std::size_t anchor = 0;
+  float scroll_x = 0.0F;
+  bool focused = false;
+  bool caret_visible = false;
+  std::string_view composition;
+  if (field != nullptr) {
+    shown = field->edit.Text();
+    const SDL_FRect inner = TextFieldTextRect(rect);
+    const TextFieldMetrics& metrics = cache.Get(*text, shown, options.password);
+    // Прокрутку держим только у сфокусированного поля: иначе ушёл бы текст у
+    // поля, в котором никто не набирает.
+    if (field->focused) {
+      const std::size_t boundary =
+          BoundaryIndexOfByte(metrics, field->edit.Caret());
+      field->scroll_x =
+          ClampFieldScroll(field->scroll_x, metrics.boundary_x[boundary],
+                           metrics.boundary_x.back(), inner.w);
+    } else {
+      field->scroll_x = 0.0F;
+    }
+    caret = field->edit.Caret();
+    anchor = field->edit.Anchor();
+    scroll_x = field->scroll_x;
+    focused = field->focused;
+    caret_visible = field->blink.Visible(now);
+    composition = field->composition;
+  }
+  const TextFieldView view{
+      .text = shown,
+      .caret = caret,
+      .anchor = anchor,
+      .scroll_x = scroll_x,
+      .focused = focused,
+      .hovered = options.hovered,
+      .caret_visible = caret_visible,
+      .password = options.password,
+      .placeholder = options.placeholder,
+      .label = options.label,
+      .composition = composition,
+      .label_offset = options.label_offset,
+  };
+  DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
 }
 
 auto CaretByteAt(TextFieldCache& cache, TextRenderer& text,

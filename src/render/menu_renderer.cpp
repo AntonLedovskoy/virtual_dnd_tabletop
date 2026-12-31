@@ -191,42 +191,16 @@ auto PartyText(const MenuState& state) -> std::string {
   return text;
 }
 
-// Поле меню рисуется тем же виджетом, что и остальные поля ввода: рамка по
-// фокусу, каретка с миганием, выделение, маска пароля по code point.
+// Поле меню рисуется общим виджетом поля ввода: рамка по фокусу, наведение,
+// каретка с миганием, выделение, маска пароля по code point.
 auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
                TextFieldCache& cache, const SDL_FRect& rect,
                std::string_view label, TextFieldState& field, bool password,
                bool hovered, double now) -> void {
-  if (text == nullptr || rect.w <= 0.0F || rect.h <= 0.0F) {
-    return;
-  }
-  const SDL_FRect inner = TextFieldTextRect(rect);
-  const TextFieldMetrics& metrics =
-      cache.Get(*text, field.edit.Text(), password);
-  // Прокрутку держим только у сфокусированного поля: иначе ушёл бы текст у
-  // поля, в котором никто не набирает.
-  if (field.focused) {
-    const std::size_t caret = BoundaryIndexOfByte(metrics, field.edit.Caret());
-    const float caret_x = metrics.boundary_x[caret];
-    field.scroll_x = ClampFieldScroll(field.scroll_x, caret_x,
-                                      metrics.boundary_x.back(), inner.w);
-  } else {
-    field.scroll_x = 0.0F;
-  }
-  const TextFieldView view{
-      .text = field.edit.Text(),
-      .caret = field.edit.Caret(),
-      .anchor = field.edit.Anchor(),
-      .scroll_x = field.scroll_x,
-      .focused = field.focused,
-      .hovered = hovered,
-      .caret_visible = field.blink.Visible(now),
-      .password = password,
-      .placeholder = {},
-      .label = label,
-      .composition = field.composition,
-  };
-  DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
+  DrawFieldWidget(
+      renderer, text, cache, rect, &field, {}, now,
+      TextFieldWidgetOptions{
+          .hovered = hovered, .password = password, .label = label});
 }
 
 // Модальный диалог поверх меню: версии сторон, вердикт и кнопки. Рисуется

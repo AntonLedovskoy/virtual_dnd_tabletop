@@ -79,6 +79,43 @@ auto ComputeLogPanelMetrics(int window_width, int window_height,
   return layout;
 }
 
+// Прямоугольник поля чата при активном наборе: одна геометрия для
+// отрисовки, проверки наведения и попадания мышью.
+auto ChatFieldRect(int window_width, int window_height, TextRenderer* text)
+    -> SDL_FRect {
+  constexpr std::string_view kPrompt = "> ";
+  const LogPanelMetrics layout =
+      ComputeLogPanelMetrics(window_width, window_height, text, true, {});
+  const float prompt_width =
+      text != nullptr ? text->Measure(kPrompt).width : 0.0F;
+  const float field_width = layout.max_text_width - prompt_width + 4.0F;
+  return SDL_FRect{
+      .x = static_cast<float>(kPadding) + prompt_width,
+      .y = layout.field_top,
+      .w = std::max(40.0F, field_width),
+      .h = static_cast<float>(layout.line_height) + 8.0F,
+  };
+}
+
+// Прямоугольник поля поиска модального журнала: строка под заголовком.
+auto HistorySearchRect(int window_width, int window_height, TextRenderer* text)
+    -> SDL_FRect {
+  const HistoryLayout layout =
+      BuildHistoryLayout(text, window_width, window_height);
+  const float x = (static_cast<float>(window_width) - layout.width) / 2.0F;
+  const float y = (static_cast<float>(window_height) - layout.height) / 2.0F;
+  const float left = x + kHistoryPadding;
+  const float content_width = layout.width - (2.0F * kHistoryPadding);
+  const float prompt_width = text->Measure(strings::kLogHistorySearch).width;
+  const float top = y + kHistoryPadding + layout.line_height;
+  return SDL_FRect{
+      .x = left + prompt_width,
+      .y = top - 2.0F,
+      .w = std::max(60.0F, content_width - prompt_width),
+      .h = layout.line_height,
+  };
+}
+
 }  // namespace
 
 auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float {
@@ -95,10 +132,21 @@ auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float {
       .field_top;
 }
 
+auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text) -> SDL_FRect {
+  int window_width = 0;
+  int window_height = 0;
+  if (renderer == nullptr ||
+      !RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
+    return SDL_FRect{};
+  }
+  return ChatFieldRect(window_width, window_height, text);
+}
+
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
                   TextFieldState* field, TextFieldCache& cache, double now,
-                  std::string_view hint, int scroll,
+                  std::string_view hint, int scroll, bool hovered,
                   ScrollbarMetrics* scrollbar) -> float {
   if (scrollbar != nullptr) {
     *scrollbar = ScrollbarMetrics{};
@@ -186,38 +234,11 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
       const float prompt_width = text->Measure(kPrompt).width;
       text->Draw(kPrompt, static_cast<float>(kPadding), input_y, kInputText,
                  prompt_width + 1.0F);
-      const float field_width = max_text_width - prompt_width + 4.0F;
-      const SDL_FRect rect{
-          .x = static_cast<float>(kPadding) + prompt_width,
-          .y = layout.field_top,
-          .w = std::max(40.0F, field_width),
-          .h = static_cast<float>(line_height) + 8.0F,
-      };
-      const SDL_FRect inner = TextFieldTextRect(rect);
-      const TextFieldMetrics& metrics =
-          cache.Get(*text, field->edit.Text(), false);
-      if (field->focused) {
-        const std::size_t caret =
-            BoundaryIndexOfByte(metrics, field->edit.Caret());
-        field->scroll_x =
-            ClampFieldScroll(field->scroll_x, metrics.boundary_x[caret],
-                             metrics.boundary_x.back(), inner.w);
-      } else {
-        field->scroll_x = 0.0F;
-      }
-      const TextFieldView view{
-          .text = field->edit.Text(),
-          .caret = field->edit.Caret(),
-          .anchor = field->edit.Anchor(),
-          .scroll_x = field->scroll_x,
-          .focused = field->focused,
-          .caret_visible = field->blink.Visible(now),
-          .password = false,
-          .placeholder = {},
-          .label = {},
-          .composition = field->composition,
-      };
-      DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
+      // Поле чата рисуется общим виджетом поля ввода: фокус, наведение,
+      // каретка, выделение, прокрутка и IME одинаковы во всех окнах.
+      const SDL_FRect rect = ChatFieldRect(window_width, window_height, text);
+      DrawFieldWidget(renderer, text, cache, rect, field, {}, now,
+                      TextFieldWidgetOptions{.hovered = hovered});
     } else if (offset > 0) {
       const std::string scrolled = std::string(strings::kLogScrolledPrefix) +
                                    std::to_string(offset) +
@@ -232,10 +253,25 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
   return panel_top;
 }
 
+auto LogHistorySearchBounds(SDL_Renderer* renderer, TextRenderer* text)
+    -> SDL_FRect {
+  if (renderer == nullptr || text == nullptr) {
+    return SDL_FRect{};
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
+    return SDL_FRect{};
+  }
+  return HistorySearchRect(window_width, window_height, text);
+}
+
 auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
                          const std::vector<HistoryLine>& lines,
                          const std::vector<std::size_t>& matches,
-                         std::string_view query, int scroll,
+                         TextFieldState& field, TextFieldCache& cache,
+                         double now, bool hovered, int scroll,
                          ScrollbarMetrics* scrollbar) -> void {
   if (scrollbar != nullptr) {
     *scrollbar = ScrollbarMetrics{};
@@ -266,14 +302,19 @@ auto DrawLogHistoryPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(strings::kLogHistoryTitle, left, cursor_y, kInputText,
              content_width);
   cursor_y += line_height;
-  text->Draw(std::string(strings::kLogHistorySearch) + std::string(query) + "_",
-             left, cursor_y, kInputText, content_width);
+  // Поле поиска — общий виджет поля ввода: приглашение стоит вне рамки,
+  // чтобы рамка не съедала его.
+  text->Draw(strings::kLogHistorySearch, left, cursor_y, kInputText,
+             content_width);
+  DrawFieldWidget(renderer, text, cache,
+                  HistorySearchRect(window_width, window_height, text), &field,
+                  {}, now, TextFieldWidgetOptions{.hovered = hovered});
   cursor_y += line_height;
 
   std::string count;
   if (lines.empty()) {
     count = std::string(strings::kLogHistoryEmpty);
-  } else if (query.empty()) {
+  } else if (field.edit.Text().empty()) {
     count =
         std::string(strings::kLogHistoryCount) + std::to_string(lines.size());
   } else {

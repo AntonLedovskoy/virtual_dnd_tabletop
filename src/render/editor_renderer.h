@@ -11,10 +11,12 @@
 
 #include "core/grid_map.h"
 #include "core/snapshot.h"
+#include "core/text_field.h"
 
 namespace dnd {
 
 class TextRenderer;
+class TextFieldCache;
 
 enum class EditorBrush : std::uint8_t {
   kWall = 0,
@@ -39,14 +41,16 @@ enum class EditorBrush : std::uint8_t {
 // Фиксированная панель слева сверху: имя открытой карты, «N из M» и кисти.
 auto EditorPanelBounds() -> SDL_FRect;
 
-// selected_id — выбранный токен: его имя показывается в счётчике, edit_label
-// и edit_text — строка переименования вместо статуса.
+// selected_id — выбранный токен: его имя показывается в счётчике. Когда
+// edit_label непустой, поле переименования рисуется общим виджетом поля
+// ввода (рамка фокуса, каретка, выделение, IME), а статус идёт под ним.
 auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
                      const GameSnapshot& scene, EditorBrush brush,
                      std::size_t scene_index, std::size_t scene_count,
                      const std::string& scene_name, const std::string& status,
                      std::uint32_t selected_id, const std::string& edit_label,
-                     const std::string& edit_text) -> void;
+                     TextFieldState* edit_field, TextFieldCache& cache,
+                     double now) -> void;
 
 // Инспектор клетки под курсором: строки «поле: значение», активная строка
 // подсвечена. Выбор поля и правка значений — в App.

@@ -123,6 +123,7 @@ auto App::OpenSheet() -> void {
   }
   sheet_state_.active_ = true;
   sheet_state_.read_only_ = !in_editor_ && !IsDm();
+  sheet_state_.hovered_field_.reset();
   sheet_field_dragging_ = false;
   conditions_active_ = false;
   conditions_read_only_ = false;
@@ -132,6 +133,7 @@ auto App::OpenSheet() -> void {
   editor_state_.token_edit_ = false;
   editor_state_.token_edit_field_.edit.SetText(std::string_view{});
   editor_state_.token_edit_field_.ClearComposition();
+  editor_state_.token_edit_field_.Blur();
   editor_state_.token_edit_ignore_text_ = false;
   sheet_state_.token_id_ = token->id;
   sheet_state_.field_ = SheetField::kAc;
@@ -148,10 +150,13 @@ auto App::LoadSheetFields(const Token& token) -> void {
 }
 
 auto App::CanEditSheetField() const -> bool {
+  return SheetFieldEditable(sheet_state_.field_);
+}
+
+auto App::SheetFieldEditable(SheetField field) const -> bool {
   if (!sheet_state_.active_ || sheet_state_.read_only_) {
     return false;
   }
-  const SheetField field = sheet_state_.field_;
   // Переключатели и списки снаряжения правятся не текстом.
   if (field == SheetField::kAutoHp || field == SheetField::kAbilityMode ||
       field == SheetField::kEquipWeapon || field == SheetField::kEquipArmor) {
@@ -247,7 +252,7 @@ auto App::DrawActiveSheet() -> void {
   DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_,
                  sheet_state_.text_, sheet_state_.read_only_,
                  &sheet_state_.edit_, sheet_field_cache_, NowSeconds(),
-                 equipment, &sheet_scrollbars_);
+                 sheet_state_.hovered_field_, equipment, &sheet_scrollbars_);
 }
 
 auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
@@ -325,8 +330,7 @@ auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
 }
 
 auto App::HandleSheetMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
-  if (!sheet_field_dragging_ || !sheet_state_.active_ || !CanEditSheetField() ||
-      renderer_ == nullptr || text_ == nullptr) {
+  if (!sheet_state_.active_ || renderer_ == nullptr || text_ == nullptr) {
     return;
   }
   int window_width = 0;
@@ -335,13 +339,33 @@ auto App::HandleSheetMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
       window_width <= 0 || window_height <= 0) {
     return;
   }
+  mouse_x_ = motion.x;
+  mouse_y_ = motion.y;
+  const float line_height = text_->LineHeight();
   const Token* token = SheetToken();
   const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
+  // Hover: поле под курсором на текущей странице. В просмотре и на странице
+  // снаряжения текстовых полей нет — строки списков ловят клик сами.
+  sheet_state_.hovered_field_.reset();
+  if (!sheet_state_.read_only_ &&
+      SheetPageOf(sheet_state_.field_) != SheetPage::kEquipment) {
+    const std::optional<SheetFieldHit> hit = SheetFieldAt(
+        static_cast<float>(window_width), static_cast<float>(window_height),
+        line_height, sheet_state_.field_, known_spells, motion.x, motion.y);
+    if (hit.has_value()) {
+      sheet_state_.hovered_field_ = hit->field;
+    }
+  }
+  UpdateTextCursor(sheet_state_.hovered_field_.has_value() &&
+                   SheetFieldEditable(*sheet_state_.hovered_field_));
+  if (!sheet_field_dragging_ || !CanEditSheetField()) {
+    return;
+  }
   const SheetPanelLayout panel = ComputeSheetPanelLayout(
       static_cast<float>(window_width), static_cast<float>(window_height));
   const std::optional<SheetRect> rect =
       SheetFieldRect(panel, sheet_state_.field_, sheet_state_.field_,
-                     text_->LineHeight(), known_spells);
+                     line_height, known_spells);
   if (!rect.has_value()) {
     return;
   }
@@ -375,6 +399,7 @@ auto App::CloseSheet() -> void {
   sheet_state_.active_ = false;
   sheet_state_.read_only_ = false;
   sheet_state_.token_id_ = 0;
+  sheet_state_.hovered_field_.reset();
   sheet_field_dragging_ = false;
   sheet_state_.edit_.Blur();
   sheet_state_.edit_.edit.SetValidator(nullptr);

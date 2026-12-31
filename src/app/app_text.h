@@ -241,12 +241,6 @@ inline auto NowSeconds() -> double {
   return static_cast<double>(SDL_GetTicks()) / 1000.0;
 }
 
-// Текст поля для панелей, которые рисуют строку целиком: незакоммиченный
-// состав IME дописывается в конец, чтобы игрок видел набираемое.
-inline auto FieldDisplayText(const TextFieldState& field) -> std::string {
-  return field.edit.Text() + field.composition;
-}
-
 // «0.3.0 (протокол 42)»: в диалоге версий нужны оба числа.
 
 inline auto VersionWithProtocol(const Version& version, std::uint32_t protocol)

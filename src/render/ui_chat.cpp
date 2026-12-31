@@ -47,15 +47,17 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
   // Длинный список получает полосу справа внутри рамки и ширину под неё.
   const bool scrollable = total > kChatSuggestVisibleRows;
   const float bar_extra = scrollable ? (kScrollbarWidth + 4.0F) : 0.0F;
-  // Ширина по самой длинной строке окна, но не шире окна с полями.
-  float content_width = 0.0F;
-  for (std::size_t i = first; i < first + visible; ++i) {
-    const std::string row =
-        std::string(entries[i].name) + "  " + std::string(entries[i].purpose);
-    content_width = std::max(content_width, text->Measure(row).width);
-  }
+  // Ширина по самой длинной строке всего списка и по строке подсказки, а не
+  // по видимому окну: при прокрутке ширина панели не прыгает, а многоточие
+  // появляется только у строк, которым действительно не хватает места.
   const float max_width =
       static_cast<float>(window_width) - (2.0F * kPadding) - 20.0F - bar_extra;
+  float content_width = text->Measure(strings::kSuggestHint).width;
+  for (const ChatSuggestEntry& entry : entries) {
+    const float row_width = text->Measure(entry.name).width + 12.0F +
+                            text->Measure(entry.purpose).width;
+    content_width = std::max(content_width, row_width);
+  }
   content_width = std::min(content_width, max_width);
   const float width = content_width + 20.0F + bar_extra;
   const float height =

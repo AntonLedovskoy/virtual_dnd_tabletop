@@ -379,6 +379,7 @@ auto App::BeginEditorTokenRename() -> void {
   editor_state_.token_edit_id_ = selected_id_;
   editor_state_.token_edit_field_.edit.SetText(std::string_view{});
   editor_state_.token_edit_field_.ClearComposition();
+  editor_state_.token_edit_field_.Focus(NowSeconds());
   editor_state_.token_edit_ignore_text_ = true;
   editor_state_.status_.Clear();
 }
@@ -388,6 +389,7 @@ auto App::CancelEditorTokenRename() -> void {
   editor_state_.token_edit_id_ = 0;
   editor_state_.token_edit_field_.edit.SetText(std::string_view{});
   editor_state_.token_edit_field_.ClearComposition();
+  editor_state_.token_edit_field_.Blur();
   editor_state_.token_edit_ignore_text_ = false;
 }
 

@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/sheet_layout.h, src/core/sheet_layout.cpp, tests/core_tests_sheet.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/sheet_layout.h, src/core/sheet_layout.cpp, tests/core_tests_sheet.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/render/text_field.h, src/render/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
 lastReviewed: 2026-12-31
 ---
 
@@ -67,6 +67,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 | 6 | §11.12 автодополнение команд чата — **готово** | список команд по алфавиту прямо над полем ввода чата при строке с `/`: префикс без учёта регистра, скрытие DM-команд от игрока, `↑`/`↓` — выбор, `Enter` — подстановка (с пробелом, если команда ждёт аргумент), `Esc` — закрыть список; `core/chat_suggest` — один список имён и для `ParseChatCommand` | `core/chat_suggest.{h,cpp}`, `core/chat_command.cpp`, `render/ui_chat.cpp`, `render/ui_renderer.h`, `app/app.h`, `app/app_chat.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_text.h`, `app/strings.h`, `tests/core_tests_chat.cpp` | `TestChatSuggest` | сборка+ctest+tidy, снимки хост+клиент — пройдено |
 | 7 | §11.13 скроллбары в панелях — **готово** | видимая полоса прокрутки в панелях, которые листаются колесом и клавишами: `core/scrollbar` — геометрия бегунка, попадание и пересчёт смещения по курсору (одна на рисунок и мышь); `DrawScrollbar` на `FillRoundedRect` справа внутри рамки; клик по дорожке и перетаскивание бегунка с захватом на `MOUSE_DOWN`; колесо и клавиши двигают то же окно; строк не больше окна — полосы нет | `core/scrollbar.{h,cpp}`, `core/navigation.{h,cpp}`, `core/log_scroll.{h,cpp}`, `render/ui_scrollbar.cpp`, `render/ui_renderer.h`, `render/ui_*.cpp`, `app/app.h`, `app/app_events.cpp`, `app/app_panels.cpp`, `app/app_party.cpp`, `app/app_editor_map.cpp`, `app/app_sheet.cpp`, `app/app_lifecycle.cpp`, `tests/core_tests_ui_model.cpp` | `TestScrollbar` (+ `SetOffset`, `CenterWindow`/`FollowWindow`/`ClampRowToWindow`) | сборка+ctest+tidy, снимки хост+клиент+редактор — пройдено |
 | 8 | §11.15 подсказка команд: полоса прокрутки; лист: выбор поля мышью — **готово** | полоса в подсказке автодополнения чата (`ChatSuggest::Scroll`/`SetFirstRow`, `ScrollbarTarget::kChatSuggest`, колесо и drag водят `first_row`, ширина панели растёт на полосу); геометрия листа вынесена в `core/sheet_layout` (`SheetPanelLayout`/`SheetFieldRect`/`SheetFieldAt`, страницы заклинаний и списки снаряжения) — одна на отрисовку и клик; клик выбирает поле и ставит каретку (`PlaceSheetCaret`: `CaretByteAt`, двойной клик — слово, `Shift` — продлить, drag — выделение), строка снаряжения выбирается кликом, просмотр листает страницы | `core/sheet_layout.{h,cpp}`, `core/chat_suggest.{h,cpp}`, `render/ui_chat.cpp`, `render/ui_sheet.cpp`, `render/ui_renderer.h`, `app/app.h`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_sheet.cpp`, `tests/core_tests_chat.cpp`, `tests/core_tests_sheet.cpp` | `TestChatSuggest` (полоса, клампы), `TestSheetLayout` (попадание на каждой странице, границы, промахи, заклинания, снаряжение) | сборка+ctest+tidy, живой GUI хост+клиент (полоса, колесо, drag; поле «КД», двойной клик, ввод, строки оружия/доспеха) — пройдено |
+| 9 | §11.16 общий виджет поля и ширина подсказки — **готово** | `DrawFieldWidget`/`TextFieldWidgetOptions` в `render/text_field` — все поля всех панелей (меню, чат, лист, условия, журнал, сцены, редактор) рисуются им; `DrawSheetPanel` получает hover-поле, `HandleSheetMouseMotion` считает его через `SheetFieldAt` и ставит I-beam; ширина подсказки чата — по самому длинному элементу всего списка; `DrawModalField` и `FieldDisplayText` удалены; `Focus`/`Blur` полей условий, журнала и редактора | `render/text_field.{h,cpp}`, `render/ui_chat.cpp`, `render/ui_sheet.cpp`, `render/ui_log.cpp`, `render/ui_conditions.cpp`, `render/ui_scenes.cpp`, `render/editor_renderer.{h,cpp}`, `render/ui_renderer.h`, `app/app.h`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `app/app_panels.cpp`, `app/app_sheet.cpp`, `app/app_editor*.cpp` | `ctest` (существующие) | сборка+ctest, живой GUI: hover листа, ширина подсказки, рамки фокуса полей — пройдено |
 
 Порядок намеренный: 0 → 3 или 1 → 2 разделяются свободно (ничего общего),
 но SDF лучше до кнопок, иначе кнопки придётся перерисовывать дважды.
@@ -696,6 +697,45 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   ставит фокус и каретку, двойной клик выделяет «15» (тип «17» заменяет),
   `Enter` сохраняет; клик по строке «Кинжал» и по «Кожаный доспех» выбирает
   строки своих колонок.
+
+## §11.16: общий виджет поля и ширина подсказки команд (готово)
+
+- **Фиксированная ширина подсказки чата.** `DrawChatSuggestPanel`
+  (`render/ui_chat.cpp`) считает `content_width` по всем `entries` списка
+  (имя + 12 + назначение) и строке подсказки `strings::kSuggestHint`, а не по
+  видимым строкам, поэтому прокрутка не меняет ширину и строки не
+  обрезаются; кламп по `max_width` остаётся, многоточие — только у реально
+  не влезающих.
+- **Один виджет поля на все окна.** `render/text_field.{h,cpp}`:
+  `TextFieldWidgetOptions{hovered, password, label, label_offset, placeholder}`
+  и `DrawFieldWidget(renderer, text, cache, rect, field, value, now, options)`.
+  Виджет сам собирает `TextFieldView` (фокус, hover, прокрутка каретки,
+  мигание, IME, маска пароля); `field == nullptr` рисует поле только для
+  показа значения. `TextFieldView::label_offset` (24 по умолчанию, 20 у
+  листа) задаёт расстояние до подписи над рамкой. Через виджет рисуют меню,
+  чат, лист персонажа, условия, журнал `F3`, сцены и поля редактора
+  (переименование токена и сцены, фон карты). `DrawModalField`
+  (`render/ui_common.h`) и `FieldDisplayText` (`app_text.h`) удалены.
+- **Hover в листе.** `DrawSheetPanel` принимает
+  `std::optional<SheetField> hovered`; `App::HandleSheetMouseMotion` всегда
+  обновляет `mouse_x_`/`mouse_y_`, ищет поле через `SheetFieldAt`, ставит
+  I-beam (`UpdateTextCursor`) только над редактируемым полем
+  (`SheetFieldEditable`) и при перетаскивании двигает каретку. Фокус ярче
+  наведения (`#6ca8ff` против `#5a5a72`), поэтому у активного поля hover не
+  виден — так и задумано.
+- **Hover остальных полей.** `DrawLogPanel`, `DrawLogHistoryPanel`,
+  `DrawScenesPanel`, `DrawEditorPanel`, `DrawConditionsPanel` получают
+  `TextFieldState*`/`TextFieldCache&`/`now` (и `hovered` — по
+  `ChatInputBounds`/`LogHistorySearchBounds`). В `Iterate` курсор больше не
+  сбрасывается вслепую: I-beam — над полем листа, чата или поиска журнала
+  (в редакторе — над полем листа). Поля условий, журнала, сцен и редактора
+  при входе в правку зовут `Focus(NowSeconds())`, при выходе — `Blur()`.
+  В `MOUSE_MOTION` координаты обновляются и при активном чате/журнале.
+- **Проверка:** `ctest` 2/2; живой GUI — в листе рамка «КД»/«Скорость»
+  светлеет до `#5A5A72` и возвращается к `#3A3A48` при уходе курсора; подсказка
+  чата при прокрутке держит ту же ширину (x 22..460); поля `T` (условия),
+  `F3` (поиск), `R` (сцена) и `M` (фон) показывают рамку фокуса. Форматы и
+  протокол не менялись.
 
 ## Риски и подводные камни (закрыто 31.12.2026)
 

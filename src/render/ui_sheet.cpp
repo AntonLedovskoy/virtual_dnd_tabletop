@@ -34,42 +34,20 @@ namespace dnd {
 #include "render/ui_common.h"
 
 namespace {
-// Активное поле листа рисуется тем же виджетом, что поля меню и чата:
-// рамка фокуса, каретка с миганием, выделение и прокрутка длинной строки.
-// Подпись ставится как у DrawModalField, чтобы сетка листа не съехала.
+// Поле листа рисуется общим виджетом поля ввода: активное — с кареткой,
+// выделением и прокруткой, неактивное — только показом значения; под курсором
+// рамка и подпись светлее. Подпись стоит на 20 px выше рамки, как требует
+// плотная сетка листа.
 auto DrawSheetField(SDL_Renderer* renderer, TextRenderer* text,
                     TextFieldCache& cache, double now, const SDL_FRect& rect,
                     const std::string& label, const std::string& value,
-                    bool active, TextFieldState* edit) -> void {
-  if (edit == nullptr || !active || !edit->focused) {
-    DrawModalField(renderer, text, rect, label, value, active);
-    return;
-  }
-  constexpr SDL_Color active_border{
-      .r = 0x6c,
-      .g = 0xa8,
-      .b = 0xff,
-      .a = SDL_ALPHA_OPAQUE,
-  };
-  text->Draw(label, rect.x, rect.y - 20.0F, active_border, rect.w);
-  const SDL_FRect inner = TextFieldTextRect(rect);
-  const TextFieldMetrics& metrics = cache.Get(*text, edit->edit.Text(), false);
-  const std::size_t caret = BoundaryIndexOfByte(metrics, edit->edit.Caret());
-  edit->scroll_x = ClampFieldScroll(edit->scroll_x, metrics.boundary_x[caret],
-                                    metrics.boundary_x.back(), inner.w);
-  const TextFieldView view{
-      .text = edit->edit.Text(),
-      .caret = edit->edit.Caret(),
-      .anchor = edit->edit.Anchor(),
-      .scroll_x = edit->scroll_x,
-      .focused = edit->focused,
-      .caret_visible = edit->blink.Visible(now),
-      .password = false,
-      .placeholder = {},
-      .label = {},
-      .composition = edit->composition,
-  };
-  DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
+                    bool active, bool hovered, TextFieldState* edit) -> void {
+  TextFieldState* field =
+      (edit != nullptr && active && edit->focused) ? edit : nullptr;
+  DrawFieldWidget(
+      renderer, text, cache, rect, field, value, now,
+      TextFieldWidgetOptions{
+          .hovered = hovered, .label = label, .label_offset = 20.0F});
 }
 }  // namespace
 
@@ -77,6 +55,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
                     TextFieldState* edit, TextFieldCache& cache, double now,
+                    std::optional<SheetField> hovered,
                     const SheetEquipView& equipment,
                     SheetEquipScrollbars* scrollbars) -> void {
   if (scrollbars != nullptr) {
@@ -142,9 +121,17 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto highlighted = [&](SheetField field) -> bool {
     return editing && active == field && !SheetFieldLocked(fields, field);
   };
+  // Hover: поле под курсором, если его можно править (выведенные и
+  // заблокированные поля не светятся).
+  const auto hovered_field = [&](SheetField field) -> bool {
+    return editing && hovered.has_value() && *hovered == field &&
+           !SheetFieldLocked(fields, field);
+  };
   const auto draw_field = [&](const SDL_FRect& rect, const std::string& label,
-                              const std::string& value, bool hot) -> void {
-    DrawSheetField(renderer, text, cache, now, rect, label, value, hot, edit);
+                              const std::string& value, bool hot,
+                              bool over) -> void {
+    DrawSheetField(renderer, text, cache, now, rect, label, value, hot, over,
+                   edit);
   };
   // Рисует поле по его прямоугольнику из общей раскладки страницы.
   const auto draw_named = [&](SheetField field, const std::string& label,
@@ -155,7 +142,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
       return;
     }
     draw_field(SDL_FRect{rect->x, rect->y, rect->w, rect->h}, label, value,
-               highlighted(field));
+               highlighted(field), hovered_field(field));
   };
 
   // Справка «мастерство / HP за уровень»: отдельная строка заголовка
@@ -248,7 +235,8 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     const SDL_FRect slots_field{spells_layout.slots.x, spells_layout.slots.y,
                                 spells_layout.slots.w, spells_layout.slots.h};
     draw_field(slots_field, std::string(strings::kSpellSlotsLabel),
-               fields.spell_slots_raw, highlighted(SheetField::kSpellSlots));
+               fields.spell_slots_raw, highlighted(SheetField::kSpellSlots),
+               hovered_field(SheetField::kSpellSlots));
     cursor_y = spells_layout.slots.y + kSheetFieldHeight + kSheetRowStep;
     text->Draw("1:4 2:3 — максимумы ячеек по уровню", left, cursor_y, kHintText,
                content_width);
@@ -280,7 +268,8 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     const SDL_FRect list_field{spells_layout.list.x, spells_layout.list.y,
                                spells_layout.list.w, spells_layout.list.h};
     draw_field(list_field, std::string(strings::kSpellListLabel) + " id",
-               fields.spell_list_raw, highlighted(SheetField::kSpellList));
+               fields.spell_list_raw, highlighted(SheetField::kSpellList),
+               hovered_field(SheetField::kSpellList));
     cursor_y += kSheetFieldHeight + 10.0F;
     if (read_only) {
       text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
@@ -471,7 +460,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                          kSheetFieldHeight},
                std::string(AbilityName(ability)) + " (мод " +
                    format_modifier(modifier) + ")",
-               value, highlighted(field));
+               value, highlighted(field), hovered_field(field));
   };
   draw_ability_at(SheetField::kStrength, Ability::kStrength, fields.strength, 0,
                   0);

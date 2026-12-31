@@ -610,6 +610,11 @@ auto App::HandleEvent(SDL_Event event) -> void {
       case SDL_EVENT_KEY_DOWN:
         HandleLogHistoryKeyDown(event.key);
         break;
+      case SDL_EVENT_MOUSE_MOTION:
+        // Наведение на поле поиска: координаты нужны общей проверке hover.
+        mouse_x_ = event.motion.x;
+        mouse_y_ = event.motion.y;
+        break;
       case SDL_EVENT_MOUSE_WHEEL:
         history_scroll_.SetVisibleLines(
             LogHistoryVisibleRows(renderer_, text_.get()));
@@ -932,6 +937,11 @@ auto App::HandleEvent(SDL_Event event) -> void {
         } else {
           HandleMouseMotion(event.motion);
         }
+      } else {
+        // Пока чат активен, мир мышь не трогает, но наведение на строку
+        // ввода подстраивает hover общего виджета поля.
+        mouse_x_ = event.motion.x;
+        mouse_y_ = event.motion.y;
       }
       break;
     case SDL_EVENT_MOUSE_WHEEL:

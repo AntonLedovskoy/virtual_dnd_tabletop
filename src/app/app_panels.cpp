@@ -423,9 +423,11 @@ auto App::OpenConditions() -> void {
   conditions_dc_edit_ = false;
   conditions_dc_field_.edit.SetText(std::string_view{});
   conditions_dc_field_.ClearComposition();
+  conditions_dc_field_.Blur();
   conditions_custom_edit_ = false;
   conditions_custom_field_.edit.SetText(std::string_view{});
   conditions_custom_field_.ClearComposition();
+  conditions_custom_field_.Blur();
   conditions_custom_ignore_text_ = false;
   const auto& standard = DefaultConditions();
   for (std::size_t i = 0; i < standard.size(); ++i) {
@@ -451,9 +453,11 @@ auto App::CloseConditions() -> void {
   conditions_dc_edit_ = false;
   conditions_dc_field_.edit.SetText(std::string_view{});
   conditions_dc_field_.ClearComposition();
+  conditions_dc_field_.Blur();
   conditions_custom_edit_ = false;
   conditions_custom_field_.edit.SetText(std::string_view{});
   conditions_custom_field_.ClearComposition();
+  conditions_custom_field_.Blur();
   conditions_custom_ignore_text_ = false;
   conditions_token_id_ = 0;
   conditions_draft_.clear();
@@ -666,6 +670,7 @@ auto App::ApplyConditionCustom(bool until_removed) -> void {
       NormalizeConditionName(conditions_custom_field_.edit.Text());
   conditions_custom_edit_ = false;
   conditions_custom_field_.edit.SetText(std::string_view{});
+  conditions_custom_field_.Blur();
   if (name.empty() || conditions_read_only_) {
     return;
   }
@@ -682,9 +687,11 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
       conditions_dc_edit_ = false;
       conditions_dc_field_.edit.SetText(std::string_view{});
       conditions_dc_field_.ClearComposition();
+      conditions_dc_field_.Blur();
       conditions_custom_edit_ = false;
       conditions_custom_field_.edit.SetText(std::string_view{});
       conditions_custom_field_.ClearComposition();
+      conditions_custom_field_.Blur();
       return;
     }
     if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
@@ -735,6 +742,7 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
     conditions_custom_edit_ = true;
     conditions_custom_field_.edit.SetText(std::string_view{});
     conditions_custom_field_.ClearComposition();
+    conditions_custom_field_.Focus(NowSeconds());
     conditions_custom_ignore_text_ = true;
     return;
   }
@@ -759,12 +767,14 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
     conditions_dc_field_.edit.SetText(
         it->save_dc > 0 ? std::to_string(it->save_dc) : std::string{});
     conditions_dc_field_.ClearComposition();
+    conditions_dc_field_.Focus(NowSeconds());
     return;
   }
   if (key.key == SDLK_0) {
     conditions_draft_.clear();
     conditions_dc_edit_ = false;
     conditions_dc_field_.edit.SetText(std::string_view{});
+    conditions_dc_field_.Blur();
     SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
                                   .conditions = conditions_draft_});
     return;
@@ -808,6 +818,7 @@ auto App::ApplyConditionDc() -> void {
   }
   conditions_dc_edit_ = false;
   conditions_dc_field_.edit.SetText(std::string_view{});
+  conditions_dc_field_.Blur();
 }
 
 auto App::SendAoe(const AoeTemplate& aoe) -> void {
@@ -1005,6 +1016,7 @@ auto App::OpenLogHistory() -> void {
   history_lines_ = LoadSessionLog(SessionLogPath().string(), kMaxHistoryLines);
   history_query_field_.edit.SetText(std::string_view{});
   history_query_field_.ClearComposition();
+  history_query_field_.Focus(NowSeconds());
   history_matches_ =
       SearchSessionLog(history_lines_, history_query_field_.edit.Text());
   history_scroll_.SetVisibleLines(
@@ -1020,6 +1032,7 @@ auto App::CloseLogHistory() -> void {
   history_active_ = false;
   history_query_field_.edit.SetText(std::string_view{});
   history_query_field_.ClearComposition();
+  history_query_field_.Blur();
   history_matches_.clear();
   history_lines_.clear();
 }

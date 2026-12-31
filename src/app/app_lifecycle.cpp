@@ -520,6 +520,7 @@ auto App::StartEditor() -> void {
   editor_state_.scene_edit_ = false;
   editor_state_.scene_edit_field_.edit.SetText(std::string_view{});
   editor_state_.scene_edit_field_.ClearComposition();
+  editor_state_.scene_edit_field_.Blur();
   editor_state_.scene_edit_ignore_text_ = false;
   editor_state_.delete_scene_.Clear();
   EndEditorStroke();
@@ -675,8 +676,10 @@ auto App::Iterate() -> void {
   }
 
   if (in_editor_) {
-    // В редакторе полей меню нет: курсор возвращается к стрелке.
-    UpdateTextCursor(false);
+    // В редакторе полей меню нет: курсор — стрелка, кроме поля листа.
+    UpdateTextCursor(sheet_state_.active_ &&
+                     sheet_state_.hovered_field_.has_value() &&
+                     SheetFieldEditable(*sheet_state_.hovered_field_));
     ClearBoard(renderer_);
     DrawBackground(scene_.map, scene_.background);
     DrawGrid(renderer_, scene_.map, camera_.cell_size, camera_.x, camera_.y);
@@ -701,18 +704,18 @@ auto App::Iterate() -> void {
               ? campaign_.scenes[editor_state_.scene_].name
               : std::string{};
       std::string edit_label;
-      std::string edit_buffer;
+      TextFieldState* edit_field = nullptr;
       if (editor_state_.background_edit_) {
         edit_label = std::string(strings::kEditorBackgroundLabel);
-        edit_buffer = FieldDisplayText(editor_state_.background_field_);
+        edit_field = &editor_state_.background_field_;
       } else if (editor_state_.token_edit_) {
         edit_label = std::string(strings::kEditorTokenNameLabel);
-        edit_buffer = FieldDisplayText(editor_state_.token_edit_field_);
+        edit_field = &editor_state_.token_edit_field_;
       }
       DrawEditorPanel(renderer_, text_.get(), scene_, editor_state_.brush_,
                       editor_state_.scene_, campaign_.scenes.size(), map_name,
                       editor_state_.status_.Text(), selected_id_, edit_label,
-                      edit_buffer);
+                      edit_field, editor_field_cache_, NowSeconds());
     }
     if (editor_state_.scenes_active_) {
       const std::string edit_label = editor_state_.scene_edit_
@@ -721,7 +724,10 @@ auto App::Iterate() -> void {
       DrawScenesPanel(renderer_, text_.get(), campaign_.scenes,
                       campaign_.active, editor_state_.scenes_selected_,
                       editor_state_.scenes_first_row_, edit_label,
-                      FieldDisplayText(editor_state_.scene_edit_field_),
+                      editor_state_.scene_edit_
+                          ? &editor_state_.scene_edit_field_
+                          : nullptr,
+                      editor_scenes_field_cache_, NowSeconds(),
                       editor_state_.scenes_status_.Text(),
                       strings::kEditorScenesHint, &editor_scenes_scrollbar_);
     }
@@ -799,8 +805,20 @@ auto App::Iterate() -> void {
   }
 
   const bool is_dm = IsDm();
-  // В столе поля ввода нет: курсор — стрелка, I-beam остался в меню.
-  UpdateTextCursor(false);
+  // I-beam — только над полем ввода, которое можно нажать: поиск журнала,
+  // поле листа или строка чата. Остальное в столе — стрелка.
+  bool over_field = false;
+  if (history_active_ && !in_editor_) {
+    over_field = PointInside(LogHistorySearchBounds(renderer_, text_.get()),
+                             mouse_x_, mouse_y_);
+  } else if (sheet_state_.active_) {
+    over_field = sheet_state_.hovered_field_.has_value() &&
+                 SheetFieldEditable(*sheet_state_.hovered_field_);
+  } else if (chat_.Active()) {
+    over_field = PointInside(ChatInputBounds(renderer_, text_.get()), mouse_x_,
+                             mouse_y_);
+  }
+  UpdateTextCursor(over_field);
   ClearBoard(renderer_);
   DrawBackground(view_.Map(), view_.Background());
   DrawGrid(renderer_, view_.Map(), camera_.cell_size, camera_.x, camera_.y);
@@ -929,10 +947,13 @@ auto App::Iterate() -> void {
     DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,
                       camera_.y);
   }
-  log_top_ =
-      DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
-                   &chat_.Field(), chat_field_cache_, NowSeconds(),
-                   BottomHintText(), log_scroll_.Offset(), &log_scrollbar_);
+  const bool chat_hovered =
+      chat_.Active() &&
+      PointInside(ChatInputBounds(renderer_, text_.get()), mouse_x_, mouse_y_);
+  log_top_ = DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
+                          &chat_.Field(), chat_field_cache_, NowSeconds(),
+                          BottomHintText(), log_scroll_.Offset(), chat_hovered,
+                          &log_scrollbar_);
   if (chat_.Active() && chat_suggest_.Open()) {
     std::vector<ChatSuggestEntry> entries;
     const std::vector<std::size_t>& matches = chat_suggest_.Matches();
@@ -959,8 +980,9 @@ auto App::Iterate() -> void {
   }
   if (scenes_active_) {
     DrawScenesPanel(renderer_, text_.get(), campaign_.scenes, campaign_.active,
-                    scenes_selected_, scenes_first_row_, {}, {}, {},
-                    strings::kScenesHint, &scenes_scrollbar_);
+                    scenes_selected_, scenes_first_row_, {}, nullptr,
+                    scenes_field_cache_, NowSeconds(), {}, strings::kScenesHint,
+                    &scenes_scrollbar_);
   }
   if (conditions_active_) {
     const Token* condition_token = nullptr;
@@ -976,9 +998,9 @@ auto App::Iterate() -> void {
       DrawConditionsPanel(
           renderer_, text_.get(), *condition_token, view_.Tokens(),
           conditions_draft_, conditions_read_only_, conditions_selected_,
-          conditions_first_row_, conditions_dc_edit_,
-          FieldDisplayText(conditions_dc_field_), conditions_custom_edit_,
-          FieldDisplayText(conditions_custom_field_), &conditions_scrollbar_);
+          conditions_first_row_, conditions_dc_edit_, &conditions_dc_field_,
+          conditions_custom_edit_, &conditions_custom_field_,
+          conditions_field_cache_, NowSeconds(), &conditions_scrollbar_);
     }
   }
   if (actions_active_) {
@@ -1022,9 +1044,11 @@ auto App::Iterate() -> void {
     history_scroll_.SetVisibleLines(
         LogHistoryVisibleRows(renderer_, text_.get()));
     history_scroll_.Scroll(0, history_matches_.size());
+    const bool history_hovered = PointInside(
+        LogHistorySearchBounds(renderer_, text_.get()), mouse_x_, mouse_y_);
     DrawLogHistoryPanel(renderer_, text_.get(), history_lines_,
-                        history_matches_,
-                        FieldDisplayText(history_query_field_),
+                        history_matches_, history_query_field_,
+                        history_field_cache_, NowSeconds(), history_hovered,
                         history_scroll_.Offset(), &history_scrollbar_);
   }
   // Клиент остаётся на последнем снапшоте, пока идёт переподключение; баннер

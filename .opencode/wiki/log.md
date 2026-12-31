@@ -338,3 +338,11 @@ lastReviewed: 2026-12-31
 - У полей не было hover: `TextFieldView` получил `hovered`, `TextFieldStyle` — `border_hovered` (`#5a5a72`), `DrawTextField` красит рамку и подпись наведения (1 px, фокус остаётся 2 px `#6ca8ff`). `DrawMenu` принимает `MenuField hovered_field`; `App` хранит `menu_hovered_field_`, заполняет его в `HandleMenuMouseMotion` и сбрасывает в `ExitToMenu`.
 - Живая проверка: при старте у вкладки «Хост» видно кольцо фокуса (2 px `#6ca8ff` снаружи заливки), наведение на «Порт» даёт рамку `#5A5A72`, «Пароль» остаётся `#3A3A48`. Снимки в `%TEMP%\opencode\menu_launch.png`, `menu_hover.png`.
 - Документация: `PLAN.md` §11.4/§11.5, `AGENTS.md` (меню-виджеты), `concepts/ui-input-widgets`. Сборка `-p debug` чистая, `ctest` 2/2, `clang-format` 0.
+
+## [2026-12-31] fix | Общий виджет поля и фиксированная ширина подсказки команд
+
+- Подсказка команд чата меняла ширину при прокрутке и обрезала строки: `DrawChatSuggestPanel` считает `content_width` по всем `entries` (имя + 12 + назначение) и строке подсказки, кламп по `max_width` остался — многоточие только у реально не влезающих.
+- Добавлен общий виджет `DrawFieldWidget` (`render/text_field.{h,cpp}`) с `TextFieldWidgetOptions`; через него рисуют меню, чат, лист, условия, журнал, сцены и поля редактора. `DrawModalField` и `FieldDisplayText` удалены; `TextFieldView::label_offset` (24, у листа 20).
+- В листе появился hover: `DrawSheetPanel` получает `std::optional<SheetField> hovered`, `HandleSheetMouseMotion` ищет поле через `SheetFieldAt` и ставит I-beam только над редактируемым полем. Поля журнала, условий, сцен и редактора получают `Focus`/`Blur`; в `Iterate` курсор вычисляется по hover, а не сбрасывается в `false`.
+- Живая проверка: рамка «Скорость» в листе светлеет до `#5A5A72` и возвращается к `#3A3A48`; подсказка чата при прокрутке держит x 22..460; рамки фокуса видны в полях `T` (условия), `F3`, `R` (сцена), `M` (фон). `ctest` 2/2.
+- Документация: `PLAN.md` §11.16, `AGENTS.md` (виджет поля, ширина подсказки), `README.md`, `concepts/ui-input-widgets` (раздел §11.16 и строка фазы 9).

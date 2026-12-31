@@ -251,16 +251,3 @@ inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
   }
   return cursor_y;
 }
-
-inline auto DrawModalField(SDL_Renderer* renderer, TextRenderer* text,
-                           const SDL_FRect& rect, const std::string& label,
-                           const std::string& value, bool active) -> void {
-  const SDL_Color border =
-      active ? SDL_Color{.r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE}
-             : kPanelBorder;
-  text->Draw(label, rect.x, rect.y - 20.0F, active ? border : kHintText,
-             rect.w);
-  DrawPanelBox(renderer, rect, kModalBackground, border, kFieldRadius);
-  const float text_y = rect.y + ((rect.h - text->LineHeight()) / 2.0F);
-  text->Draw(value, rect.x + 10.0F, text_y, kLogText, rect.w - 20.0F);
-}
