@@ -270,6 +270,26 @@ enable_testing()
 
 add_executable(dnd_core_tests
   tests/core_tests.cpp
+  tests/core_tests_spell.cpp
+  tests/core_tests_grid.cpp
+  tests/core_tests_vision.cpp
+  tests/core_tests_ownership.cpp
+  tests/core_tests_damage_rest.cpp
+  tests/core_tests_conditions.cpp
+  tests/core_tests_attacks.cpp
+  tests/core_tests_content.cpp
+  tests/core_tests_levels.cpp
+  tests/core_tests_misc.cpp
+  tests/core_tests_encounter.cpp
+  tests/core_tests_sheet.cpp
+  tests/core_tests_aoe.cpp
+  tests/core_tests_serialization.cpp
+  tests/core_tests_equipment.cpp
+  tests/core_tests_campaign.cpp
+  tests/core_tests_chat.cpp
+  tests/core_tests_protocol.cpp
+  tests/core_tests_crypto.cpp
+  tests/core_tests_ui_model.cpp
 )
 target_link_libraries(dnd_core_tests PRIVATE dnd_core)
 target_compile_options(dnd_core_tests PRIVATE ${DND_WARNINGS})

@@ -1,0 +1,769 @@
+#include "test_support.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <random>
+#include <span>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <variant>
+#include <vector>
+
+#include "core/abilities.h"
+#include "core/aoe.h"
+#include "core/attack.h"
+#include "core/autosave.h"
+#include "core/bestiary.h"
+#include "core/camera.h"
+#include "core/campaign.h"
+#include "core/campaign_io.h"
+#include "core/campaign_save.h"
+#include "core/chacha20.h"
+#include "core/chat_command.h"
+#include "core/chat_input.h"
+#include "core/client_view.h"
+#include "core/conditions.h"
+#include "core/content_library.h"
+#include "core/content_parser.h"
+#include "core/delete_confirm.h"
+#include "core/dice.h"
+#include "core/editor_paint.h"
+#include "core/editor_token.h"
+#include "core/equipment_catalog.h"
+#include "core/game_server.h"
+#include "core/game_state.h"
+#include "core/grid_map.h"
+#include "core/hit_points.h"
+#include "core/levels.h"
+#include "core/light.h"
+#include "core/local_transport.h"
+#include "core/log_history.h"
+#include "core/log_scroll.h"
+#include "core/menu_model.h"
+#include "core/monster_catalog.h"
+#include "core/movement.h"
+#include "core/navigation.h"
+#include "core/overlay.h"
+#include "core/overlay_io.h"
+#include "core/overlay_save.h"
+#include "core/ownership.h"
+#include "core/password.h"
+#include "core/player_name.h"
+#include "core/scene_io.h"
+#include "core/serialization.h"
+#include "core/session_crypto.h"
+#include "core/session_log.h"
+#include "core/sha256.h"
+#include "core/sheet.h"
+#include "core/skills.h"
+#include "core/status_message.h"
+#include "core/ui_hint.h"
+#include "core/units.h"
+#include "core/update.h"
+#include "core/utf8.h"
+#include "core/version.h"
+#include "core/visibility.h"
+#include "core/x25519.h"
+
+namespace {
+auto TestCamera() -> void {
+  const dnd::Camera plain{};
+  Expect(plain.cell_size == dnd::kDefaultCellSize, "camera starts at 48 px");
+  Expect(dnd::CameraCellAt(plain, 0.0F, 0.0F) == CellAt(0, 0),
+         "top-left pixel is the first cell");
+  Expect(dnd::CameraCellAt(plain, 47.9F, 47.9F) == CellAt(0, 0),
+         "the whole first cell maps to zero");
+  Expect(dnd::CameraCellAt(plain, 48.0F, 48.0F) == CellAt(1, 1),
+         "a cell boundary starts the next cell");
+  Expect(dnd::CameraCellAt(plain, -1.0F, -1.0F) == CellAt(-1, -1),
+         "pixels left of the map give negative cells");
+
+  dnd::Camera shifted{};
+  shifted.x = -96.0F;
+  shifted.y = -48.0F;
+  Expect(dnd::CameraCellAt(shifted, 0.0F, 0.0F) == CellAt(2, 1),
+         "camera offset shifts cell coordinates");
+  Expect(dnd::CameraCellAt(shifted, 95.0F, 47.0F) == CellAt(3, 1),
+         "floor keeps the point inside the cell under it");
+
+  const dnd::Camera centered = dnd::CenteredCamera(1280.0F, 720.0F, 24, 12);
+  Expect(Near(centered.x, 64.0F) && Near(centered.y, 72.0F),
+         "a 24x12 map is centered in a 1280x720 window");
+  const dnd::Camera small = dnd::CenteredCamera(100.0F, 100.0F, 24, 12, 24.0F);
+  Expect(Near(small.x, -238.0F) && Near(small.y, -94.0F),
+         "a map larger than the window starts off-screen and centered");
+
+  dnd::Camera panned{};
+  dnd::PanCamera(panned, 5.0F, -3.0F);
+  dnd::PanCamera(panned, 2.0F, -4.0F);
+  Expect(Near(panned.x, 7.0F) && Near(panned.y, -7.0F),
+         "panning adds the mouse delta");
+
+  dnd::Camera zoom{};
+  zoom.cell_size = 50.0F;
+  zoom.x = 10.0F;
+  zoom.y = 20.0F;
+  dnd::ZoomCamera(zoom, 100.0F, 100.0F, 2.0F);
+  Expect(Near(zoom.cell_size, 58.0F), "wheel changes the cell size by 4 px");
+  Expect(Near(zoom.x, 100.0F - (90.0F / 50.0F * 58.0F)),
+         "zoom keeps the world point under the cursor on x");
+  Expect(Near(zoom.y, 100.0F - (80.0F / 50.0F * 58.0F)),
+         "zoom keeps the world point under the cursor on y");
+
+  dnd::Camera clamped{};
+  clamped.cell_size = 90.0F;
+  dnd::ZoomCamera(clamped, 0.0F, 0.0F, 10.0F);
+  Expect(Near(clamped.cell_size, dnd::kMaxCellSize), "zoom stops at 96 px");
+  dnd::ZoomCamera(clamped, 0.0F, 0.0F, -100.0F);
+  Expect(Near(clamped.cell_size, dnd::kMinCellSize), "zoom stops at 24 px");
+
+  const dnd::Camera untouched = clamped;
+  dnd::ZoomCamera(clamped, 10.0F, 10.0F, 0.0F);
+  Expect(Near(clamped.cell_size, untouched.cell_size) &&
+             Near(clamped.x, untouched.x) && Near(clamped.y, untouched.y),
+         "zero wheel leaves the camera untouched");
+
+  const dnd::Camera on_cell =
+      dnd::CameraOnCell(1280.0F, 720.0F, 100, 100, CellAt(80, 90));
+  Expect(Near(on_cell.x, 640.0F - (80.5F * 48.0F)) &&
+             Near(on_cell.y, 360.0F - (90.5F * 48.0F)),
+         "camera centers the focus cell on a large map");
+  Expect(dnd::CameraCellAt(on_cell, 640.0F, 360.0F) == CellAt(80, 90),
+         "the focus cell is under the window center");
+  const dnd::Camera on_edge =
+      dnd::CameraOnCell(1280.0F, 720.0F, 100, 100, CellAt(0, 0));
+  Expect(Near(on_edge.x, 0.0F) && Near(on_edge.y, 0.0F),
+         "a focus cell at the map edge does not scroll the map away");
+  const dnd::Camera small_on_cell =
+      dnd::CameraOnCell(1280.0F, 720.0F, 10, 10, CellAt(1, 1));
+  Expect(Near(small_on_cell.x, 400.0F) && Near(small_on_cell.y, 120.0F),
+         "a small map stays centered whatever the focus cell");
+
+  const dnd::FogOfWar no_fog(4, 4);
+  const std::vector<dnd::Token> focus_tokens = {
+      dnd::Token{.id = 1,
+                 .owner = "Bob",
+                 .kind = dnd::TokenKind::kPlayer,
+                 .cell = CellAt(2, 2)},
+      dnd::Token{.id = 2,
+                 .owner = "",
+                 .kind = dnd::TokenKind::kPlayer,
+                 .cell = CellAt(7, 8)},
+      dnd::Token{.id = 3,
+                 .owner = "dm",
+                 .kind = dnd::TokenKind::kMonster,
+                 .cell = CellAt(9, 9)},
+  };
+  Expect(dnd::InitialFocusCell(focus_tokens, no_fog, "ann") == CellAt(7, 8),
+         "without a character the first claimable one is shown");
+  const std::vector<dnd::Token> own_tokens = {
+      focus_tokens[1],
+      dnd::Token{.id = 4,
+                 .owner = "Ann",
+                 .kind = dnd::TokenKind::kPlayer,
+                 .cell = CellAt(5, 6)},
+  };
+  Expect(dnd::InitialFocusCell(own_tokens, no_fog, "ann") == CellAt(5, 6),
+         "the player's own character wins over a claimable one");
+  Expect(
+      dnd::InitialFocusCell({focus_tokens[0]}, no_fog, "ann") == CellAt(2, 2),
+      "a party character is shown when nothing is claimable");
+  Expect(
+      dnd::InitialFocusCell({focus_tokens[2]}, no_fog, "ann") == CellAt(9, 9),
+      "a visible monster is better than an empty map");
+  Expect(!dnd::InitialFocusCell({}, no_fog, "ann").has_value(),
+         "no tokens and no explored cells leave the camera centered");
+  dnd::FogOfWar explored(4, 4);
+  explored.SetCell(CellAt(1, 1), true, true);
+  explored.SetCell(CellAt(2, 1), true, true);
+  Expect(dnd::InitialFocusCell({}, explored, "ann") == CellAt(2, 1),
+         "without tokens the explored area is shown");
+}
+
+
+auto TestAutosave() -> void {
+  using Clock = dnd::AutosaveTimer::Clock;
+  const Clock::time_point start{};
+  dnd::AutosaveTimer timer;
+  Expect(!timer.Dirty(), "autosave starts clean");
+  Expect(!timer.Due(start + std::chrono::hours(1)),
+         "a clean timer is never due");
+
+  timer.MarkChanged(start);
+  Expect(timer.Dirty(), "a change marks the campaign dirty");
+  Expect(!timer.Due(start + std::chrono::seconds{7}),
+         "autosave waits for the full delay");
+  timer.MarkChanged(start + std::chrono::seconds{5});
+  Expect(!timer.Due(start + std::chrono::seconds{7}),
+         "later changes do not move the first deadline");
+  Expect(timer.Due(start + dnd::kAutosaveDelay),
+         "autosave fires eight seconds after the first change");
+
+  timer.SaveFailed(start + std::chrono::seconds{10});
+  Expect(timer.Dirty() && !timer.Due(start + std::chrono::seconds{17}) &&
+             timer.Due(start + std::chrono::seconds{18}),
+         "a failed write retries after another full delay");
+
+  timer.Saved();
+  Expect(!timer.Dirty() && !timer.Due(start + std::chrono::seconds{100}),
+         "a successful write clears the timer");
+
+  timer.MarkChanged(start + std::chrono::seconds{20});
+  timer.ChangedDuringSave(start + std::chrono::seconds{25});
+  Expect(timer.Dirty() && !timer.Due(start + std::chrono::seconds{32}) &&
+             timer.Due(start + std::chrono::seconds{33}),
+         "a change during the write schedules another pass");
+}
+
+
+auto TestLogScroll() -> void {
+  dnd::LogScroll scroll(5);
+  Expect(scroll.Offset() == 0, "log starts at the newest line");
+  scroll.Scroll(1, 10);
+  Expect(scroll.Offset() == 1, "PageUp moves one line up until the page");
+  scroll.Scroll(100, 10);
+  Expect(scroll.Offset() == 5, "scrolling up stops at total minus page");
+  scroll.Scroll(-2, 10);
+  Expect(scroll.Offset() == 3, "scrolling down reduces the offset");
+
+  scroll.OnAppend(12);
+  Expect(scroll.Offset() == 5, "new lines do not shift the lines being read");
+  scroll.OnAppend(20);
+  Expect(scroll.Offset() == 13, "several new lines shift by the amount grown");
+  scroll.ToNewest();
+  Expect(scroll.Offset() == 0, "End returns to the newest line");
+  scroll.OnAppend(25);
+  Expect(scroll.Offset() == 0, "sticking to the bottom survives new lines");
+
+  scroll.Scroll(100, 25);
+  Expect(scroll.Offset() == 20, "a long log scrolls by its full history");
+  scroll.OnAppend(19);
+  Expect(scroll.Offset() == 14, "shrinking the log clamps the offset");
+  scroll.Scroll(3, 2);
+  Expect(scroll.Offset() == 0, "a log shorter than the page cannot scroll");
+
+  dnd::LogScroll window_scroll(3);
+  window_scroll.Scroll(100, 10);
+  Expect(window_scroll.Offset() == 7, "a small page scrolls to the first line");
+  window_scroll.SetVisibleLines(8);
+  Expect(window_scroll.Offset() == 2,
+         "a bigger page clamps the scroll position");
+}
+
+
+auto TestDeleteConfirm() -> void {
+  using Clock = dnd::DeleteConfirm::Clock;
+  const Clock::time_point start{};
+  dnd::DeleteConfirm confirm;
+  Expect(!confirm.Request(7, start), "the first Del only warns");
+  Expect(confirm.Pending() == 7, "the warned object is remembered");
+  Expect(confirm.Request(7, start + std::chrono::seconds{1}),
+         "a repeat within three seconds confirms");
+  Expect(confirm.Pending() == dnd::kNoConfirmId,
+         "a confirmed request is cleared");
+  Expect(!confirm.Request(7, start + std::chrono::seconds{2}),
+         "after a delete the next warning starts over");
+
+  dnd::DeleteConfirm other;
+  Expect(!other.Request(8, start), "another object starts its own warning");
+  Expect(!other.Request(9, start + std::chrono::seconds{1}),
+         "a different object does not confirm the first");
+  Expect(!other.Request(8, start + std::chrono::seconds{5}),
+         "a repeat after the delay only warns again");
+  Expect(other.Request(8, start + std::chrono::seconds{6}),
+         "a fresh repeat confirms");
+
+  dnd::DeleteConfirm deadline;
+  Expect(!deadline.Request(1, start),
+         "the deadline check starts with a warning");
+  Expect(deadline.Request(1, start + dnd::kDeleteConfirmDelay),
+         "the repeat exactly on the deadline still confirms");
+}
+
+
+auto TestStatusMessage() -> void {
+  using Clock = dnd::StatusMessage::Clock;
+  const Clock::time_point start{};
+  dnd::StatusMessage status;
+  Expect(status.Empty(), "a status starts empty");
+
+  status.Set("нельзя удалить последнюю карту", start);
+  Expect(status.Text() == "нельзя удалить последнюю карту",
+         "a status keeps its text");
+  status.Expire(start + std::chrono::seconds{2});
+  Expect(!status.Empty(), "the status stays for three seconds");
+  status.Expire(start + dnd::kStatusMessageTtl);
+  Expect(status.Empty(), "the status expires on the deadline");
+  Expect(status.Text().empty(), "an expired status is gone");
+
+  status.Set("first", start);
+  status.Set("second", start + std::chrono::seconds{1});
+  status.Expire(start + dnd::kStatusMessageTtl);
+  Expect(status.Text() == "second", "a new text restarts the deadline");
+  status.Expire(start + std::chrono::seconds{4});
+  Expect(status.Empty(), "the restarted deadline expires");
+
+  status.Set("hidden", start);
+  status.Clear();
+  Expect(status.Empty(), "clear hides the status at once");
+}
+
+
+auto TestMenuModel() -> void {
+  const std::span<const dnd::MenuField> host =
+      dnd::MenuFieldOrder(dnd::MenuTab::kHost);
+  Expect(host.size() == 2 && host[0] == dnd::MenuField::kPort &&
+             host[1] == dnd::MenuField::kPassword,
+         "the host tab edits port and password");
+  const std::span<const dnd::MenuField> join =
+      dnd::MenuFieldOrder(dnd::MenuTab::kJoin);
+  Expect(join.size() == 4 && join[0] == dnd::MenuField::kAddress &&
+             join[1] == dnd::MenuField::kPort &&
+             join[2] == dnd::MenuField::kName &&
+             join[3] == dnd::MenuField::kPassword,
+         "the join tab edits address, port, name and password");
+  Expect(dnd::MenuFieldOrder(dnd::MenuTab::kEditor).empty(),
+         "the editor tab has no text fields");
+
+  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kPort, 1) ==
+             dnd::MenuField::kPassword,
+         "Tab moves to the next host field");
+  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kPassword,
+                            1) == dnd::MenuField::kPort,
+         "Tab wraps around the host fields");
+  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kPassword,
+                            -1) == dnd::MenuField::kPort,
+         "Shift+Tab moves backwards");
+  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kNone, -1) ==
+             dnd::MenuField::kPassword,
+         "Shift+Tab from no field selects the last field");
+  Expect(dnd::NextMenuField(dnd::MenuTab::kEditor, dnd::MenuField::kNone, 1) ==
+             dnd::MenuField::kNone,
+         "the editor tab never focuses a field");
+
+  Expect(dnd::NextMenuTab(dnd::MenuTab::kHost, -1) == dnd::MenuTab::kEditor,
+         "left from the host tab wraps to the editor");
+  Expect(dnd::NextMenuTab(dnd::MenuTab::kEditor, 1) == dnd::MenuTab::kHost,
+         "right from the editor wraps to the host");
+  Expect(dnd::NextMenuTab(dnd::MenuTab::kJoin, -1) == dnd::MenuTab::kHost,
+         "left from the join tab goes to the host");
+
+  Expect(dnd::MenuFieldLimit(dnd::MenuField::kPort) == 5,
+         "the port field holds five bytes");
+  Expect(dnd::MenuFieldLimit(dnd::MenuField::kName) == 64,
+         "the name field holds 64 bytes");
+  Expect(dnd::MenuFieldLimit(dnd::MenuField::kNone) == 0,
+         "no field accepts no text");
+
+  dnd::MenuState menu;
+  menu.active_field = dnd::MenuField::kPort;
+  Expect(dnd::ActiveMenuText(menu) == &menu.port,
+         "the active field points at the port buffer");
+  menu.tab = dnd::MenuTab::kJoin;
+  menu.active_field = dnd::MenuField::kAddress;
+  Expect(dnd::ActiveMenuText(menu) == &menu.address,
+         "the join tab edits the address");
+  menu.tab = dnd::MenuTab::kHost;
+  Expect(dnd::ActiveMenuText(menu) == nullptr,
+         "the host tab has no address field");
+  menu.tab = dnd::MenuTab::kEditor;
+  menu.active_field = dnd::MenuField::kPort;
+  Expect(dnd::ActiveMenuText(menu) == nullptr,
+         "the editor tab does not edit text");
+
+  std::uint16_t port = 0;
+  Expect(dnd::ParsePort("7777", port) && port == 7777, "a plain port parses");
+  Expect(dnd::ParsePort("65535", port) && port == 65535,
+         "the largest port parses");
+  Expect(!dnd::ParsePort("0", port), "port zero is rejected");
+  Expect(!dnd::ParsePort("65536", port), "ports above 65535 are rejected");
+  Expect(!dnd::ParsePort("", port), "an empty port is rejected");
+  Expect(!dnd::ParsePort("-1", port), "a negative port is rejected");
+  Expect(!dnd::ParsePort(" 80", port), "leading spaces are rejected");
+  Expect(!dnd::ParsePort("80 ", port), "trailing spaces are rejected");
+  Expect(!dnd::ParsePort("80a", port), "trailing letters are rejected");
+
+  const dnd::HostAddress named = dnd::SplitHostPort("example.org:7778");
+  Expect(named.host == "example.org" && named.has_port && named.port == 7778,
+         "host:port splits into host and port");
+  const dnd::HostAddress plain_host = dnd::SplitHostPort("example.org");
+  Expect(plain_host.host == "example.org" && !plain_host.has_port,
+         "a host without a port stays whole");
+  const dnd::HostAddress bad_port = dnd::SplitHostPort("example.org:0");
+  Expect(bad_port.host == "example.org:0" && !bad_port.has_port,
+         "an invalid port keeps the whole address");
+  const dnd::HostAddress empty_host = dnd::SplitHostPort(":7777");
+  Expect(
+      empty_host.host.empty() && empty_host.has_port && empty_host.port == 7777,
+      "an empty host with a port is reported as such");
+
+  // Строка партии: нет файла, новая партия, продолжение или чужая версия.
+  const dnd::GameSnapshot plain{.map = dnd::GridMap(3, 3), .next_token_id = 1};
+  const dnd::Campaign campaign = dnd::MakeCampaign(plain, "Шаблон");
+  dnd::Overlay overlay = dnd::FreshOverlay(campaign);
+  dnd::PartySummary summary = dnd::SummarizeParty(overlay, false, false);
+  Expect(summary.state == dnd::PartyState::kNone,
+         "a missing party file is reported as none");
+  summary = dnd::SummarizeParty(overlay, true, false);
+  Expect(summary.state == dnd::PartyState::kNew,
+         "an empty party file is a new party");
+  Expect(dnd::SetSceneSnapshot(overlay, campaign.scenes.front().id, plain) &&
+             dnd::SetSceneName(overlay, 7, "Имя"),
+         "the party has changes to count");
+  summary = dnd::SummarizeParty(overlay, true, false);
+  Expect(summary.state == dnd::PartyState::kContinued &&
+             summary.changed_scenes == 2 && summary.played_scenes == 1,
+         "a continued party counts changed and played scenes");
+  summary = dnd::SummarizeParty(overlay, true, true);
+  Expect(summary.state == dnd::PartyState::kMismatch,
+         "a party from another campaign needs confirmation");
+
+  Expect(dnd::MenuCommandForChar(dnd::MenuTab::kHost, 'n') ==
+                 dnd::MenuCommand::kNewParty &&
+             dnd::MenuCommandForChar(dnd::MenuTab::kHost, 'R') ==
+                 dnd::MenuCommand::kResetScene &&
+             dnd::MenuCommandForChar(dnd::MenuTab::kHost, 'a') ==
+                 dnd::MenuCommand::kAcceptParty,
+         "the host tab maps party keys");
+  Expect(dnd::MenuCommandForChar(dnd::MenuTab::kJoin, 'n') ==
+             dnd::MenuCommand::kNone,
+         "other tabs do not start a new party");
+}
+
+
+auto TestBottomHints() -> void {
+  const auto has = [](const std::vector<dnd::Hint>& hints,
+                      dnd::Hint hint) -> bool {
+    return std::ranges::find(hints, hint) != hints.end();
+  };
+
+  // Игрок без выделения: общие клавиши и приглашение выбрать токен, без
+  // клавиш токена и без добавок DM.
+  const dnd::HintContext player;
+  const std::vector<dnd::Hint> player_hints = dnd::BottomHints(player);
+  Expect(!player_hints.empty() && player_hints[0] == dnd::Hint::kChat,
+         "the bottom hint starts with chat");
+  Expect(has(player_hints, dnd::Hint::kJournal),
+         "the journal is offered to every role");
+  Expect(has(player_hints, dnd::Hint::kExitMenu),
+         "every role can return to the menu");
+  Expect(has(player_hints, dnd::Hint::kSelect),
+         "no selection asks to pick a token");
+  Expect(!has(player_hints, dnd::Hint::kAttack) &&
+             !has(player_hints, dnd::Hint::kSheet),
+         "no selection hides token keys");
+  Expect(!has(player_hints, dnd::Hint::kDmSpawn) &&
+             !has(player_hints, dnd::Hint::kScenes),
+         "a player gets no DM hints");
+
+  // Свой персонаж: клавиши токена и лист; цвет меняет только DM.
+  dnd::HintContext own;
+  own.has_selection = true;
+  own.can_view_sheet = true;
+  const std::vector<dnd::Hint> own_hints = dnd::BottomHints(own);
+  Expect(!has(own_hints, dnd::Hint::kSelect),
+         "a selection hides the pick hint");
+  Expect(has(own_hints, dnd::Hint::kAttack) &&
+             has(own_hints, dnd::Hint::kSave) &&
+             has(own_hints, dnd::Hint::kSheet) &&
+             has(own_hints, dnd::Hint::kConditions),
+         "a selection shows token keys");
+  Expect(has(own_hints, dnd::Hint::kJump) && !has(own_hints, dnd::Hint::kCrawl),
+         "a standing token offers jump but not crawl");
+  own.prone = true;
+  Expect(has(dnd::BottomHints(own), dnd::Hint::kCrawl),
+         "a prone token offers crawling");
+  Expect(
+      !has(own_hints, dnd::Hint::kClaim) && !has(own_hints, dnd::Hint::kColor),
+      "an owned character offers neither claim nor colour");
+
+  // Чужой персонаж: состояния и лист на просмотр, цвет — нет.
+  dnd::HintContext foreign;
+  foreign.has_selection = true;
+  foreign.can_view_sheet = true;
+  const std::vector<dnd::Hint> foreign_hints = dnd::BottomHints(foreign);
+  Expect(has(foreign_hints, dnd::Hint::kAttack) &&
+             has(foreign_hints, dnd::Hint::kMoveRange),
+         "a foreign token still shows attack and reach");
+  Expect(has(foreign_hints, dnd::Hint::kConditions),
+         "a foreign token still shows conditions");
+  Expect(has(foreign_hints, dnd::Hint::kSheet),
+         "a foreign character sheet opens for viewing");
+  Expect(!has(foreign_hints, dnd::Hint::kColor) &&
+             !has(foreign_hints, dnd::Hint::kClaim),
+         "a foreign character hides colour and claim");
+
+  // Свободный персонаж игроку без своего: забрать.
+  dnd::HintContext claimable;
+  claimable.has_selection = true;
+  claimable.can_claim = true;
+  const std::vector<dnd::Hint> claimable_hints = dnd::BottomHints(claimable);
+  Expect(has(claimable_hints, dnd::Hint::kClaim),
+         "a free character offers claim");
+  dnd::HintContext dm_claim;
+  dm_claim.is_dm = true;
+  dm_claim.has_selection = true;
+  dm_claim.can_dm_claim = true;
+  Expect(has(dnd::BottomHints(dm_claim), dnd::Hint::kDmClaim),
+         "the DM is offered to take a free character");
+  Expect(!has(claimable_hints, dnd::Hint::kDmClaim),
+         "a player is not offered the DM claim key");
+
+  // DM: добавки роли, а ход — только в бою.
+  dnd::HintContext dm;
+  dm.is_dm = true;
+  dm.has_selection = true;
+  std::vector<dnd::Hint> dm_hints = dnd::BottomHints(dm);
+  Expect(has(dm_hints, dnd::Hint::kDmSpawn) &&
+             has(dm_hints, dnd::Hint::kBestiary) &&
+             has(dm_hints, dnd::Hint::kScenes) &&
+             has(dm_hints, dnd::Hint::kDmUndo),
+         "the DM gets spawn, bestiary, scenes and undo");
+  Expect(has(dm_hints, dnd::Hint::kColor), "the DM can recolour tokens");
+  Expect(!has(dm_hints, dnd::Hint::kDmTurn),
+         "out of combat the DM has no turn key");
+  dm.in_combat = true;
+  dm_hints = dnd::BottomHints(dm);
+  Expect(has(dm_hints, dnd::Hint::kDmTurn), "in combat the DM advances turns");
+
+  // Прокрученный лог напоминает про End.
+  dnd::HintContext scrolled;
+  scrolled.log_scrolled = true;
+  Expect(has(dnd::BottomHints(scrolled), dnd::Hint::kLogNewest),
+         "a scrolled log hints at End");
+
+  // Открытый режим показывает только свои клавиши.
+  dnd::HintContext aoe;
+  aoe.mode = dnd::HintMode::kAoe;
+  aoe.is_dm = true;
+  const std::vector<dnd::Hint> aoe_hints = dnd::BottomHints(aoe);
+  Expect(aoe_hints.size() == 1 && aoe_hints[0] == dnd::Hint::kAoeKeys,
+         "the area template shows only its own keys");
+  dnd::HintContext sheet;
+  sheet.mode = dnd::HintMode::kSheet;
+  Expect(dnd::BottomHints(sheet) ==
+             std::vector<dnd::Hint>{dnd::Hint::kSheetViewKeys},
+         "a player's sheet shows only view keys");
+  sheet.is_dm = true;
+  Expect(
+      dnd::BottomHints(sheet) == std::vector<dnd::Hint>{dnd::Hint::kSheetKeys},
+      "the DM's sheet shows editing keys");
+  dnd::HintContext conditions;
+  conditions.mode = dnd::HintMode::kConditions;
+  Expect(dnd::BottomHints(conditions) ==
+             std::vector<dnd::Hint>{dnd::Hint::kConditionsViewKeys},
+         "a player's conditions show only view keys");
+  conditions.is_dm = true;
+  Expect(dnd::BottomHints(conditions) ==
+             std::vector<dnd::Hint>{dnd::Hint::kConditionsKeys},
+         "the DM's conditions show editing keys");
+  dnd::HintContext scenes;
+  scenes.mode = dnd::HintMode::kScenes;
+  Expect(dnd::BottomHints(scenes) ==
+             std::vector<dnd::Hint>{dnd::Hint::kScenesKeys},
+         "the scene list shows only its own keys");
+}
+
+
+auto TestNavigation() -> void {
+  Expect(dnd::WrapIndex(0, -1, 3) == 2, "wrapping left from the first item");
+  Expect(dnd::WrapIndex(2, 1, 3) == 0, "wrapping right from the last item");
+  Expect(dnd::WrapIndex(1, 3, 5) == 4, "wrapping skips whole laps");
+  Expect(dnd::WrapIndex(4, 3, 5) == 2, "wrapping handles a negative result");
+  Expect(dnd::WrapIndex(2, 1, 0) == 0, "an empty list wraps to zero");
+
+  Expect(dnd::StepIndex(0, -1, 3) == 0, "the first item cannot step up");
+  Expect(dnd::StepIndex(2, 1, 3) == 2, "the last item cannot step down");
+  Expect(dnd::StepIndex(1, -1, 3) == 0, "stepping up moves one item");
+  Expect(dnd::StepIndex(1, 1, 3) == 2, "stepping down moves one item");
+  Expect(dnd::StepIndex(1, 0, 3) == 1, "a zero step keeps the index");
+  Expect(dnd::StepIndex(5, 1, 3) == 2, "an out-of-range index is clamped");
+  Expect(dnd::StepIndex(4, -1, 0) == 0, "an empty list steps to zero");
+
+  Expect(dnd::IndexAfterDelete(0, 2) == 0,
+         "deleting the first item opens the new first");
+  Expect(dnd::IndexAfterDelete(1, 2) == 0,
+         "deleting a middle item opens the previous one");
+  Expect(dnd::IndexAfterDelete(2, 2) == 1,
+         "deleting the last item opens the previous one");
+  Expect(dnd::IndexAfterDelete(5, 2) == 1,
+         "a stale removed index still opens the last remaining item");
+  Expect(dnd::IndexAfterDelete(0, 0) == 0,
+         "deleting the only item leaves index zero");
+
+  Expect(dnd::IndexForDigit(1, 3) == 0, "digit 1 opens the first scene");
+  Expect(dnd::IndexForDigit(3, 3) == 2, "digit 3 opens the third scene");
+  Expect(!dnd::IndexForDigit(4, 3).has_value(),
+         "a digit without a scene opens nothing");
+  Expect(!dnd::IndexForDigit(0, 3).has_value(), "digit zero opens nothing");
+  Expect(dnd::IndexForDigit(9, 10) == 8,
+         "digit 9 reaches the ninth scene in a longer campaign");
+
+  Expect(dnd::ScrollWindow(0, 1, 20, 9) == 1, "scrolling moves the window");
+  Expect(dnd::ScrollWindow(3, -2, 20, 9) == 1, "scrolling back moves it up");
+  Expect(dnd::ScrollWindow(0, -1, 20, 9) == 0,
+         "the window stops at the first row");
+  Expect(dnd::ScrollWindow(20, 1, 20, 9) == 11,
+         "an out-of-range start is clamped to the last window");
+  Expect(dnd::ScrollWindow(9, 5, 20, 9) == 11,
+         "the window stops when the last row is visible");
+  Expect(dnd::ScrollWindow(2, 3, 6, 9) == 0, "a short list never scrolls");
+  Expect(dnd::ScrollWindow(1, 1, 9, 9) == 0,
+         "a list of exactly one window does not scroll");
+  Expect(dnd::ScrollWindow(4, 1, 20, 0) == 0, "an empty window starts at zero");
+}
+
+
+auto TestEditorPaint() -> void {
+  dnd::PaintDrag drag;
+  Expect(!drag.Active(), "a paint stroke starts idle");
+  const std::vector<dnd::Cell> idle = drag.Move(dnd::Cell{.x = 4, .y = 2});
+  Expect(idle.empty() && !drag.Active(), "a move without Begin paints nothing");
+
+  drag.Begin(dnd::Cell{.x = 0, .y = 0});
+  Expect(drag.Move(dnd::Cell{.x = 0, .y = 0}).empty(),
+         "the same cell paints nothing");
+  const std::vector<dnd::Cell> diagonal = drag.Move(dnd::Cell{.x = 3, .y = 3});
+  Expect(diagonal.size() == 4, "a diagonal stroke walks every cell");
+  Expect(diagonal.front() == dnd::Cell{.x = 0, .y = 0} &&
+             diagonal.back() == dnd::Cell{.x = 3, .y = 3},
+         "the diagonal stroke includes both ends");
+  Expect(diagonal[1] == dnd::Cell{.x = 1, .y = 1},
+         "the diagonal stroke has no holes");
+
+  const std::vector<dnd::Cell> jump = drag.Move(dnd::Cell{.x = 10, .y = 0});
+  Expect(jump.size() == 8, "a far move paints every cell of the line");
+  Expect(jump.front() == dnd::Cell{.x = 3, .y = 3} &&
+             jump.back() == dnd::Cell{.x = 10, .y = 0},
+         "the jump starts at the previous cell");
+  Expect(jump[7] == dnd::Cell{.x = 10, .y = 0},
+         "the jump ends exactly on the cursor cell");
+
+  drag.End();
+  Expect(!drag.Active(), "End finishes the stroke");
+  Expect(drag.Move(dnd::Cell{.x = 0, .y = 0}).empty(),
+         "a move right after End paints nothing");
+
+  const std::vector<dnd::Cell> line =
+      dnd::LineCells(dnd::Cell{.x = 5, .y = 5}, dnd::Cell{.x = 5, .y = 5});
+  Expect(line.size() == 1 && line.front() == dnd::Cell{.x = 5, .y = 5},
+         "a zero-length line is one cell");
+}
+
+
+auto TestEditorTokenMove() -> void {
+  dnd::GridMap map(4, 4);
+  std::vector<dnd::Token> tokens;
+  dnd::Token first;
+  first.id = 1;
+  first.name = "Первый";
+  first.cell = dnd::Cell{.x = 1, .y = 1};
+  tokens.push_back(first);
+  dnd::Token second;
+  second.id = 2;
+  second.name = "Второй";
+  second.cell = dnd::Cell{.x = 2, .y = 1};
+  tokens.push_back(second);
+
+  Expect(dnd::CanPlaceToken(map, tokens, dnd::Cell{.x = 0, .y = 0}, 1),
+         "a free floor cell accepts a token");
+  Expect(!dnd::CanPlaceToken(map, tokens, dnd::Cell{.x = 2, .y = 1}, 1),
+         "a cell with another token is occupied");
+  Expect(dnd::CanPlaceToken(map, tokens, dnd::Cell{.x = 2, .y = 1}, 2),
+         "the moving token does not block its own cell");
+  Expect(!dnd::CanPlaceToken(map, tokens, dnd::Cell{.x = 4, .y = 0}, 1),
+         "a cell outside the map is rejected");
+  map.SetTerrain(dnd::Cell{.x = 3, .y = 3}, dnd::Terrain::kWall);
+  Expect(!dnd::CanPlaceToken(map, tokens, dnd::Cell{.x = 3, .y = 3}, 1),
+         "a wall cell is rejected");
+
+  Expect(dnd::MoveTokenToCell(tokens, map, 1, dnd::Cell{.x = 0, .y = 0}),
+         "a free cell moves the token");
+  Expect(tokens[0].cell == dnd::Cell{.x = 0, .y = 0}, "the token moved");
+  Expect(!dnd::MoveTokenToCell(tokens, map, 1, dnd::Cell{.x = 2, .y = 1}),
+         "a move onto another token is refused");
+  Expect(tokens[0].cell == dnd::Cell{.x = 0, .y = 0},
+         "a refused move keeps the position");
+  Expect(!dnd::MoveTokenToCell(tokens, map, 1, dnd::Cell{.x = 0, .y = 0}),
+         "a move to the same cell changes nothing");
+  Expect(!dnd::MoveTokenToCell(tokens, map, 9, dnd::Cell{.x = 0, .y = 2}),
+         "an unknown token does not move");
+
+  Expect(dnd::TrimTokenName("  Гоблин \t") == "Гоблин",
+         "a token name is trimmed");
+  Expect(dnd::TrimTokenName("   ").empty(), "a blank token name is empty");
+}
+
+
+auto TestSceneDeleteRules() -> void {
+  dnd::Campaign campaign = dnd::MakeCampaign(dnd::GameSnapshot{}, "Одна");
+  Expect(!dnd::CanDeleteScene(campaign),
+         "the last scene of a campaign cannot be deleted");
+  campaign.scenes.push_back(dnd::Scene{.id = dnd::NextSceneId(campaign),
+                                       .name = "Вторая",
+                                       .note = "",
+                                       .snapshot = {}});
+  Expect(dnd::CanDeleteScene(campaign),
+         "a campaign with two scenes allows deletion");
+}
+
+
+auto TestChatInput() -> void {
+  dnd::ChatInput chat;
+  Expect(!chat.Active() && chat.Text().empty(), "chat starts closed");
+  chat.Open();
+  Expect(chat.Active() && chat.Text().empty(), "Enter opens an empty line");
+  chat.Append("привет");
+  Expect(chat.Text() == "привет", "chat accepts Cyrillic text");
+  chat.Backspace();
+  Expect(chat.Text() == "приве", "backspace removes a whole code point");
+  chat.Backspace();
+  Expect(chat.Text() == "прив", "backspace keeps the line valid");
+
+  chat.OpenWith("/aoe ");
+  Expect(chat.Active() && chat.Text() == "/aoe ",
+         "the area template primes the damage command");
+  const std::string taken = chat.Take();
+  Expect(taken == "/aoe " && chat.Text().empty() && chat.Active(),
+         "taking the line clears it and keeps the input open");
+  chat.Close();
+  Expect(!chat.Active() && chat.Text().empty(), "Esc closes and clears");
+
+  chat.Open();
+  for (int i = 0; i < 100; ++i) {
+    chat.Append("я");
+  }
+  Expect(chat.Text().size() == dnd::kMaxChatInputBytes,
+         "chat stops at the byte limit");
+  chat.Append("я");
+  Expect(chat.Text().size() == dnd::kMaxChatInputBytes &&
+             dnd::PreviousCodePointStart(chat.Text()) ==
+                 dnd::kMaxChatInputBytes - 2,
+         "the byte limit never splits a Cyrillic letter");
+}
+
+}  // namespace
+
+auto RunUiModelTests() -> void {
+  TestCamera();
+  TestAutosave();
+  TestLogScroll();
+  TestDeleteConfirm();
+  TestStatusMessage();
+  TestMenuModel();
+  TestBottomHints();
+  TestNavigation();
+  TestEditorPaint();
+  TestEditorTokenMove();
+  TestSceneDeleteRules();
+  TestChatInput();
+}
