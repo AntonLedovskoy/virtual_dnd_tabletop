@@ -1,9 +1,11 @@
 #include "render/menu_renderer.h"
 
 #include <algorithm>
+#include <span>
 #include <string>
 
 #include "app/strings.h"
+#include "core/focus_order.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
@@ -64,26 +66,40 @@ auto PartyText(const MenuState& state) -> std::string {
   return text;
 }
 
+// Поле меню рисуется тем же виджетом, что и остальные поля ввода: рамка по
+// фокусу, каретка с миганием, выделение, маска пароля по code point.
 auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
-               const SDL_FRect& rect, const std::string& label,
-               const std::string& value, bool active, bool password) -> void {
+               TextFieldCache& cache, const SDL_FRect& rect,
+               std::string_view label, TextFieldState& field, bool password,
+               double now) -> void {
   if (text == nullptr || rect.w <= 0.0F || rect.h <= 0.0F) {
     return;
   }
-  text->Draw(label, rect.x, rect.y - 24.0F, active ? kActive : kHint, rect.w);
-
-  SetDrawColor(renderer, kPanel);
-  SDL_RenderFillRect(renderer, &rect);
-  SetDrawColor(renderer, active ? kActive : kBorder);
-  SDL_RenderRect(renderer, &rect);
-
-  std::string shown = password ? std::string(value.size(), '*') : value;
-  if (shown.empty()) {
-    shown = " ";
+  const SDL_FRect inner = TextFieldTextRect(rect);
+  const TextFieldMetrics& metrics =
+      cache.Get(*text, field.edit.Text(), password);
+  // Прокрутку держим только у сфокусированного поля: иначе ушёл бы текст у
+  // поля, в котором никто не набирает.
+  if (field.focused) {
+    const std::size_t caret = BoundaryIndexOfByte(metrics, field.edit.Caret());
+    const float caret_x = metrics.boundary_x[caret];
+    field.scroll_x = ClampFieldScroll(field.scroll_x, caret_x,
+                                      metrics.boundary_x.back(), inner.w);
+  } else {
+    field.scroll_x = 0.0F;
   }
-  const float text_y = rect.y + ((rect.h - text->LineHeight()) / 2.0F);
-  text->Draw(shown, rect.x + 12.0F, text_y, value.empty() ? kHint : kText,
-             rect.w - 24.0F);
+  const TextFieldView view{
+      .text = field.edit.Text(),
+      .caret = field.edit.Caret(),
+      .anchor = field.edit.Anchor(),
+      .scroll_x = field.scroll_x,
+      .focused = field.focused,
+      .caret_visible = field.blink.Visible(now),
+      .password = password,
+      .placeholder = {},
+      .label = label,
+  };
+  DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
 }
 
 // Модальный диалог поверх меню: версии сторон, вердикт и кнопки. Рисуется
@@ -201,8 +217,24 @@ auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
   return layout;
 }
 
-auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
-              const MenuState& state,
+auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect {
+  switch (field) {
+    case MenuField::kAddress:
+      return layout.address_field;
+    case MenuField::kPort:
+      return layout.port_field;
+    case MenuField::kName:
+      return layout.name_field;
+    case MenuField::kPassword:
+      return layout.password_field;
+    case MenuField::kNone:
+      break;
+  }
+  return SDL_FRect{};
+}
+
+auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
+              MenuFieldCaches& caches, int focus, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch) -> void {
   int window_width = 0;
@@ -275,11 +307,11 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
                      state.tab == MenuTab::kEditor ? kButtonText : kText);
 
   if (state.tab == MenuTab::kHost) {
-    DrawField(renderer, text, layout.port_field, std::string(strings::kPort),
-              state.port, state.active_field == MenuField::kPort, false);
-    DrawField(renderer, text, layout.password_field,
-              std::string(strings::kPasswordOptional), state.password,
-              state.active_field == MenuField::kPassword, true);
+    DrawField(renderer, text, caches.port, layout.port_field,
+              std::string(strings::kPort), state.port, false, now);
+    DrawField(renderer, text, caches.password, layout.password_field,
+              std::string(strings::kPasswordOptional), state.password, true,
+              now);
     // Что именно начнётся по кнопке: файл кампании, активная сцена и размер.
     const std::string campaign =
         state.campaign_file.empty() ? "—" : state.campaign_file;
@@ -309,17 +341,14 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
                layout.party_line.y + party_text_height + 6.0F, kHint,
                field_width);
   } else if (state.tab == MenuTab::kJoin) {
-    DrawField(renderer, text, layout.address_field,
-              std::string(strings::kAddress), state.address,
-              state.active_field == MenuField::kAddress, false);
-    DrawField(renderer, text, layout.port_field, std::string(strings::kPort),
-              state.port, state.active_field == MenuField::kPort, false);
-    DrawField(renderer, text, layout.name_field,
-              std::string(strings::kPlayerName), state.name,
-              state.active_field == MenuField::kName, false);
-    DrawField(renderer, text, layout.password_field,
-              std::string(strings::kPassword), state.password,
-              state.active_field == MenuField::kPassword, true);
+    DrawField(renderer, text, caches.address, layout.address_field,
+              std::string(strings::kAddress), state.address, false, now);
+    DrawField(renderer, text, caches.port, layout.port_field,
+              std::string(strings::kPort), state.port, false, now);
+    DrawField(renderer, text, caches.name, layout.name_field,
+              std::string(strings::kPlayerName), state.name, false, now);
+    DrawField(renderer, text, caches.password, layout.password_field,
+              std::string(strings::kPassword), state.password, true, now);
   } else {
     text->DrawWrapped(std::string(strings::kEditorDescription), panel_x + 40.0F,
                       panel_y + 160.0F, kText, field_width);
@@ -350,7 +379,8 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
       if (!addresses.empty()) {
         addresses += ", ";
       }
-      addresses += local_addresses[i] + ":" + state.port;
+      addresses += local_addresses[i] + ":" +
+                   std::string(MenuFieldText(state, MenuField::kPort));
     }
     const float value_x = panel_x + 40.0F + label_width + 8.0F;
     const float value_width = std::max(0.0F, field_width - label_width - 8.0F);
@@ -373,6 +403,36 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
   const float tab_hint_y = status_bottom + 10.0F;
   text->Draw(std::string(strings::kTabHint), panel_x + 40.0F, tab_hint_y, kHint,
              field_width);
+
+  // Кольцо фокуса: видно, какой виджет заберёт Enter, Space и стрелки. Клик
+  // и Tab ставят его на вкладки, поля и кнопку действия.
+  const std::span<const MenuFocusItem> chain = MenuFocusChain(state.tab);
+  if (FocusIndexValid(focus, static_cast<int>(chain.size()))) {
+    const MenuFocusItem& item = chain[static_cast<std::size_t>(focus)];
+    SDL_FRect target{};
+    if (item.action) {
+      target = layout.action_button;
+    } else if (item.field != MenuField::kNone) {
+      target = MenuFieldRect(layout, item.field);
+    } else {
+      switch (item.tab) {
+        case MenuTab::kHost:
+          target = layout.host_tab;
+          break;
+        case MenuTab::kJoin:
+          target = layout.join_tab;
+          break;
+        case MenuTab::kEditor:
+          target = layout.editor_tab;
+          break;
+      }
+    }
+    const SDL_FRect ring{.x = target.x - 2.0F,
+                         .y = target.y - 2.0F,
+                         .w = target.w + 4.0F,
+                         .h = target.h + 4.0F};
+    StrokeRoundedRect(renderer, ring, kButtonRadius, 2.0F, kActive);
+  }
 
   DrawMismatch(renderer, text, layout, mismatch);
 }

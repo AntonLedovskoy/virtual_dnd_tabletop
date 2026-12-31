@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "core/overlay.h"
+#include "core/text_field.h"
 
 namespace dnd {
 
@@ -51,15 +52,27 @@ enum class MenuField : std::int8_t {
   kPassword = 3,
 };
 
-// Состояние стартового меню. Живёт в ядре, потому что переход по полям,
+// Пределы полей меню в байтах: одинаковы для отрисовки, ввода и тестов.
+inline constexpr std::size_t kMenuAddressBytes = 128;
+
+inline constexpr std::size_t kMenuPortBytes = 5;
+
+inline constexpr std::size_t kMenuNameBytes = 64;
+
+inline constexpr std::size_t kMenuPasswordBytes = 128;
+
+// Состояние стартового меню. Живёт в ядре, потому что переход по виджетам,
 // лимиты ввода и разбор адреса проверяются тестами без окна.
 struct MenuState {
   MenuTab tab = MenuTab::kHost;
   MenuField active_field = MenuField::kNone;
-  std::string address = "127.0.0.1";
-  std::string port = "7777";
-  std::string name = "player";
-  std::string password;
+  // Поля редактируются как однострочные виджеты: текст, каретка, выделение и
+  // прокрутка живут в TextFieldState, иначе клик не поставит каретку в
+  // середину строки. Текст читается только через MenuFieldText.
+  TextFieldState address{kMenuAddressBytes};
+  TextFieldState port{kMenuPortBytes};
+  TextFieldState name{kMenuNameBytes};
+  TextFieldState password{kMenuPasswordBytes};
   std::string status;
   bool busy = false;
   // Активная сцена кампании для вкладки хоста.
@@ -77,21 +90,39 @@ struct MenuState {
   std::size_t party_scenes = 0;
 };
 
-// Поля вкладки в порядке обхода Tab.
+// Поля вкладки в порядке обхода мыши и горячих клавиш.
 [[nodiscard]] auto MenuFieldOrder(MenuTab tab) -> std::span<const MenuField>;
-
-// Соседнее поле вкладки; direction < 0 — назад (Shift+Tab), иначе вперёд.
-[[nodiscard]] auto NextMenuField(MenuTab tab, MenuField current, int direction)
-    -> MenuField;
-
-// Соседняя вкладка по стрелкам влево/вправо, по кругу.
-[[nodiscard]] auto NextMenuTab(MenuTab tab, int direction) -> MenuTab;
 
 // Предел поля в байтах.
 [[nodiscard]] auto MenuFieldLimit(MenuField field) -> std::size_t;
 
-// Буфер активного поля или nullptr, если поле не редактируется на вкладке.
-[[nodiscard]] auto ActiveMenuText(MenuState& menu) -> std::string*;
+// Поле ввода поля меню или nullptr, если на этой вкладке такого поля нет.
+[[nodiscard]] auto MenuFieldEdit(MenuState& menu, MenuField field)
+    -> TextFieldState*;
+[[nodiscard]] auto MenuFieldEdit(const MenuState& menu, MenuField field)
+    -> const TextFieldState*;
+// Текст поля для чтения и отправки в сеть; пусто для MenuField::kNone.
+[[nodiscard]] auto MenuFieldText(const MenuState& menu, MenuField field)
+    -> std::string_view;
+// Поле, в котором сейчас стоит фокус: nullptr, если фокус не в поле.
+[[nodiscard]] auto ActiveMenuEdit(MenuState& menu) -> TextFieldState*;
+
+// Виджет меню в цепочке Tab: вкладка, поле вкладки или кнопка действия.
+// Индексы первых трёх элементов совпадают с MenuTab: клик по вкладке ставит
+// фокус прямо на неё.
+struct MenuFocusItem {
+  MenuTab tab = MenuTab::kHost;
+  MenuField field = MenuField::kNone;
+  bool action = false;
+};
+
+// Цепочка обхода Tab для вкладки: вкладки, поля вкладки, кнопка действия.
+// Стрелки фокус не переводят — только Tab и Shift+Tab.
+[[nodiscard]] auto MenuFocusChain(MenuTab tab)
+    -> std::span<const MenuFocusItem>;
+
+// Индекс поля в цепочке вкладки; kNoFocus, если поля на вкладке нет.
+[[nodiscard]] auto MenuFocusIndexOf(MenuTab tab, MenuField field) -> int;
 
 // Порт 1..65535 из строки поля. Ноль, пробелы и хвосты считаются ошибкой.
 [[nodiscard]] auto ParsePort(std::string_view text, std::uint16_t& port)

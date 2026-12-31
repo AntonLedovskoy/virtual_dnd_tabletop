@@ -139,6 +139,7 @@ add_library(dnd_core STATIC
   src/core/editor_token.cpp
   src/core/equipment.cpp
   src/core/equipment_catalog.cpp
+  src/core/focus_order.cpp
   src/core/game_server_chat.cpp
   src/core/game_server_combat.cpp
   src/core/game_server_core.cpp
@@ -186,6 +187,7 @@ add_library(dnd_core STATIC
   src/core/skills.cpp
   src/core/status_message.cpp
   src/core/text_edit.cpp
+  src/core/text_field.cpp
   src/core/ui_hint.cpp
   src/core/ui_scale.cpp
   src/core/update.cpp
@@ -259,6 +261,7 @@ add_executable(${PROJECT_NAME}
   src/render/menu_renderer.cpp
   src/render/shape_renderer.cpp
   src/render/shape_shader.cpp
+  src/render/text_field.cpp
   src/render/text_renderer.cpp
   src/render/ui_bestiary.cpp
   src/render/ui_conditions.cpp

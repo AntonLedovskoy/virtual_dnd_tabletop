@@ -235,7 +235,7 @@ inline constexpr std::string_view kNoAddress = "IP не определён";
 inline constexpr std::string_view kFirewallHint =
     "Порт: Windows Firewall и роутер; для интернета — публичный IP.";
 inline constexpr std::string_view kTabHint =
-    "← → — вкладка | Tab — следующее поле | Enter — продолжить";
+    "Tab — виджет | ← → — каретка | Enter — продолжить";
 inline constexpr std::string_view kConnecting = "Подключение...";
 inline constexpr std::string_view kPlayers = "Игроки";
 

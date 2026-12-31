@@ -2,35 +2,37 @@
 
 #include <utility>
 
-#include "core/utf8.h"
-
 namespace dnd {
 
-auto ChatInput::Open() -> void {
+auto ChatInput::Open(double now) -> void {
   active_ = true;
-  text_.clear();
+  field_.edit.SetText(std::string_view{});
+  field_.Focus(now);
 }
 
-auto ChatInput::OpenWith(std::string_view prefix) -> void {
+auto ChatInput::OpenWith(std::string_view prefix, double now) -> void {
   active_ = true;
-  text_ = std::string(prefix);
-  TruncateUtf8(text_, kMaxChatInputBytes);
+  field_.edit.SetText(prefix);
+  // Готовый текст — шаблон команды: каретка в конец, как после клика мимо.
+  field_.Focus(now);
 }
 
 auto ChatInput::Close() -> void {
   active_ = false;
-  text_.clear();
+  field_.edit.SetText(std::string_view{});
+  field_.Blur();
 }
 
-auto ChatInput::Append(std::string_view text) -> void {
-  AppendUtf8(text_, text, kMaxChatInputBytes);
+auto ChatInput::Append(std::string_view text, double now) -> void {
+  field_.edit.Insert(text);
+  field_.Touch(now);
 }
 
-auto ChatInput::Backspace() -> void { EraseLastCodePoint(text_); }
+auto ChatInput::Backspace() -> void { field_.edit.DeleteBackward(); }
 
 auto ChatInput::Take() -> std::string {
-  std::string text = std::move(text_);
-  text_.clear();
+  std::string text(field_.edit.Text());
+  field_.edit.SetText(std::string_view{});
   return text;
 }
 

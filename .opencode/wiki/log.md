@@ -158,6 +158,20 @@ lastReviewed: 2026-12-31
 
 - `tests/core_tests.cpp` (11281 строка CRLF/UTF-8) раскроен на 20 доменных TU `tests/core_tests_*.cpp` (spell/grid/vision/ownership/damage_rest/conditions/attacks/content/levels/misc/encounter/sheet/aoe/serialization/equipment/campaign/chat/protocol/crypto/ui_model) + `tests/test_support.h` (inline-хелперы `Expect`/`g_failures`/`CellAt`/`HasCell`/`TokenOf`/`FogVisibleAt`/`FogExploredAt`/`using dnd::HasCondition` + `ReadContentAsset`, `MinimalMonsterContent`, `WriteVersionedFile`, `HexDigest`, `FromHex`, `HexBytes`, `ToKey`, `Near` + объявления 20 `Run*Tests()`).
 - Разрез: PowerShell-скрипт по 1-based границам функций оригинала (`auto TestXxx(` → срез `[line(тест), line(следующий тест)-1]`, последние хвосты обрезаны по `}  // namespace`; file-local хелперы оригинала исключены — теперь inline в test_support.h). Каждый доменный файл: header → `namespace { … }  // namespace` → file-scope `Run*Tests()`. CRLF/UTF-8 без BOM сохранены.
+
+## [2026-12-31] update | UI: виджет поля (фаза 2) в меню и чате
+
+- Новые TU: `core/text_field.{h,cpp}` (`TextFieldState`, `CaretBlink`, `ClampFieldScroll`), `core/focus_order.{h,cpp}`, `render/text_field.{h,cpp}` (`DrawTextField`, `TextFieldCache`, `TextFieldTextRect`, `CaretByteAt`, `BoundaryIndexOfByte`); зарегистрированы в `CMakeLists.txt`.
+- `MenuState` переведён на `TextFieldState`: геттеры `MenuFieldText`, правка через `ActiveMenuEdit`, добавлены `MenuFieldEdit`/`MenuFocusChain`/`MenuFocusIndexOf`; `NextMenuField`/`NextMenuTab`/`ActiveMenuText` удалены. `menu_.active_field` — производное от `menu_focus_`.
+- `render/menu_renderer`: `MenuFieldCaches`, `MenuFieldRect`, `DrawMenu(..., caches, focus, now, ...)`, поле рисует `DrawTextField`, кольцо фокуса — по цепочке `MenuFocusChain`.
+- `App`: `menu_focus_`, `menu_field_caches_`, `menu_field_dragging_`, курсоры `text_cursor_`/`arrow_cursor_`/`cursor_is_text_` (освобождаются в `Shutdown`), `NowSeconds()` в `app_text.h`; методы `MenuLayoutNow`, `MenuFocusItemNow`, `MenuFieldCacheFor`, `SetMenuFocus`, `FocusMenuField`, `BlurMenuFields`, `SwitchMenuTab`, `HandleFieldKey`, `PlaceMenuCaret`, `HandleMenuMouseMotion/Up`, `UpdateTextCursor`.
+- Клавиши меню: `Tab`/`Shift+Tab` — единственный переход фокуса, `Enter`/`Space` — вкладка и кнопка действия, стрелки листают кампании только при пустом поле; пока поле в фокусе, горячие клавиши меню не срабатывают.
+- Чат: `DrawLogPanel` принимает `TextFieldState*` + `TextFieldCache&` + `now` и рисует строку через `DrawTextField`; приглашение «> » вынесено из рамки поля (иначе рамка съедала промпт), длинная строка прокручивается.
+- Тесты: `TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain` (в `RunUiModelTests`), обновлены `TestMenuModel`/`TestChatInput`; `ctest` 2/2, tidy по новым файлам чист (кроме общерепозиторных trailing-comma/signed-bitwise).
+- Живой GUI (клиент 1280×720): цепочка `Tab`/`Shift+Tab`, кольцо фокуса, клик ставит каретку в середину «7777», `Ctrl+A` + `Delete` очищают, `Ctrl+V` вставляет, `Home`/`End`/`←`/`→`/`Backspace`, кириллица, маска пароля по code point, предел порта режет вставку по символам, `Esc` снимает фокус; чат — каретка в конце и середине, `Home`, выделение, очистка, длинная строка, отправка.
+- Осталось: поля листа/условий/инспектора/журнала (`edit_text_`, `token_edit_buffer_`, `conditions_dc_buffer_`, `history_query_`) — на старых буферах, перевод на `TextFieldState` следующим шагом.
+- Версии `kSaveVersion`/`kCampaignVersion`/`kOverlayVersion`/`kProtocolVersion` не тронуты.
+- Коммит «Этап 2 UI: виджет поля — каретка, выделение, фокус в меню и чате» (27 файлов, 6 новых TU).
 - `tests/core_tests.cpp` — только `main()`, вызывает 20 `Run*Tests()` в прежнем порядке (try/catch + g_failures как в оригинале).
 - `CMakeLists.txt`: `dnd_core_tests` — явный список из 21 файла (core_tests.cpp + 20 доменных). glob не вводился.
 - Проверено: `cmake --build .build/debug --target dnd_core_tests` собирается начисто (22 объекта), `dnd_core_tests.exe` → «all core checks passed», `ctest -R core_tests` → 100%.

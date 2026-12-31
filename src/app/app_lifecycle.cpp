@@ -132,10 +132,10 @@ App::App(AppOptions options)
       server_(scene_, kSightRadius) {
   // Хост — это DM: весь мир и никакого тумана.
   view_.Reset(server_.DmSnapshot(), server_.FullFogState());
-  menu_.address = options_.connect_host;
-  menu_.port = std::to_string(options_.port);
-  menu_.name = options_.player_name;
-  menu_.password = options_.password;
+  menu_.address.edit.SetText(options_.connect_host);
+  menu_.port.edit.SetText(std::to_string(options_.port));
+  menu_.name.edit.SetText(options_.player_name);
+  menu_.password.edit.SetText(options_.password);
   menu_.tab =
       options_.mode == AppMode::kClient ? MenuTab::kJoin : MenuTab::kHost;
   Version version;
@@ -277,6 +277,14 @@ auto App::Shutdown() -> void {
   }
   // SDF-текстуры скруглений принадлежат рендереру: освобождаем до него.
   ReleaseShapeTextures();
+  if (text_cursor_ != nullptr) {
+    SDL_DestroyCursor(text_cursor_);
+    text_cursor_ = nullptr;
+  }
+  if (arrow_cursor_ != nullptr) {
+    SDL_DestroyCursor(arrow_cursor_);
+    arrow_cursor_ = nullptr;
+  }
   if (renderer_ != nullptr) {
     SDL_DestroyRenderer(renderer_);
     renderer_ = nullptr;
@@ -289,7 +297,7 @@ auto App::Shutdown() -> void {
 
 auto App::StartHost() -> bool {
   std::uint16_t port = 0;
-  if (!ParsePort(menu_.port, port)) {
+  if (!ParsePort(MenuFieldText(menu_, MenuField::kPort), port)) {
     menu_.status = "Некорректный порт";
     if (in_editor_) {
       editor_state_.status_.Set(menu_.status);
@@ -363,7 +371,8 @@ auto App::StartHost() -> bool {
     menu_.status = "Кампания без сцен";
     return false;
   }
-  if (!net_server_.Start(port, menu_.password)) {
+  if (!net_server_.Start(
+          port, std::string(MenuFieldText(menu_, MenuField::kPassword)))) {
     menu_.status = "Не удалось открыть порт " + std::to_string(port);
     if (in_editor_) {
       editor_state_.status_.Set(menu_.status);
@@ -411,16 +420,18 @@ auto App::StartHost() -> bool {
 
 auto App::StartClient() -> bool {
   std::uint16_t port = 0;
-  if (!ParsePort(menu_.port, port)) {
+  if (!ParsePort(MenuFieldText(menu_, MenuField::kPort), port)) {
     menu_.status = "Некорректный порт";
     return false;
   }
-  if (menu_.name.empty()) {
+  const std::string name(MenuFieldText(menu_, MenuField::kName));
+  if (name.empty()) {
     menu_.status = "Введите имя игрока";
     return false;
   }
 
-  const HostAddress address = SplitHostPort(menu_.address);
+  const HostAddress address =
+      SplitHostPort(MenuFieldText(menu_, MenuField::kAddress));
   const std::string host = address.host;
   if (address.has_port) {
     port = address.port;
@@ -430,7 +441,9 @@ auto App::StartClient() -> bool {
     return false;
   }
 
-  if (!net_client_.Connect(host, port, menu_.name, menu_.password)) {
+  if (!net_client_.Connect(
+          host, port, name,
+          std::string(MenuFieldText(menu_, MenuField::kPassword)))) {
     menu_.status = "Не удалось начать подключение";
     menu_.busy = false;
     client_connecting_ = false;
@@ -440,7 +453,7 @@ auto App::StartClient() -> bool {
   options_.mode = AppMode::kClient;
   options_.connect_host = host;
   options_.port = port;
-  options_.player_name = menu_.name;
+  options_.player_name = name;
   menu_.busy = true;
   menu_.status = "Подключение...";
   client_connecting_ = true;
@@ -456,7 +469,7 @@ auto App::StartClient() -> bool {
   next_reconnect_ = now + kReconnectDelay;
   connect_deadline_ = now + std::chrono::seconds(10);
   SDL_Log("connecting to %s:%u as '%s'", host.c_str(),
-          static_cast<unsigned>(port), menu_.name.c_str());
+          static_cast<unsigned>(port), name.c_str());
   return true;
 }
 
@@ -547,7 +560,7 @@ auto App::ExitToMenu() -> void {
   client_is_dm_ = false;
   claimed_once_ = false;
   menu_.tab = was_host ? MenuTab::kHost : MenuTab::kJoin;
-  menu_.active_field = MenuField::kNone;
+  SetMenuFocus(kNoFocus);
   menu_.busy = false;
   menu_.status.clear();
   if (!party_saved) {
@@ -632,6 +645,8 @@ auto App::Iterate() -> void {
   }
 
   if (in_editor_) {
+    // В редакторе полей меню нет: курсор возвращается к стрелке.
+    UpdateTextCursor(false);
     ClearBoard(renderer_);
     DrawBackground(scene_.map, scene_.background);
     DrawGrid(renderer_, scene_.map, camera_.cell_size, camera_.x, camera_.y);
@@ -722,7 +737,8 @@ auto App::Iterate() -> void {
         SummarizeParty(overlay_, party_exists_, party_mismatch_);
     menu_.party_state = party.state;
     menu_.party_scenes = party.changed_scenes;
-    DrawMenu(renderer_, text_.get(), menu_, local_addresses_, MenuUpdateState(),
+    DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_, menu_focus_,
+             NowSeconds(), local_addresses_, MenuUpdateState(),
              MenuMismatchState());
     SDL_RenderPresent(renderer_);
     return;
@@ -749,6 +765,8 @@ auto App::Iterate() -> void {
   }
 
   const bool is_dm = IsDm();
+  // В столе поля ввода нет: курсор — стрелка, I-beam остался в меню.
+  UpdateTextCursor(false);
   ClearBoard(renderer_);
   DrawBackground(view_.Map(), view_.Background());
   DrawGrid(renderer_, view_.Map(), camera_.cell_size, camera_.x, camera_.y);
@@ -878,8 +896,8 @@ auto App::Iterate() -> void {
                       camera_.y);
   }
   log_top_ = DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
-                          std::string(chat_.Text()), BottomHintText(),
-                          log_scroll_.Offset());
+                          &chat_.Field(), chat_field_cache_, NowSeconds(),
+                          BottomHintText(), log_scroll_.Offset());
   DrawActiveSheet();
   if (spellbook_active_) {
     DrawSpellbookPanel(renderer_, text_.get(), SpellbookEntries(),

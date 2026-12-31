@@ -24,6 +24,7 @@
 #include "core/spell.h"
 #include "core/units.h"
 #include "render/shape_renderer.h"
+#include "render/text_field.h"
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
@@ -33,8 +34,8 @@ namespace dnd {
 
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
-                  const std::string& input, std::string_view hint, int scroll)
-    -> float {
+                  TextFieldState* field, TextFieldCache& cache, double now,
+                  std::string_view hint, int scroll) -> float {
   int window_width = 0;
   int window_height = 0;
   if (!RenderSize(renderer, window_width, window_height)) {
@@ -117,9 +118,45 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
       panel_top + static_cast<float>(kPadding) +
       static_cast<float>(kLogVisibleLines * (line_height + kLineSpacing));
   if (text != nullptr) {
-    if (typing) {
-      text->Draw("> " + input + "_", static_cast<float>(kPadding), input_y,
-                 kInputText, max_text_width);
+    if (typing && field != nullptr) {
+      // Строка чата — обычное поле: каретка мигает, выделение видно, длинная
+      // строка прокручивается, а не уезжает за край панели. Приглашение «> »
+      // стоит вне поля: рамка не должна его съедать.
+      constexpr std::string_view kPrompt = "> ";
+      const float prompt_width = text->Measure(kPrompt).width;
+      text->Draw(kPrompt, static_cast<float>(kPadding), input_y, kInputText,
+                 prompt_width + 1.0F);
+      const float field_width = max_text_width - prompt_width + 4.0F;
+      const SDL_FRect rect{
+          .x = static_cast<float>(kPadding) + prompt_width,
+          .y = input_y - 3.0F,
+          .w = std::max(40.0F, field_width),
+          .h = static_cast<float>(line_height) + 8.0F,
+      };
+      const SDL_FRect inner = TextFieldTextRect(rect);
+      const TextFieldMetrics& metrics =
+          cache.Get(*text, field->edit.Text(), false);
+      if (field->focused) {
+        const std::size_t caret =
+            BoundaryIndexOfByte(metrics, field->edit.Caret());
+        field->scroll_x =
+            ClampFieldScroll(field->scroll_x, metrics.boundary_x[caret],
+                             metrics.boundary_x.back(), inner.w);
+      } else {
+        field->scroll_x = 0.0F;
+      }
+      const TextFieldView view{
+          .text = field->edit.Text(),
+          .caret = field->edit.Caret(),
+          .anchor = field->edit.Anchor(),
+          .scroll_x = field->scroll_x,
+          .focused = field->focused,
+          .caret_visible = field->blink.Visible(now),
+          .password = false,
+          .placeholder = {},
+          .label = {},
+      };
+      DrawTextField(renderer, text, cache, rect, view, DefaultTextFieldStyle());
     } else if (offset > 0) {
       const std::string scrolled = std::string(strings::kLogScrolledPrefix) +
                                    std::to_string(offset) +

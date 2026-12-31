@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/menu_model.h"
+#include "render/text_field.h"
 
 namespace dnd {
 
@@ -64,8 +65,24 @@ struct MenuMismatch {
 auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
     -> MenuLayout;
 
-auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text,
-              const MenuState& state,
+// Кэши метрик полей меню: TTF пересчитывается только при смене текста, а не
+// каждый кадр ради мигающей каретки. Живут в App между кадрами.
+struct MenuFieldCaches {
+  TextFieldCache address;
+  TextFieldCache port;
+  TextFieldCache name;
+  TextFieldCache password;
+};
+
+// Прямоугольник поля меню: попадание мышью, окно IME, кольцо фокуса и
+// отрисовка берут одну геометрию из ComputeMenuLayout.
+auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect;
+
+// now — время для мигания каретки. Прокрутка полей правится здесь же: каретка
+// не должна уезжать за край, а метрики известны только отрисовке.
+// focus — индекс виджета в MenuFocusChain: по нему рисуется кольцо фокуса.
+auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
+              MenuFieldCaches& caches, int focus, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch) -> void;
 

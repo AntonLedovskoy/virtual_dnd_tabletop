@@ -1,7 +1,7 @@
 ---
 title: Слой отрисовки (render)
 tags: [render, sdl, ttf, ui]
-sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h]
+sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/shape_renderer.h]
 lastReviewed: 2026-12-31
 ---
 
@@ -16,6 +16,7 @@ lastReviewed: 2026-12-31
 - `ui_common.h`/`grid_common.h` — inline внутренние функции и `k*`-константы, нужные ≥2 TU; без `namespace dnd` (TU оборачивает include).
 - `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).
 - `shape_renderer` + `shape_shader` — скругления всех панелей и полей: запечённые SDF-тайлы по умолчанию, фрагментный SDF-шейдер под `--gpu-ui`; шейдер собирается в SPIR-V на этапе сборки (`src/render/shaders/`, `tools/embed_binary.cmake`). Детали — [[concepts/sdf-rounded-shapes]].
+- `text_field` — виджет однострочного поля (`DrawTextField`, `TextFieldCache`, `TextFieldTextRect`, `CaretByteAt`): рамка через `DrawPanelBox`, клип на текст, плашка выделения, мигающая каретка, placeholder и маска пароля по code point. Состояние поля (`TextFieldState`) живёт в `core/text_field`, кэш метрик — в `App`. Детали — [[concepts/ui-input-widgets]].
 
 ## Ключевые правила
 

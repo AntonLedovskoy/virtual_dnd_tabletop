@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -39,6 +38,7 @@
 #include "core/editor_paint.h"
 #include "core/editor_token.h"
 #include "core/equipment_catalog.h"
+#include "core/focus_order.h"
 #include "core/game_server.h"
 #include "core/game_state.h"
 #include "core/grid_map.h"
@@ -66,6 +66,7 @@
 #include "core/sheet.h"
 #include "core/skills.h"
 #include "core/status_message.h"
+#include "core/text_field.h"
 #include "core/ui_hint.h"
 #include "core/units.h"
 #include "core/update.h"
@@ -73,6 +74,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestCamera() -> void {
@@ -189,7 +191,6 @@ auto TestCamera() -> void {
          "without tokens the explored area is shown");
 }
 
-
 auto TestAutosave() -> void {
   using Clock = dnd::AutosaveTimer::Clock;
   const Clock::time_point start{};
@@ -223,7 +224,6 @@ auto TestAutosave() -> void {
              timer.Due(start + std::chrono::seconds{33}),
          "a change during the write schedules another pass");
 }
-
 
 auto TestLogScroll() -> void {
   dnd::LogScroll scroll(5);
@@ -259,7 +259,6 @@ auto TestLogScroll() -> void {
          "a bigger page clamps the scroll position");
 }
 
-
 auto TestDeleteConfirm() -> void {
   using Clock = dnd::DeleteConfirm::Clock;
   const Clock::time_point start{};
@@ -289,7 +288,6 @@ auto TestDeleteConfirm() -> void {
          "the repeat exactly on the deadline still confirms");
 }
 
-
 auto TestStatusMessage() -> void {
   using Clock = dnd::StatusMessage::Clock;
   const Clock::time_point start{};
@@ -317,7 +315,6 @@ auto TestStatusMessage() -> void {
   Expect(status.Empty(), "clear hides the status at once");
 }
 
-
 auto TestMenuModel() -> void {
   const std::span<const dnd::MenuField> host =
       dnd::MenuFieldOrder(dnd::MenuTab::kHost);
@@ -334,29 +331,6 @@ auto TestMenuModel() -> void {
   Expect(dnd::MenuFieldOrder(dnd::MenuTab::kEditor).empty(),
          "the editor tab has no text fields");
 
-  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kPort, 1) ==
-             dnd::MenuField::kPassword,
-         "Tab moves to the next host field");
-  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kPassword,
-                            1) == dnd::MenuField::kPort,
-         "Tab wraps around the host fields");
-  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kPassword,
-                            -1) == dnd::MenuField::kPort,
-         "Shift+Tab moves backwards");
-  Expect(dnd::NextMenuField(dnd::MenuTab::kHost, dnd::MenuField::kNone, -1) ==
-             dnd::MenuField::kPassword,
-         "Shift+Tab from no field selects the last field");
-  Expect(dnd::NextMenuField(dnd::MenuTab::kEditor, dnd::MenuField::kNone, 1) ==
-             dnd::MenuField::kNone,
-         "the editor tab never focuses a field");
-
-  Expect(dnd::NextMenuTab(dnd::MenuTab::kHost, -1) == dnd::MenuTab::kEditor,
-         "left from the host tab wraps to the editor");
-  Expect(dnd::NextMenuTab(dnd::MenuTab::kEditor, 1) == dnd::MenuTab::kHost,
-         "right from the editor wraps to the host");
-  Expect(dnd::NextMenuTab(dnd::MenuTab::kJoin, -1) == dnd::MenuTab::kHost,
-         "left from the join tab goes to the host");
-
   Expect(dnd::MenuFieldLimit(dnd::MenuField::kPort) == 5,
          "the port field holds five bytes");
   Expect(dnd::MenuFieldLimit(dnd::MenuField::kName) == 64,
@@ -366,18 +340,21 @@ auto TestMenuModel() -> void {
 
   dnd::MenuState menu;
   menu.active_field = dnd::MenuField::kPort;
-  Expect(dnd::ActiveMenuText(menu) == &menu.port,
-         "the active field points at the port buffer");
+  Expect(dnd::ActiveMenuEdit(menu) == &menu.port,
+         "the active field points at the port widget");
+  Expect(
+      dnd::MenuFieldText(menu, dnd::MenuField::kPort) == menu.port.edit.Text(),
+      "the field text is read through the widget");
   menu.tab = dnd::MenuTab::kJoin;
   menu.active_field = dnd::MenuField::kAddress;
-  Expect(dnd::ActiveMenuText(menu) == &menu.address,
+  Expect(dnd::ActiveMenuEdit(menu) == &menu.address,
          "the join tab edits the address");
   menu.tab = dnd::MenuTab::kHost;
-  Expect(dnd::ActiveMenuText(menu) == nullptr,
+  Expect(dnd::ActiveMenuEdit(menu) == nullptr,
          "the host tab has no address field");
   menu.tab = dnd::MenuTab::kEditor;
   menu.active_field = dnd::MenuField::kPort;
-  Expect(dnd::ActiveMenuText(menu) == nullptr,
+  Expect(dnd::ActiveMenuEdit(menu) == nullptr,
          "the editor tab does not edit text");
 
   std::uint16_t port = 0;
@@ -438,7 +415,6 @@ auto TestMenuModel() -> void {
              dnd::MenuCommand::kNone,
          "other tabs do not start a new party");
 }
-
 
 auto TestBottomHints() -> void {
   const auto has = [](const std::vector<dnd::Hint>& hints,
@@ -573,7 +549,6 @@ auto TestBottomHints() -> void {
          "the scene list shows only its own keys");
 }
 
-
 auto TestNavigation() -> void {
   Expect(dnd::WrapIndex(0, -1, 3) == 2, "wrapping left from the first item");
   Expect(dnd::WrapIndex(2, 1, 3) == 0, "wrapping right from the last item");
@@ -622,7 +597,6 @@ auto TestNavigation() -> void {
   Expect(dnd::ScrollWindow(4, 1, 20, 0) == 0, "an empty window starts at zero");
 }
 
-
 auto TestEditorPaint() -> void {
   dnd::PaintDrag drag;
   Expect(!drag.Active(), "a paint stroke starts idle");
@@ -658,7 +632,6 @@ auto TestEditorPaint() -> void {
   Expect(line.size() == 1 && line.front() == dnd::Cell{.x = 5, .y = 5},
          "a zero-length line is one cell");
 }
-
 
 auto TestEditorTokenMove() -> void {
   dnd::GridMap map(4, 4);
@@ -703,6 +676,68 @@ auto TestEditorTokenMove() -> void {
   Expect(dnd::TrimTokenName("   ").empty(), "a blank token name is empty");
 }
 
+auto TestFocusOrder() -> void {
+  // Цепочка Tab: из «нет фокуса» обход начинается с края, дальше по кругу.
+  Expect(
+      dnd::NextFocusIndex(dnd::kNoFocus, 4, dnd::FocusDirection::kForward) == 0,
+      "Tab from nowhere focuses the first widget");
+  Expect(dnd::NextFocusIndex(dnd::kNoFocus, 4,
+                             dnd::FocusDirection::kBackward) == 3,
+         "Shift+Tab from nowhere focuses the last widget");
+  Expect(dnd::NextFocusIndex(0, 4, dnd::FocusDirection::kForward) == 1,
+         "Tab moves forward");
+  Expect(dnd::NextFocusIndex(3, 4, dnd::FocusDirection::kForward) == 0,
+         "Tab wraps to the first widget");
+  Expect(dnd::NextFocusIndex(0, 4, dnd::FocusDirection::kBackward) == 3,
+         "Shift+Tab wraps to the last widget");
+  Expect(
+      dnd::NextFocusIndex(2, 0, dnd::FocusDirection::kForward) == dnd::kNoFocus,
+      "an empty chain has no focus");
+  Expect(dnd::NextFocusIndex(7, 3, dnd::FocusDirection::kForward) == 0,
+         "a stale focus restarts the walk from the edge");
+
+  Expect(dnd::FocusIndexValid(0, 2) && dnd::FocusIndexValid(1, 2),
+         "focus inside the chain is valid");
+  Expect(!dnd::FocusIndexValid(dnd::kNoFocus, 2) && !dnd::FocusIndexValid(2, 2),
+         "no focus and out-of-range indexes are invalid");
+}
+
+auto TestTextFieldState() -> void {
+  dnd::TextFieldState field(8);
+  Expect(!field.focused && field.edit.MaxBytes() == 8,
+         "a new field is out of focus and keeps its byte limit");
+
+  field.edit.SetText("привет");
+  field.edit.MoveCaret(dnd::CaretMove::kCharLeft, false);
+  field.Focus(10.0);
+  Expect(field.focused && field.edit.Caret() == field.edit.Size(),
+         "focus puts the caret at the end");
+  Expect(field.blink.Visible(10.0),
+         "focus restarts the blink at the visible phase");
+  Expect(!field.blink.Visible(10.0 + dnd::kCaretBlinkSeconds),
+         "the caret hides after one half period");
+  Expect(field.blink.Visible(10.0 + 2.0 * dnd::kCaretBlinkSeconds),
+         "the caret comes back on the next phase");
+
+  field.edit.SelectAll();
+  field.Touch(12.0);
+  Expect(field.blink.Visible(12.0) && field.edit.HasSelection(),
+         "a touch revives the caret and keeps the selection");
+  field.Blur();
+  Expect(!field.focused && !field.edit.HasSelection(),
+         "blur collapses the selection");
+
+  // Прокрутка: пока текст влезает, её нет; каретка справа держит запас.
+  Expect(dnd::ClampFieldScroll(0.0F, 40.0F, 120.0F, 200.0F) == 0.0F,
+         "a short text never scrolls");
+  Expect(dnd::ClampFieldScroll(0.0F, 195.0F, 400.0F, 200.0F) ==
+             195.0F - 200.0F + dnd::kFieldScrollMargin,
+         "a caret at the right edge scrolls the text");
+  Expect(dnd::ClampFieldScroll(500.0F, 480.0F, 400.0F, 200.0F) == 200.0F,
+         "scrolling stops at the end of the text");
+  Expect(dnd::ClampFieldScroll(120.0F, 100.0F, 400.0F, 200.0F) == 100.0F,
+         "a caret behind the window scrolls back to it");
+}
 
 auto TestSceneDeleteRules() -> void {
   dnd::Campaign campaign = dnd::MakeCampaign(dnd::GameSnapshot{}, "Одна");
@@ -716,6 +751,42 @@ auto TestSceneDeleteRules() -> void {
          "a campaign with two scenes allows deletion");
 }
 
+auto TestMenuFocusChain() -> void {
+  // Цепочка Tab: вкладки, поля вкладки, кнопка действия. Индекс вкладки равен
+  // её значению, поэтому клик по вкладке сразу даёт индекс фокуса.
+  const std::span<const dnd::MenuFocusItem> host =
+      dnd::MenuFocusChain(dnd::MenuTab::kHost);
+  Expect(host.size() == 6,
+         "the host tab has three tabs, two fields and the button");
+  Expect(host[0].tab == dnd::MenuTab::kHost &&
+             host[1].tab == dnd::MenuTab::kJoin &&
+             host[2].tab == dnd::MenuTab::kEditor,
+         "tabs open the focus chain");
+  Expect(host[3].field == dnd::MenuField::kPort &&
+             host[4].field == dnd::MenuField::kPassword,
+         "host fields follow the tabs");
+  Expect(host.back().action, "the action button closes the host chain");
+
+  const std::span<const dnd::MenuFocusItem> join =
+      dnd::MenuFocusChain(dnd::MenuTab::kJoin);
+  Expect(join.size() == 8, "the join tab has four fields");
+  Expect(join[3].field == dnd::MenuField::kAddress &&
+             join[6].field == dnd::MenuField::kPassword,
+         "join fields keep the Tab order of the tab");
+  Expect(join.back().action, "the join tab ends with the button");
+
+  const std::span<const dnd::MenuFocusItem> editor =
+      dnd::MenuFocusChain(dnd::MenuTab::kEditor);
+  Expect(editor.size() == 4 && editor.back().action,
+         "the editor tab has no fields");
+
+  Expect(
+      dnd::MenuFocusIndexOf(dnd::MenuTab::kJoin, dnd::MenuField::kAddress) == 3,
+      "the address sits right after the tabs");
+  Expect(dnd::MenuFocusIndexOf(dnd::MenuTab::kHost, dnd::MenuField::kAddress) ==
+             dnd::kNoFocus,
+         "a field of another tab is not in the chain");
+}
 
 auto TestChatInput() -> void {
   dnd::ChatInput chat;
@@ -749,6 +820,20 @@ auto TestChatInput() -> void {
              dnd::PreviousCodePointStart(chat.Text()) ==
                  dnd::kMaxChatInputBytes - 2,
          "the byte limit never splits a Cyrillic letter");
+
+  // Каретка строки чата: текст вставляется в позицию, а не только в конец.
+  dnd::ChatInput typed;
+  typed.Open(0.0);
+  typed.Append("привет", 0.0);
+  Expect(typed.Field().edit.Caret() == typed.Text().size(),
+         "typing leaves the caret at the end");
+  typed.Field().edit.MoveCaret(dnd::CaretMove::kCharLeft, false);
+  typed.Append("!", 0.0);
+  Expect(typed.Text() == "приве!т",
+         "text is inserted at the caret, not only at the end");
+  typed.Field().edit.SelectAll();
+  typed.Backspace();
+  Expect(typed.Text().empty(), "backspace with a selection clears the line");
 }
 
 }  // namespace
@@ -765,5 +850,8 @@ auto RunUiModelTests() -> void {
   TestEditorPaint();
   TestEditorTokenMove();
   TestSceneDeleteRules();
+  TestFocusOrder();
+  TestTextFieldState();
+  TestMenuFocusChain();
   TestChatInput();
 }

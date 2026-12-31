@@ -56,7 +56,7 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 |---|---|---|---|---|---|
 | 0 | SDF-скругления (фундамент) — **готово** | `FillRoundedRect`/`StrokeRoundedRect`/`FillRoundedShadow`/`DrawPanelBox`: кэш текстур по `{вид, радиус, поле}`, CPU-SDF-тайл, `SDL_RenderTexture9Grid`, tint через `SDL_SetTextureColorMod/AlphaMod`; опция `--gpu-ui` поднимает рендерер `gpu` и фрагментный SDF-шейдер, отступление шейдер → тайл → прямоугольник | `render/shape_renderer.{h,cpp}`, `render/shape_shader.{h,cpp}`, `render/shaders/rounded_rect.frag`, `tools/embed_binary.cmake`, `render/ui_common.h` (`DrawPanelBox`), `CMakeLists.txt`, все `ui_*.cpp`/`menu_renderer`/`editor_renderer` | визуально | сборка+ctest+tidy, снимки панелей 100 %/125 % на d3d11 и `gpu` |
 | 1 | Текстовый движок — **готово** | `TextEdit`: каретка+якорь (byte-смещения на границе code point), `Insert`/`DeleteBackward`/`DeleteForward`/`DeleteWord*`, `MoveCaret(kChar/kWord/kHome/kEnd, extend)`, `SelectAll`/`SelectWordAt`/`Collapse`/`SelectedText`, лимит в байтах с обрезкой по границе; расширение `core/utf8` (`IsCodePointBoundary`, `NextCodePointStart`, `CountCodePoints`, `Utf8PrefixLength`, `IsWordByte`, `PrevWordStart`, `NextWordEnd`) | `core/text_edit.{h,cpp}`, `core/utf8.{h,cpp}` | новый `tests/core_tests_text_edit.cpp` (`RunTextEditTests`, 7 групп), CMake + `core_tests.cpp` | сборка+ctest+tidy — пройдено |
-| 2 | Виджет поля | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextLayoutCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT)` по наведению, `SDL_SetTextInputArea` под поле; фокус — единый `focus_` + `core/focus_order`, стрелочные переходы полей и инспектора удаляются | `render/text_field.{h,cpp}`, `core/focus_order.h`, `app/app_text_input.cpp`, `app/app.h` (+`TextFieldState`), `core/chat_input`, `core/menu_model` (`MenuState` поля → `TextFieldState`), `app_menu.cpp`, `app_events.cpp`, `app_chat.cpp`, `app_session_log.cpp`, `app_sheet.cpp`, `app_editor_map.cpp` | `core_tests_ui_model.cpp` (обновить `TestChatInput`/меню), `core_tests_app_logic.cpp` (ввод листа в середину строки, `NextFocus`), `core_tests_text_edit.cpp` | сборка+ctest+tidy, снимки полей |
+| 2 | Виджет поля — **готово для меню и чата** (лист/инспектор — далее) | `TextFieldState{TextEdit edit, bool focused, float scroll_x, bool dragging, CaretBlink blink}`; `DrawTextField` (клип `SDL_SetRenderClipRect`, плашка выделения, каретка с блинком 500 мс, placeholder, маска пароля по code point); `TextFieldCache` (x каждой границы, инвалидация по тексту); клик → каретка, `Shift+клик` → продлить, `button.clicks==2` → слово, drag → выделение; `SDL_SYSTEM_CURSOR_TEXT` по наведению, `SDL_SetTextInputArea` под поле; фокус — `core/focus_order` + цепочка меню, `Tab`/`Shift+Tab` — единственный переход | `core/text_field.{h,cpp}`, `core/focus_order.{h,cpp}`, `render/text_field.{h,cpp}`, `render/menu_renderer.cpp`, `render/ui_log.cpp`, `app/app.h`, `app/app_menu.cpp`, `app/app_events.cpp`, `app/app_lifecycle.cpp`, `core/menu_model.{h,cpp}`, `core/chat_input.{h,cpp}` | `core_tests_ui_model.cpp` (`TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain`), обновлены `TestMenuModel`/`TestChatInput` | сборка+ctest+tidy, снимки полей — пройдено |
 | 3 | Кнопки | `ButtonState` + переходы (нажатие/наведение/нажата-вне/отмена), захват указателя, кнопки в цепочке `Tab` (вкладки меню тоже), активация `Enter`/`Space`, `DrawButton` со стилями по состоянию и кольцом фокуса; `MenuHitTest(layout,x,y) -> MenuWidget`, чтобы попадание и отрисовка шли из одной геометрии | `core/button.{h,cpp}`, `render/button.{h,cpp}`, `render/menu_renderer.cpp` (`ComputeMenuLayout` + hit-test), `app/app_menu.cpp`, `app/app.h` (`hovered_`/`captured_`) | `tests/core_tests_ui_model.cpp` (переходы состояний) | сборка+ctest+tidy, снимки: idle/hover/press/press-outside/disabled/focus |
 | 4 | Полировка | история команд в чате (`↑`/`↓`), undo внутри поля (`Ctrl+Z` при активном поле — только текст, мировый undo остаётся вне полей), `Ctrl+Backspace` в редакторе карты, IME (`SDL_EVENT_TEXT_EDITING`) | `app/*`, `render/text_field.cpp` | по месту | снимки |
 | 5 | Сведение | единый `DrawPanelBox` во всех `ui_*.cpp`/`menu_renderer`/`editor_renderer`, удаление дублей `SetDrawColor`, обновление подсказок: `core/ui_hint` (нижняя строка), `strings.h` (справка `F1`), таблица клавиш в `README.md` | `src/render/*`, `src/core/ui_hint.*`, `src/app/strings.h`, `README.md` | `core_tests_ui_model.cpp` (`ui_hint`) | полный прогон + снимки |
@@ -97,6 +97,66 @@ app/app_text_input.cpp     единая точка: TEXT_INPUT/KEY_DOWN/мышь
 (см. «Политика валидации»). Проверки — `tests/core_tests_text_edit.cpp`:
 границы и слова UTF-8, набор текста, движение каретки, выделение, удаление
 слов, лимит байтов.
+
+## Фаза 2: виджет поля (как сделано)
+
+Сделано для меню и чата. Файлы: `core/text_field.{h,cpp}`
+(`TextFieldState`, `CaretBlink`, `ClampFieldScroll`), `core/focus_order.{h,cpp}`
+(цепочка фокуса), `render/text_field.{h,cpp}` (`DrawTextField`,
+`TextFieldCache`, `TextFieldTextRect`, `CaretByteAt`, `BoundaryIndexOfByte`),
+`render/menu_renderer.cpp` (`MenuFieldRect`, `MenuFieldCaches`),
+`render/ui_log.cpp`, `app/app_menu.cpp`, `app/app_events.cpp`,
+`app/app_lifecycle.cpp`.
+
+- **Один источник текста.** Поле — это `TextFieldState{TextEdit edit,
+  bool focused, float scroll_x, bool dragging, CaretBlink blink}`. Строки
+  `MenuState` заменены на `TextFieldState`; чтение — `MenuFieldText`, правка —
+  `ActiveMenuEdit`. Чат держит такое же состояние, поэтому каретка, выделение и
+  лимит байтов ведут себя одинаково. Старые `NextMenuField`/`NextMenuTab`/
+  `ActiveMenuText` удалены.
+- **Фокус — цепочка, а не стрелки.** `MenuFocusChain(menu_.tab)` отдаёт
+  `MenuFocusItem`: три вкладки, затем поля вкладки, последней — кнопка
+  действия. `menu_focus_` — индекс в цепочке, `kNoFocus` пропускает горячие
+  клавиши меню. `menu_.active_field` остался производным (`MenuFocusIndexOf`)
+  и нужен только отрисовке.
+- **Стрелки принадлежат полю.** Пока `ActiveMenuEdit(menu_) != nullptr`,
+  `HandleMenuKeyDown` отдаёт событие `HandleFieldKey` (каретка, `Home`/`End`,
+  `Ctrl+←/→` по словам, `Delete`, `Ctrl+A/C/X/V`) и только потом смотрит
+  горячие клавиши. `↑`/`↓` листают кампании лишь при пустом поле.
+- **Кольцо фокуса** рисует `DrawMenu(..., caches, focus, now, ...)`: рамка
+  вкладки, поля или кнопки берётся из той же геометрии, что и попадание мыши
+  (`MenuFieldRect`), поэтому клик и отрисовка не расходятся.
+- **Метрики между кадрами.** `TextFieldCache` хранит x каждой границы code
+  point и пересчитывается только при смене текста; кэши живут в `App`
+  (`menu_field_caches_`, `chat_field_cache_`), а не в рендере.
+- **Мышь и IME.** Клик ставит каретку (`PlaceMenuCaret` + `CaretByteAt`),
+  `Shift+клик` продлевает выделение от якоря, двойной клик выделяет слово,
+  drag тянет выделение (`menu_field_dragging_`). I-beam включается по наведению
+  (`text_cursor_`, `arrow_cursor_`, `cursor_is_text_`), область IME —
+  `SDL_SetTextInputArea` под поле и сброс `nullptr` при снятии фокуса.
+- **Маска пароля** считается по code point (`CountCodePoints`): кириллица даёт
+  столько же звёздочек, сколько символов, а не байт.
+- **Чат.** `DrawLogPanel` получает `TextFieldState*`, `TextFieldCache&` и `now`
+  и рисует строку через `DrawTextField`. Приглашение «> » стоит вне рамки поля
+  (иначе рамка съедала промпт), длинная строка прокручивается
+  (`ClampFieldScroll`), а не уезжает за панель.
+- **Снятие фокуса** (`Esc`) — `BlurMenuFields`: `Blur()` сворачивает выделение,
+  рамка становится обычной, текст сохраняется.
+- Тесты: `TestFocusOrder`, `TestTextFieldState`, `TestMenuFocusChain` в
+  `tests/core_tests_ui_model.cpp`; обновлены `TestMenuModel` и `TestChatInput`.
+
+Проверено на живом окне (клиент 1280×720): `Tab`/`Shift+Tab` идут по цепочке,
+кольцо фокуса на вкладке и поле, клик ставит каретку в середину «7777»,
+`Ctrl+A` даёт плашку, `Delete` по выделению очищает поле, `Ctrl+V` вставляет из
+буфера, `Home`/`End`/`←`/`→`/`Backspace` двигают каретку, кириллица вставляется
+целиком, маска пароля по code point, предел порта (5 байт) режет вставку по
+целым символам, `Esc` снимает фокус; в чате — каретка в конце и в середине,
+`Home`, выделение, очистка, длинная строка со скроллом, отправка по `Enter`.
+
+**Осталось в фазе 2:** поля листа, условий, инспектора редактора и исторического
+журнала всё ещё живут на старых буферах (`edit_text_`, `token_edit_buffer_`,
+`conditions_dc_buffer_`, `history_query_`) с backspace в конец. Их перевод на
+`TextFieldState` — следующий шаг; поведение и лимиты не меняются.
 
 ## Фокус и клавиши (решения)
 

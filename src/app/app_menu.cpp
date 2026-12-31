@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -78,7 +78,6 @@ constexpr std::chrono::seconds kReconnectDelay{2};
 
 constexpr std::size_t kUndoDepth = 10;
 
-
 constexpr TokenId kHeroId = 1;
 
 constexpr TokenId kGoblinId = 2;
@@ -106,25 +105,219 @@ constexpr std::size_t kMaxLabelBytes = 64;
 
 #include "app/app_text.h"
 
-auto App::MenuTextBuffer() -> std::string* { return ActiveMenuText(menu_); }
-
-
-auto App::FocusNextMenuField(int direction) -> void {
-  menu_.active_field = NextMenuField(menu_.tab, menu_.active_field, direction);
+auto App::MenuLayoutNow(MenuLayout& layout) const -> bool {
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer_, window_width, window_height)) {
+    return false;
+  }
+  layout = ComputeMenuLayout(window_width, window_height, menu_.tab);
+  return true;
 }
 
+auto App::MenuFocusItemNow() const -> const MenuFocusItem* {
+  const std::span<const MenuFocusItem> chain = MenuFocusChain(menu_.tab);
+  if (!FocusIndexValid(menu_focus_, static_cast<int>(chain.size()))) {
+    return nullptr;
+  }
+  return &chain[static_cast<std::size_t>(menu_focus_)];
+}
+
+auto App::MenuFieldCacheFor(MenuField field) -> TextFieldCache* {
+  switch (field) {
+    case MenuField::kAddress:
+      return &menu_field_caches_.address;
+    case MenuField::kPort:
+      return &menu_field_caches_.port;
+    case MenuField::kName:
+      return &menu_field_caches_.name;
+    case MenuField::kPassword:
+      return &menu_field_caches_.password;
+    case MenuField::kNone:
+      break;
+  }
+  return nullptr;
+}
+
+auto App::BlurMenuFields() -> void {
+  for (const MenuField field : {MenuField::kAddress, MenuField::kPort,
+                                MenuField::kName, MenuField::kPassword}) {
+    TextFieldState* edit = MenuFieldEdit(menu_, field);
+    if (edit != nullptr) {
+      edit->Blur();
+    }
+  }
+  menu_.active_field = MenuField::kNone;
+  if (window_ != nullptr) {
+    // Окно IME без поля не показывается: композиция ушла вместе с фокусом.
+    SDL_SetTextInputArea(window_, nullptr, 0);
+  }
+}
+
+auto App::FocusMenuField(MenuField field) -> void {
+  TextFieldState* edit = MenuFieldEdit(menu_, field);
+  if (edit == nullptr) {
+    BlurMenuFields();
+    return;
+  }
+  for (const MenuField other : {MenuField::kAddress, MenuField::kPort,
+                                MenuField::kName, MenuField::kPassword}) {
+    if (other == field) {
+      continue;
+    }
+    if (TextFieldState* state = MenuFieldEdit(menu_, other); state != nullptr) {
+      state->Blur();
+    }
+  }
+  menu_.active_field = field;
+  edit->Focus(NowSeconds());
+  edit->scroll_x = 0.0F;
+  // Окно IME ставится под поле: иначе композиция всплывает в углу экрана.
+  MenuLayout layout{};
+  if (window_ == nullptr || !MenuLayoutNow(layout)) {
+    return;
+  }
+  const SDL_FRect rect = MenuFieldRect(layout, field);
+  SDL_Rect area{static_cast<int>(rect.x), static_cast<int>(rect.y),
+                static_cast<int>(rect.w), static_cast<int>(rect.h)};
+  SDL_SetTextInputArea(window_, &area, static_cast<int>(kTextFieldPaddingX));
+}
+
+auto App::SetMenuFocus(int index) -> void {
+  const std::span<const MenuFocusItem> chain = MenuFocusChain(menu_.tab);
+  if (!FocusIndexValid(index, static_cast<int>(chain.size()))) {
+    menu_focus_ = kNoFocus;
+    BlurMenuFields();
+    return;
+  }
+  menu_focus_ = index;
+  const MenuFocusItem& item = chain[static_cast<std::size_t>(index)];
+  if (item.field != MenuField::kNone) {
+    FocusMenuField(item.field);
+    return;
+  }
+  // Вкладка и кнопка действия поля не держат: фокус рисуется кольцом.
+  BlurMenuFields();
+}
+
+auto App::SwitchMenuTab(MenuTab tab) -> void {
+  menu_.tab = tab;
+  menu_.status.clear();
+  new_party_confirm_.Clear();
+  // Индекс вкладки в цепочке равен самой вкладке: фокус остаётся на ней.
+  SetMenuFocus(static_cast<int>(tab));
+}
+
+auto App::UpdateTextCursor(bool over_field) -> void {
+  if (over_field == cursor_is_text_) {
+    return;
+  }
+  SDL_Cursor* cursor = nullptr;
+  if (over_field) {
+    if (text_cursor_ == nullptr) {
+      text_cursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+    }
+    cursor = text_cursor_;
+  } else {
+    if (arrow_cursor_ == nullptr) {
+      arrow_cursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+    }
+    cursor = arrow_cursor_;
+  }
+  if (cursor == nullptr) {
+    return;
+  }
+  cursor_is_text_ = over_field;
+  SDL_SetCursor(cursor);
+}
+
+auto App::HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
+    -> bool {
+  const bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+  const bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+  switch (key.key) {
+    case SDLK_LEFT:
+      field.edit.MoveCaret(ctrl ? CaretMove::kWordLeft : CaretMove::kCharLeft,
+                           shift);
+      break;
+    case SDLK_RIGHT:
+      field.edit.MoveCaret(ctrl ? CaretMove::kWordRight : CaretMove::kCharRight,
+                           shift);
+      break;
+    case SDLK_HOME:
+      field.edit.MoveCaret(CaretMove::kHome, shift);
+      break;
+    case SDLK_END:
+      field.edit.MoveCaret(CaretMove::kEnd, shift);
+      break;
+    case SDLK_BACKSPACE:
+      if (ctrl) {
+        field.edit.DeleteWordBackward();
+      } else {
+        field.edit.DeleteBackward();
+      }
+      break;
+    case SDLK_DELETE:
+      if (ctrl) {
+        field.edit.DeleteWordForward();
+      } else {
+        field.edit.DeleteForward();
+      }
+      break;
+    case SDLK_A:
+      if (!ctrl) {
+        return false;
+      }
+      field.edit.SelectAll();
+      break;
+    case SDLK_C:
+      if (!ctrl || !field.edit.HasSelection()) {
+        return false;
+      }
+      (void)SDL_SetClipboardText(field.edit.SelectedText().c_str());
+      break;
+    case SDLK_X:
+      if (!ctrl || !field.edit.HasSelection()) {
+        return false;
+      }
+      (void)SDL_SetClipboardText(field.edit.SelectedText().c_str());
+      // Выделение стирается тем же путём, что и Backspace: без него
+      // Ctrl+X уносил бы лишний символ.
+      field.edit.DeleteBackward();
+      break;
+    case SDLK_V: {
+      if (!ctrl) {
+        return false;
+      }
+      char* clip = SDL_GetClipboardText();
+      if (clip == nullptr) {
+        return false;
+      }
+      field.edit.Insert(clip);
+      SDL_free(clip);
+      break;
+    }
+    default:
+      return false;
+  }
+  field.Touch(NowSeconds());
+  return true;
+}
 
 auto App::HandleMenuTextInput(const char* text) -> void {
   if (update_state_.mismatch_.has_value()) {
     return;  // под диалогом версий поля меню не редактируются
   }
-  std::string* buffer = MenuTextBuffer();
-  if (buffer == nullptr || text == nullptr) {
+  if (text == nullptr) {
     return;
   }
-  AppendUtf8(*buffer, text, MenuFieldLimit(menu_.active_field));
+  TextFieldState* edit = ActiveMenuEdit(menu_);
+  if (edit == nullptr) {
+    return;
+  }
+  edit->edit.Insert(text);
+  edit->Touch(NowSeconds());
 }
-
 
 auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
   // Диалог версий модальный: остальные клавиши до полей меню не доходят.
@@ -136,28 +329,35 @@ auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
     }
     return;
   }
-  // Стрелки и цифровой блок одинаково листают библиотеку кампаний.
+  // Поле в фокусе забирает клавиши правки раньше горячих клавиш меню: стрелки
+  // двигают каретку, Ctrl+A/C/X/V работают с выделением, а фокус переводит
+  // только Tab.
+  if (TextFieldState* edit = ActiveMenuEdit(menu_); edit != nullptr) {
+    if (HandleFieldKey(*edit, key)) {
+      return;
+    }
+  }
+  if (key.key == SDLK_TAB) {
+    const std::span<const MenuFocusItem> chain = MenuFocusChain(menu_.tab);
+    const FocusDirection direction = (key.mod & SDL_KMOD_SHIFT) != 0
+                                         ? FocusDirection::kBackward
+                                         : FocusDirection::kForward;
+    SetMenuFocus(
+        NextFocusIndex(menu_focus_, static_cast<int>(chain.size()), direction));
+    return;
+  }
+  // Стрелки и цифровой блок одинаково листают библиотеку кампаний. В поле эти
+  // клавиши ничего не делают: фокус переводит только Tab.
   const bool up = key.key == SDLK_UP || key.key == SDLK_KP_8 ||
                   key.scancode == SDL_SCANCODE_UP;
   const bool down = key.key == SDLK_DOWN || key.key == SDLK_KP_2 ||
                     key.scancode == SDL_SCANCODE_DOWN;
-  if (menu_.tab == MenuTab::kHost && (up || down)) {
+  if (menu_.tab == MenuTab::kHost && (up || down) &&
+      ActiveMenuEdit(menu_) == nullptr) {
     SelectCampaign(down ? 1 : -1);
-    menu_.active_field = MenuField::kNone;
     return;
   }
-  if (key.key == SDLK_LEFT || key.key == SDLK_RIGHT) {
-    menu_.tab = NextMenuTab(menu_.tab, key.key == SDLK_RIGHT ? 1 : -1);
-    menu_.active_field = MenuField::kNone;
-    menu_.status.clear();
-    new_party_confirm_.Clear();
-    return;
-  }
-  if (key.key == SDLK_TAB) {
-    FocusNextMenuField((key.mod & SDL_KMOD_SHIFT) != 0 ? -1 : 1);
-    return;
-  }
-  if (menu_.active_field == MenuField::kNone &&
+  if (ActiveMenuEdit(menu_) == nullptr &&
       (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) == 0) {
     const MenuCommand command =
         MenuCommandForChar(menu_.tab, static_cast<char>(key.key));
@@ -166,21 +366,29 @@ auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
       return;
     }
   }
-  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
-    SubmitMenu();
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER ||
+      key.key == SDLK_SPACE) {
+    const MenuFocusItem* item = MenuFocusItemNow();
+    // Вкладка в фокусе — кнопка: Enter и Space переключают на неё.
+    if (item != nullptr && item->field == MenuField::kNone && !item->action) {
+      SwitchMenuTab(item->tab);
+      return;
+    }
+    if (item != nullptr && item->action) {
+      SubmitMenu();
+      return;
+    }
+    // Без фокуса Space — обычная клавиша текста, а Enter запускает игру.
+    if (key.key != SDLK_SPACE) {
+      SubmitMenu();
+    }
     return;
   }
   if (key.key == SDLK_ESCAPE) {
-    menu_.active_field = MenuField::kNone;
-    return;
-  }
-  if (key.key == SDLK_BACKSPACE) {
-    if (std::string* buffer = MenuTextBuffer(); buffer != nullptr) {
-      EraseLastCodePoint(*buffer);
-    }
+    // Esc снимает фокус, но текст поля остаётся: игрок ничего не теряет.
+    SetMenuFocus(kNoFocus);
   }
 }
-
 
 auto App::HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void {
   if (button.button != SDL_BUTTON_LEFT || menu_.busy) {
@@ -223,55 +431,105 @@ auto App::HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void {
     }
   }
   if (PointInside(layout.host_tab, button.x, button.y)) {
-    menu_.tab = MenuTab::kHost;
-    menu_.active_field = MenuField::kNone;
-    menu_.status.clear();
+    SwitchMenuTab(MenuTab::kHost);
     return;
   }
   if (PointInside(layout.join_tab, button.x, button.y)) {
-    menu_.tab = MenuTab::kJoin;
-    menu_.active_field = MenuField::kNone;
-    menu_.status.clear();
+    SwitchMenuTab(MenuTab::kJoin);
     return;
   }
   if (PointInside(layout.editor_tab, button.x, button.y)) {
-    menu_.tab = MenuTab::kEditor;
-    menu_.active_field = MenuField::kNone;
-    menu_.status.clear();
+    SwitchMenuTab(MenuTab::kEditor);
     return;
   }
   if (PointInside(layout.action_button, button.x, button.y)) {
+    // Кнопка действия — последний виджет цепочки: клик ставит на неё фокус.
+    SetMenuFocus(static_cast<int>(MenuFocusChain(menu_.tab).size()) - 1);
     SubmitMenu();
     return;
   }
 
-  menu_.active_field = MenuField::kNone;
   if (menu_.tab == MenuTab::kHost) {
     if (party_mismatch_ && PointInside(layout.party_line, button.x, button.y)) {
       AcceptParty();
-    } else if (PointInside(layout.campaign_line, button.x, button.y)) {
-      SelectCampaign(1);
-    } else if (PointInside(layout.port_field, button.x, button.y)) {
-      menu_.active_field = MenuField::kPort;
-    } else if (PointInside(layout.password_field, button.x, button.y)) {
-      menu_.active_field = MenuField::kPassword;
+      return;
     }
-    return;
+    if (PointInside(layout.campaign_line, button.x, button.y)) {
+      SelectCampaign(1);
+      return;
+    }
   }
-  if (menu_.tab == MenuTab::kEditor) {
-    return;
+  if (menu_.tab != MenuTab::kEditor) {
+    for (const MenuField field : MenuFieldOrder(menu_.tab)) {
+      const SDL_FRect rect = MenuFieldRect(layout, field);
+      if (!PointInside(rect, button.x, button.y)) {
+        continue;
+      }
+      // Клик по полю ставит каретку туда, куда попал: Shift+клик продлевает
+      // выделение от якоря, двойной клик выделяет слово.
+      SetMenuFocus(MenuFocusIndexOf(menu_.tab, field));
+      const bool word = button.clicks >= 2;
+      PlaceMenuCaret(field, rect, button.x,
+                     (SDL_GetModState() & SDL_KMOD_SHIFT) != 0, word);
+      menu_field_dragging_ = !word;
+      return;
+    }
   }
-  if (PointInside(layout.address_field, button.x, button.y)) {
-    menu_.active_field = MenuField::kAddress;
-  } else if (PointInside(layout.port_field, button.x, button.y)) {
-    menu_.active_field = MenuField::kPort;
-  } else if (PointInside(layout.name_field, button.x, button.y)) {
-    menu_.active_field = MenuField::kName;
-  } else if (PointInside(layout.password_field, button.x, button.y)) {
-    menu_.active_field = MenuField::kPassword;
-  }
+  // Клик мимо виджетов снимает фокус; текст в полях остаётся.
+  SetMenuFocus(kNoFocus);
 }
 
+auto App::PlaceMenuCaret(MenuField field, const SDL_FRect& rect, float x,
+                         bool extend, bool select_word) -> void {
+  TextFieldState* edit = MenuFieldEdit(menu_, field);
+  TextFieldCache* cache = MenuFieldCacheFor(field);
+  if (edit == nullptr || cache == nullptr || text_ == nullptr) {
+    return;
+  }
+  const TextFieldView view{
+      .text = edit->edit.Text(),
+      .caret = edit->edit.Caret(),
+      .anchor = edit->edit.Anchor(),
+      .scroll_x = edit->scroll_x,
+      .focused = true,
+      .password = field == MenuField::kPassword,
+  };
+  const std::size_t caret = CaretByteAt(*cache, *text_, rect, view, x);
+  if (select_word) {
+    edit->edit.SelectWordAt(caret);
+  } else {
+    edit->edit.PlaceCaret(caret, extend);
+  }
+  edit->Touch(NowSeconds());
+}
+
+auto App::HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
+  MenuLayout layout{};
+  const bool has_layout = MenuLayoutNow(layout);
+  bool over_field = false;
+  if (has_layout && menu_.tab != MenuTab::kEditor && !menu_.busy) {
+    for (const MenuField field : MenuFieldOrder(menu_.tab)) {
+      if (PointInside(MenuFieldRect(layout, field), motion.x, motion.y)) {
+        over_field = true;
+        break;
+      }
+    }
+  }
+  UpdateTextCursor(over_field);
+  if (!menu_field_dragging_ || !has_layout ||
+      ActiveMenuEdit(menu_) == nullptr) {
+    return;
+  }
+  // Перетаскивание тянет выделение от якоря, поставленного нажатием.
+  PlaceMenuCaret(menu_.active_field, MenuFieldRect(layout, menu_.active_field),
+                 motion.x, true, false);
+}
+
+auto App::HandleMenuMouseUp(const SDL_MouseButtonEvent& button) -> void {
+  if (button.button == SDL_BUTTON_LEFT) {
+    menu_field_dragging_ = false;
+  }
+}
 
 auto App::MenuUpdateState() const -> MenuUpdate {
   MenuUpdate update;
@@ -325,7 +583,6 @@ auto App::MenuUpdateState() const -> MenuUpdate {
   return update;
 }
 
-
 auto App::MismatchInfo() const -> VersionMismatch {
   VersionMismatch info;
   info.host_protocol = kProtocolVersion;
@@ -343,7 +600,6 @@ auto App::MismatchInfo() const -> VersionMismatch {
   return info;
 }
 
-
 auto App::MenuMismatchState() const -> MenuMismatch {
   MenuMismatch dialog;
   if (!update_state_.mismatch_.has_value()) {
@@ -354,8 +610,9 @@ auto App::MenuMismatchState() const -> MenuMismatch {
   const bool mine_known = ParseVersion(DND_VERSION, mine);
   std::optional<Version> latest = mismatch.latest_version;
   std::uint32_t latest_protocol = mismatch.latest_protocol;
-  const UpdateStatus status =
-      update_state_.service_ != nullptr ? update_state_.service_->Status() : UpdateStatus{};
+  const UpdateStatus status = update_state_.service_ != nullptr
+                                  ? update_state_.service_->Status()
+                                  : UpdateStatus{};
   // Если хост не успел проверить манифест, подойдёт и результат своей
   // проверки: версия из релиза у обеих сторон одна и та же.
   if (!latest.has_value() && !status.manifest.url.empty()) {
@@ -390,7 +647,8 @@ auto App::MenuMismatchState() const -> MenuMismatch {
   switch (advice) {
     case UpdateAdvice::kUpdateMine:
       dialog.advice = std::string(strings::kMismatchAdviceUpdateMine);
-      if (update_state_.service_ == nullptr || !update_state_.service_->Enabled()) {
+      if (update_state_.service_ == nullptr ||
+          !update_state_.service_->Enabled()) {
         // Отключать обновления умеет developer build: только страница релизов.
         dialog.action = std::string(strings::kMismatchReleases);
         dialog.opens_releases = true;
@@ -407,7 +665,8 @@ auto App::MenuMismatchState() const -> MenuMismatch {
       break;
     case UpdateAdvice::kNewerAvailable:
       dialog.advice = std::string(strings::kMismatchAdviceNewer);
-      if (update_state_.service_ == nullptr || !update_state_.service_->Enabled()) {
+      if (update_state_.service_ == nullptr ||
+          !update_state_.service_->Enabled()) {
         dialog.action = std::string(strings::kMismatchReleases);
         dialog.opens_releases = true;
       } else if (status.manual_only) {
@@ -432,9 +691,7 @@ auto App::MenuMismatchState() const -> MenuMismatch {
   return dialog;
 }
 
-
 auto App::CloseMismatch() -> void { update_state_.mismatch_.reset(); }
-
 
 auto App::HandleMismatchAction() -> void {
   const MenuMismatch dialog = MenuMismatchState();
@@ -466,7 +723,6 @@ auto App::HandleMismatchAction() -> void {
   update_state_.service_->StartCheck();
 }
 
-
 auto App::SessionUpdateText() const -> std::string {
   if (update_state_.service_ == nullptr || !IsDm()) {
     return {};
@@ -481,7 +737,6 @@ auto App::SessionUpdateText() const -> std::string {
          FormatVersion(status.manifest.version) +
          std::string(strings::kUpdateSession);
 }
-
 
 auto App::HandleUpdateAction() -> void {
   if (update_state_.service_ == nullptr || in_game_) {
@@ -515,7 +770,6 @@ auto App::HandleUpdateAction() -> void {
   }
 }
 
-
 auto App::ApplyUpdate() -> void {
   if (update_state_.service_ == nullptr || in_game_) {
     return;
@@ -529,8 +783,8 @@ auto App::ApplyUpdate() -> void {
   overlay_saver_.Flush();
   update_state_.service_->MarkApplying();
   std::string error;
-  const bool installed = InstallDownloadedUpdate(update_state_.service_->BasePath(),
-                                                 status.manifest.files, error);
+  const bool installed = InstallDownloadedUpdate(
+      update_state_.service_->BasePath(), status.manifest.files, error);
   if (!installed) {
     SDL_Log("update install failed: %s", error.c_str());
     update_state_.service_->Fail(error);
@@ -548,7 +802,6 @@ auto App::ApplyUpdate() -> void {
   quit.type = SDL_EVENT_QUIT;
   SDL_PushEvent(&quit);
 }
-
 
 auto App::UpdatePlayersFromRoster(const std::vector<RosterEntry>& roster)
     -> void {
@@ -582,7 +835,6 @@ auto App::SelectPlayerToken(int row) -> void {
   }
 }
 
-
 auto App::HandleMenuCommand(MenuCommand command) -> void {
   switch (command) {
     case MenuCommand::kNewParty: {
@@ -604,7 +856,6 @@ auto App::HandleMenuCommand(MenuCommand command) -> void {
       break;
   }
 }
-
 
 auto App::SelectCampaign(int delta) -> void {
   if (campaign_files_.empty() || delta == 0) {
@@ -628,12 +879,10 @@ auto App::SelectCampaign(int delta) -> void {
   (void)LoadSelectedCampaign(LoadMode::kGame);
 }
 
-
 auto App::MarkPartyDirty() -> void {
   ++world_revision_;
   autosave_.MarkChanged(std::chrono::steady_clock::now());
 }
-
 
 auto App::CheckAutosave() -> void {
   const auto now = std::chrono::steady_clock::now();

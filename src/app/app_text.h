@@ -188,6 +188,12 @@ inline auto PointInside(const SDL_FRect& rect, float x, float y) -> bool {
          y < rect.y + rect.h;
 }
 
+// Монотонное время интерфейса в секундах: по нему мигает каретка и живут
+// таймеры подтверждений. Не путать с игровым временем сцены.
+inline auto NowSeconds() -> double {
+  return static_cast<double>(SDL_GetTicks()) / 1000.0;
+}
+
 // «0.3.0 (протокол 42)»: в диалоге версий нужны оба числа.
 
 inline auto VersionWithProtocol(const Version& version, std::uint32_t protocol)

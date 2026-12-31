@@ -414,7 +414,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
       if (!in_game_) {
         HandleMenuTextInput(event.text.text);
       } else if (chat_.Active()) {
-        chat_.Append(event.text.text);
+        chat_.Append(event.text.text, NowSeconds());
       }
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -435,7 +435,9 @@ auto App::HandleEvent(SDL_Event event) -> void {
       }
       break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
-      if (in_game_ && !chat_.Active()) {
+      if (!in_game_) {
+        HandleMenuMouseUp(event.button);
+      } else if (!chat_.Active()) {
         if (event.button.button == SDL_BUTTON_MIDDLE) {
           panning_ = false;
         } else if (event.button.button == SDL_BUTTON_LEFT) {
@@ -444,7 +446,9 @@ auto App::HandleEvent(SDL_Event event) -> void {
       }
       break;
     case SDL_EVENT_MOUSE_MOTION:
-      if (in_game_ && !chat_.Active()) {
+      if (!in_game_) {
+        HandleMenuMouseMotion(event.motion);
+      } else if (!chat_.Active()) {
         mouse_x_ = event.motion.x;
         mouse_y_ = event.motion.y;
         if (panning_) {
@@ -475,7 +479,7 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
   // Enter в режиме шаблона сразу готовит команду урона по области.
   if ((key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) && !chat_.Active() &&
       aoe_mode_ && options_.mode == AppMode::kHost) {
-    chat_.OpenWith("/aoe ");
+    chat_.OpenWith("/aoe ", NowSeconds());
     return;
   }
   if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
@@ -483,7 +487,7 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
       SubmitChat();
       chat_.Close();
     } else {
-      chat_.Open();
+      chat_.Open(NowSeconds());
     }
     return;
   }
@@ -509,9 +513,9 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     return;
   }
   if (chat_.Active()) {
-    if (key.key == SDLK_BACKSPACE) {
-      chat_.Backspace();
-    }
+    // Строка чата — обычное поле: стрелки, Home/End, Delete и буфер обмена
+    // работают по каретке, а не только backspace в конце.
+    (void)HandleFieldKey(chat_.Field(), key);
     return;
   }
   if ((key.mod & SDL_KMOD_CTRL) != 0 && key.key == SDLK_Z) {

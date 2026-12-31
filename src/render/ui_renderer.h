@@ -12,6 +12,7 @@
 #include "core/log_history.h"
 #include "core/log_line.h"
 #include "core/sheet.h"
+#include "core/text_field.h"
 #include "core/token.h"
 
 struct SDL_Renderer;
@@ -19,6 +20,7 @@ struct SDL_Renderer;
 namespace dnd {
 
 class TextRenderer;
+class TextFieldCache;
 
 // Сколько строк лога помещается в нижнюю панель.
 inline constexpr int kLogVisibleLines = 7;
@@ -38,11 +40,12 @@ auto RenderSize(SDL_Renderer* renderer, int& width, int& height) -> bool;
 // Нижняя панель с общим логом стола и строкой ввода чата. scroll — на
 // сколько строк прокручено вверх от самых свежих. hint — готовая контекстная
 // подсказка под строкой ввода (какие клавиши показать, решает App).
+// field — поле чата с кареткой и выделением; nullptr рисует строку как текст.
 // Возвращает верхнюю границу панели или 0, если она не нарисована.
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   const std::vector<LogLine>& lines, bool typing,
-                  const std::string& input, std::string_view hint, int scroll)
-    -> float;
+                  TextFieldState* field, TextFieldCache& cache, double now,
+                  std::string_view hint, int scroll) -> float;
 
 // Модальный журнал стола: строки session.log всех сессий, найденные по
 // запросу. matches — индексы в lines, scroll — на сколько строк прокручено

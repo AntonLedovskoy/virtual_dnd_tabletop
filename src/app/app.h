@@ -26,6 +26,7 @@
 #include "core/content_library.h"
 #include "core/delete_confirm.h"
 #include "core/editor_paint.h"
+#include "core/focus_order.h"
 #include "core/game_server.h"
 #include "core/local_transport.h"
 #include "core/log_history.h"
@@ -227,6 +228,32 @@ class App {
   auto HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void;
   auto HandleMenuTextInput(const char* text) -> void;
   auto HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void;
+  auto HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void;
+  auto HandleMenuMouseUp(const SDL_MouseButtonEvent& button) -> void;
+  // Каретка в поле меню по координате мыши: select_word — двойной клик,
+  // extend — Shift+клик и перетаскивание.
+  auto PlaceMenuCaret(MenuField field, const SDL_FRect& rect, float x,
+                      bool extend, bool select_word) -> void;
+  // Раскладка меню при текущем размере окна; false — размеров ещё нет.
+  [[nodiscard]] auto MenuLayoutNow(MenuLayout& layout) const -> bool;
+  // Фокус меню: индекс виджета в цепочке Tab. Поля экрана получают фокус
+  // только отсюда, поэтому одновременно сфокусировано не больше одного.
+  auto SetMenuFocus(int index) -> void;
+  auto FocusMenuField(MenuField field) -> void;
+  auto BlurMenuFields() -> void;
+  // Переключение вкладки: цепочка виджетов у неё другая, фокус встаёт на саму
+  // вкладку.
+  auto SwitchMenuTab(MenuTab tab) -> void;
+  // Виджет меню под фокусом; nullptr — фокуса нет.
+  [[nodiscard]] auto MenuFocusItemNow() const -> const MenuFocusItem*;
+  // Кэш метрик поля меню: адрес, порт, имя, пароль.
+  [[nodiscard]] auto MenuFieldCacheFor(MenuField field) -> TextFieldCache*;
+  // Правка однострочного поля по клавише: каретка, выделение, буфер обмена.
+  // true — клавиша обработана полем и дальше не идёт.
+  auto HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
+      -> bool;
+  // I-beam над полем ввода, стрелка в остальном окне.
+  auto UpdateTextCursor(bool over_field) -> void;
   // Баннер обновления в меню: что показать и что делает кнопка.
   [[nodiscard]] auto MenuUpdateState() const -> MenuUpdate;
   // Диалог несовпадения версий после отказа хоста: тексты и кнопки.
@@ -241,8 +268,6 @@ class App {
   auto HandleUpdateAction() -> void;
   // Автосейв кампании дописывается, затем exe подменяется и игра выходит.
   auto ApplyUpdate() -> void;
-  auto FocusNextMenuField(int direction) -> void;
-  auto MenuTextBuffer() -> std::string*;
   auto UpdatePlayersFromRoster(const std::vector<RosterEntry>& roster) -> void;
   // Клик по ростору выбирает персонажа игрока.
   auto SelectPlayerToken(int row) -> void;
@@ -454,6 +479,16 @@ class App {
   std::size_t campaign_index_ = 0;
 
   MenuState menu_;
+  // Фокус меню: индекс виджета в цепочке MenuFocusChain или kNoFocus.
+  int menu_focus_ = kNoFocus;
+  // Кэши метрик полей меню: TTF пересчитывается только при смене текста.
+  MenuFieldCaches menu_field_caches_;
+  // ЛКМ в поле тянет выделение до MOUSE_UP.
+  bool menu_field_dragging_ = false;
+  // Курсор окна: I-beam над полем ввода и стрелка в остальном меню.
+  SDL_Cursor* text_cursor_ = nullptr;
+  SDL_Cursor* arrow_cursor_ = nullptr;
+  bool cursor_is_text_ = false;
   std::vector<std::string> local_addresses_;
   std::vector<std::string> players_;
   // Владелец токенов для каждой строки ростера; пусто у DM.
@@ -581,6 +616,8 @@ class App {
   std::chrono::steady_clock::time_point connect_deadline_;
 
   ChatInput chat_;
+  // Кэш метрик строки чата: TTF не пересчитывается на каждый кадр каретки.
+  TextFieldCache chat_field_cache_;
 
   AutosaveTimer autosave_;
   // Автосейв пишет кампанию в отдельном потоке, чтобы кадр не ждал диск.

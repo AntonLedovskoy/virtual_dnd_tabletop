@@ -1,0 +1,236 @@
+#include "render/text_field.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/utf8.h"
+#include "render/shape_renderer.h"
+#include "render/text_renderer.h"
+
+namespace dnd {
+namespace {
+
+constexpr SDL_Color kFieldBackground{
+    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = SDL_ALPHA_OPAQUE};
+constexpr SDL_Color kFieldBorder{
+    .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+constexpr SDL_Color kFieldBorderFocused{
+    .r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+constexpr SDL_Color kFieldText{
+    .r = 0xdc, .g = 0xdc, .b = 0xe4, .a = SDL_ALPHA_OPAQUE};
+constexpr SDL_Color kFieldPlaceholder{
+    .r = 0x80, .g = 0x80, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+// Выделение читается и на тёмном фоне, и под белым текстом: полупрозрачная
+// плашка заметно светлее фона поля, но не глушит буквы.
+constexpr SDL_Color kFieldSelection{.r = 0x3a, .g = 0x62, .b = 0xa8, .a = 0xc8};
+constexpr SDL_Color kFieldCaret{
+    .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+
+auto MaskText(std::string_view value) -> std::string {
+  std::string mask;
+  mask.assign(CountCodePoints(value), '*');
+  return mask;
+}
+
+auto SetClip(SDL_Renderer* renderer, const SDL_FRect& area) -> void {
+  SDL_Rect clip{};
+  clip.x = static_cast<int>(std::floor(area.x));
+  clip.y = static_cast<int>(std::floor(area.y));
+  clip.w = std::max(0, static_cast<int>(std::ceil(area.w)));
+  clip.h = std::max(0, static_cast<int>(std::ceil(area.h)));
+  SDL_SetRenderClipRect(renderer, &clip);
+}
+
+auto ClearClip(SDL_Renderer* renderer) -> void {
+  SDL_SetRenderClipRect(renderer, nullptr);
+}
+
+}  // namespace
+
+auto TextFieldTextRect(const SDL_FRect& rect) -> SDL_FRect {
+  return SDL_FRect{
+      .x = rect.x + kTextFieldPaddingX,
+      .y = rect.y,
+      .w = std::max(0.0F, rect.w - (2.0F * kTextFieldPaddingX)),
+      .h = rect.h,
+  };
+}
+
+auto MeasureTextField(TextRenderer& text, std::string_view value, bool password)
+    -> TextFieldMetrics {
+  TextFieldMetrics metrics;
+  const std::size_t count = CountCodePoints(value);
+  metrics.boundary_x.reserve(count + 1);
+  metrics.boundary_byte.reserve(count + 1);
+  metrics.boundary_x.push_back(0.0F);
+  metrics.boundary_byte.push_back(0);
+
+  std::size_t offset = 0;
+  if (password) {
+    // Маска: все звёздочки одной ширины, поэтому x считается умножением.
+    const float star = text.Measure(std::string_view("*")).width;
+    for (std::size_t index = 1; index <= count; ++index) {
+      offset = NextCodePointStart(value, offset);
+      metrics.boundary_x.push_back(star * static_cast<float>(index));
+      metrics.boundary_byte.push_back(offset);
+    }
+    return metrics;
+  }
+  std::string prefix;
+  prefix.reserve(value.size());
+  while (offset < value.size()) {
+    const std::size_t next = NextCodePointStart(value, offset);
+    prefix.append(value.substr(offset, next - offset));
+    offset = next;
+    metrics.boundary_x.push_back(text.Measure(prefix).width);
+    metrics.boundary_byte.push_back(offset);
+  }
+  return metrics;
+}
+
+auto BoundaryIndexAtX(const TextFieldMetrics& metrics, float x) -> std::size_t {
+  if (metrics.boundary_x.empty()) {
+    return 0;
+  }
+  std::size_t best = 0;
+  for (std::size_t index = 0; index < metrics.boundary_x.size(); ++index) {
+    if (metrics.boundary_x[index] <= x) {
+      best = index;
+    } else {
+      break;
+    }
+  }
+  if (best + 1 < metrics.boundary_x.size()) {
+    const float left = metrics.boundary_x[best];
+    const float right = metrics.boundary_x[best + 1];
+    // Клик ближе к правой границе — каретка после символа, а не до него.
+    if (x - left > (right - left) / 2.0F) {
+      return best + 1;
+    }
+  }
+  return best;
+}
+
+auto BoundaryIndexOfByte(const TextFieldMetrics& metrics, std::size_t byte)
+    -> std::size_t {
+  for (std::size_t index = 0; index < metrics.boundary_byte.size(); ++index) {
+    if (metrics.boundary_byte[index] == byte) {
+      return index;
+    }
+  }
+  return metrics.boundary_byte.empty() ? 0 : metrics.boundary_byte.size() - 1;
+}
+
+auto TextFieldCache::Get(TextRenderer& text, std::string_view value,
+                         bool password) -> const TextFieldMetrics& {
+  if (!valid_ || password_ != password || text_ != value) {
+    metrics_ = MeasureTextField(text, value, password);
+    text_.assign(value);
+    password_ = password;
+    valid_ = true;
+  }
+  return metrics_;
+}
+
+auto TextFieldCache::Invalidate() -> void {
+  valid_ = false;
+  text_.clear();
+}
+
+auto DefaultTextFieldStyle() -> TextFieldStyle {
+  return TextFieldStyle{
+      .background = kFieldBackground,
+      .border = kFieldBorder,
+      .border_focused = kFieldBorderFocused,
+      .text = kFieldText,
+      .placeholder = kFieldPlaceholder,
+      .selection = kFieldSelection,
+      .caret = kFieldCaret,
+  };
+}
+
+auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
+                   TextFieldCache& cache, const SDL_FRect& rect,
+                   const TextFieldView& view, const TextFieldStyle& style)
+    -> void {
+  if (renderer == nullptr || text == nullptr) {
+    return;
+  }
+  if (rect.w <= 0.0F || rect.h <= 0.0F) {
+    return;
+  }
+  DrawPanelBox(renderer, rect, style.background,
+               view.focused ? style.border_focused : style.border,
+               kFieldRadius);
+  if (!view.label.empty()) {
+    text->Draw(view.label, rect.x, rect.y - 24.0F,
+               view.focused ? style.border_focused : style.placeholder, rect.w);
+  }
+
+  const SDL_FRect inner = TextFieldTextRect(rect);
+  const float line_height = text->LineHeight();
+  const float text_y = inner.y + ((inner.h - line_height) / 2.0F);
+  const std::string shown =
+      view.password ? MaskText(view.text) : std::string(view.text);
+
+  SetClip(renderer, inner);
+
+  const TextFieldMetrics* metrics = nullptr;
+  if (view.focused) {
+    metrics = &cache.Get(*text, view.text, view.password);
+    const std::size_t start = std::min(view.caret, view.anchor);
+    const std::size_t end = std::max(view.caret, view.anchor);
+    if (start != end) {
+      const std::size_t start_index = BoundaryIndexOfByte(*metrics, start);
+      const std::size_t end_index = BoundaryIndexOfByte(*metrics, end);
+      const float left =
+          inner.x - view.scroll_x + metrics->boundary_x[start_index];
+      const float right =
+          inner.x - view.scroll_x + metrics->boundary_x[end_index];
+      SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+      SDL_SetRenderDrawColor(renderer, style.selection.r, style.selection.g,
+                             style.selection.b, style.selection.a);
+      const SDL_FRect plate{
+          .x = left, .y = text_y, .w = right - left, .h = line_height};
+      SDL_RenderFillRect(renderer, &plate);
+      SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    }
+  }
+
+  if (shown.empty()) {
+    if (!view.placeholder.empty()) {
+      text->Draw(view.placeholder, inner.x, text_y, style.placeholder);
+    }
+  } else {
+    text->Draw(shown, inner.x - view.scroll_x, text_y, style.text);
+  }
+
+  if (view.focused && view.caret_visible && metrics != nullptr) {
+    const std::size_t caret_index =
+        BoundaryIndexOfByte(*metrics, std::min(view.caret, view.text.size()));
+    const float caret_x =
+        inner.x - view.scroll_x + metrics->boundary_x[caret_index];
+    SDL_SetRenderDrawColor(renderer, style.caret.r, style.caret.g,
+                           style.caret.b, style.caret.a);
+    const SDL_FRect caret{
+        .x = caret_x, .y = text_y, .w = kTextFieldCaretWidth, .h = line_height};
+    SDL_RenderFillRect(renderer, &caret);
+  }
+
+  ClearClip(renderer);
+}
+
+auto CaretByteAt(TextFieldCache& cache, TextRenderer& text,
+                 const SDL_FRect& rect, const TextFieldView& view, float px)
+    -> std::size_t {
+  const SDL_FRect inner = TextFieldTextRect(rect);
+  const TextFieldMetrics& metrics = cache.Get(text, view.text, view.password);
+  const float x = px - inner.x + view.scroll_x;
+  const std::size_t index = BoundaryIndexAtX(metrics, x);
+  if (index >= metrics.boundary_byte.size()) {
+    return view.text.size();
+  }
+  return metrics.boundary_byte[index];
+}
+
+}  // namespace dnd

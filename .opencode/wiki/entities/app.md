@@ -1,7 +1,7 @@
 ---
 title: Слой приложения (App)
 tags: [app, sdl, ui]
-sourceRefs: [src/app/app.h, src/app/app_text.h, src/app/strings.h, src/app/app_lifecycle.cpp, src/app/app_events.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_panels.cpp, src/app/app_ui.cpp]
+sourceRefs: [src/app/app.h, src/app/app_text.h, src/app/strings.h, src/app/app_lifecycle.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_panels.cpp, src/app/app_ui.cpp, src/core/text_field.h]
 lastReviewed: 2026-12-31
 ---
 
@@ -15,8 +15,9 @@ lastReviewed: 2026-12-31
 
 - `app.h` — публичный API `App` (не режется). Фаза 7 добавила композиции полей: `EditorState` (30), `UpdateState` (3), `SheetState` (9) и члены `editor_state_`/`update_state_`/`sheet_state_`.
 - 13 TU по доменам: `app_lifecycle`, `app_events`, `app_editor`, `app_editor_map`, `app_menu`, `app_sheet`, `app_panels`, `app_chat`, `app_net`, `app_session_log`, `app_campaign_save`, `app_party`, `app_ui`.
-- `app_text.h` — общие inline-хелперы домена (без `namespace dnd`: TU оборачивает include). Числовой ввод оттуда убран в `core/number_input`, ввод листа — в `core/sheet_update` (фаза 7b).
+- `app_text.h` — общие inline-хелперы домена (без `namespace dnd`: TU оборачивает include): `PointInside`, `NowSeconds`. Числовой ввод оттуда убран в `core/number_input`, ввод листа — в `core/sheet_update` (фаза 7b).
 - `strings.h` — все русские строки игрока.
+- Поля с кареткой: `menu_focus_` (индекс в `MenuFocusChain`), кэши метрик `menu_field_caches_`/`chat_field_cache_`, курсоры `text_cursor_`/`arrow_cursor_`, захват `menu_field_dragging_`. Состояние самого поля (`TextFieldState`) — в `core/text_field`.
 
 ## Правило тонких методов (фаза 7b)
 
