@@ -138,6 +138,9 @@ struct SheetState {
   std::size_t armor_row_ = 0;
   std::size_t weapon_scroll_ = 0;
   std::size_t armor_scroll_ = 0;
+  // Прокрутка содержимого страницы листа в пикселях: сетка листа просторная
+  // и целиком в панель не влезает.
+  float scroll_ = 0.0F;
   // Активное поле листа: каретка, выделение, прокрутка, стек отмены и состав
   // IME. Правила поля — валидатор AcceptSheetCandidate.
   TextFieldState edit_;
@@ -159,6 +162,7 @@ enum class ScrollbarTarget : std::uint8_t {
   kSheetWeapons = 9,
   kSheetArmors = 10,
   kChatSuggest = 11,
+  kSheetPage = 12,
 };
 
 class App {
@@ -316,6 +320,17 @@ class App {
   auto HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool;
   // ↑/↓ при открытой подсказке команд: выбор строки подсказки.
   auto HandleChatSuggestKey(const SDL_KeyboardEvent& key) -> bool;
+  // Строки подсказки для отрисовки и попадания мышью: имена команд с их
+  // коротким назначением в порядке совпадений.
+  [[nodiscard]] auto ChatSuggestView() const -> std::vector<ChatSuggestEntry>;
+  // Enter или клик по строке: выбранная команда подставляется в поле, строка
+  // остаётся активной. true — команда подставлена.
+  auto AcceptChatSuggest() -> bool;
+  // Клик по подсказке команд: строка под курсором выбирается и подставляется
+  // в поле. true — клик пришёлся на строку.
+  auto HandleChatSuggestClick(float x, float y) -> bool;
+  // Строка подсказки под курсором для подсветки наведения; nullopt — мимо.
+  auto UpdateChatSuggestHover(float x, float y) -> void;
   // Пересчитывает подсказку команд под текст поля чата и роль игрока.
   auto RefreshChatSuggest() -> void;
   // I-beam над полем ввода, стрелка в остальном окне.
@@ -391,6 +406,13 @@ class App {
   auto SheetEditFromText() -> void;
   auto SheetTextFromEdit() -> void;
   auto SelectSheetField(SheetField field) -> void;
+  // Прокрутка содержимого страницы листа в пикселях с упором в конец
+  // страницы: шапка и подсказка внизу панели остаются на месте.
+  auto ClampSheetScroll() -> void;
+  // Колесо над листом: шаг прокрутки страницы (кроме страницы снаряжения).
+  auto ScrollSheetPage(int direction) -> void;
+  // Сдвигает страницу так, чтобы активное поле с подписью было видно.
+  auto ScrollSheetToField() -> void;
   // Можно ли править текущее поле: не просмотр, не переключатель, не выведено
   // из характеристик и не максимум HP в авто-режиме.
   [[nodiscard]] auto CanEditSheetField() const -> bool;
@@ -711,6 +733,7 @@ class App {
   ScrollbarMetrics editor_scenes_scrollbar_;
   ScrollbarMetrics chat_suggest_scrollbar_;
   SheetEquipScrollbars sheet_scrollbars_;
+  ScrollbarMetrics sheet_page_scrollbar_;
   ScrollbarTarget scrollbar_drag_ = ScrollbarTarget::kNone;
   // На сколько пикселей курсор отстоит от верха бегунка при перетаскивании.
   float scrollbar_grab_dy_ = 0.0F;
@@ -746,6 +769,9 @@ class App {
   ChatHistory chat_history_;
   // Автодополнение команд чата: список под полем, пока строка начинается с «/».
   ChatSuggest chat_suggest_;
+  // Строка подсказки под курсором: своя, более тихая подсветка. Сбрасывается
+  // при каждом пересчёте подсказки и уходе курсора со строк.
+  std::optional<std::size_t> chat_suggest_hover_;
   // Кэш метрик строки чата: TTF не пересчитывается на каждый кадр каретки.
   TextFieldCache chat_field_cache_;
   // Кэш метрик активного поля листа (каретка, выделение, прокрутка).

@@ -9,12 +9,9 @@ namespace dnd {
 namespace {
 
 constexpr float kSheetLeftPad = 40.0F;
-constexpr float kSheetTopPad = 18.0F;
-constexpr float kSheetGridTop = 96.0F;
-constexpr float kSheetWideTop = 364.0F;
-constexpr float kSheetWideStep = 40.0F;
-// Заголовок страницы: строка вида и название блока идут шагом line + 6.
-constexpr float kSheetHeaderStep = 6.0F;
+// Запас под последней строкой содержимого: прокрутка не ставит её впритык к
+// подсказке внизу панели.
+constexpr float kSheetContentMargin = 12.0F;
 
 auto Inside(const SheetRect& rect, float px, float py) -> bool {
   return px >= rect.x && px <= rect.x + rect.w && py >= rect.y &&
@@ -41,8 +38,8 @@ auto WideRect(const SheetPanelLayout& panel, int row) -> SheetRect {
 
 }  // namespace
 
-auto ComputeSheetPanelLayout(float window_width, float window_height)
-    -> SheetPanelLayout {
+auto ComputeSheetPanelLayout(float window_width, float window_height,
+                             float scroll) -> SheetPanelLayout {
   SheetPanelLayout panel;
   panel.width = kSheetPanelWidth;
   panel.height = kSheetPanelHeight;
@@ -50,28 +47,93 @@ auto ComputeSheetPanelLayout(float window_width, float window_height)
   panel.y = (window_height - panel.height) / 2.0F;
   panel.left = panel.x + kSheetLeftPad;
   panel.content_width = panel.width - (2.0F * kSheetLeftPad);
+  panel.scroll = std::max(0.0F, scroll);
   return panel;
 }
 
+auto SheetViewport(const SheetPanelLayout& panel) -> SheetRect {
+  return SheetRect{
+      .x = panel.x,
+      .y = panel.y + kSheetViewportTop,
+      .w = panel.width,
+      .h = panel.height - kSheetViewportTop - kSheetFooterHeight,
+  };
+}
+
 auto SheetGridRow(const SheetPanelLayout& panel, int row) -> float {
-  return panel.y + kSheetGridTop + kSheetRowStep * static_cast<float>(row);
+  return panel.y + kSheetGridTop - panel.scroll +
+         (kSheetRowStep * static_cast<float>(row));
 }
 
 auto SheetWideRow(const SheetPanelLayout& panel, int row) -> float {
-  return panel.y + kSheetWideTop + kSheetWideStep * static_cast<float>(row);
+  return panel.y + kSheetWideTop - panel.scroll +
+         (kSheetWideStep * static_cast<float>(row));
 }
 
 auto SheetColumn(const SheetPanelLayout& panel, int column) -> float {
-  return panel.left + kSheetColumnStep * static_cast<float>(column);
+  return panel.left + (kSheetColumnStep * static_cast<float>(column));
+}
+
+auto SheetContentBottom(SheetField page_field, float line_height,
+                        std::size_t known_spells) -> float {
+  const SheetPage page = SheetPageOf(page_field);
+  if (page == SheetPage::kMain) {
+    return kSheetWideTop + (5.0F * kSheetWideStep) + kSheetFieldHeight +
+           kSheetContentMargin;
+  }
+  if (page == SheetPage::kAbilities) {
+    // Под сеткой (строки 0..3) три строки производных значений в строке 4.
+    const float info_top = kSheetGridTop + (4.0F * kSheetRowStep);
+    return info_top + (3.0F * line_height) + 6.0F + kSheetContentMargin;
+  }
+  if (page == SheetPage::kSpells) {
+    const SheetSpellsLayout spells =
+        ComputeSheetSpellsLayout(SheetPanelLayout{}, line_height, known_spells);
+    return spells.list.y + spells.list.h + kSheetContentMargin;
+  }
+  // Снаряжение: два списка каталога и под ними три строки свойств.
+  const SheetEquipLayout equip =
+      ComputeSheetEquipLayout(SheetPanelLayout{}, line_height);
+  return equip.rows_top + equip.list_height + 8.0F +
+         (3.0F * (line_height + 2.0F)) + kSheetContentMargin;
+}
+
+auto SheetMaxScroll(const SheetPanelLayout& panel, SheetField page_field,
+                    float line_height, std::size_t known_spells) -> float {
+  const float viewport_height =
+      panel.height - kSheetViewportTop - kSheetFooterHeight;
+  const float content_height =
+      SheetContentBottom(page_field, line_height, known_spells) -
+      kSheetViewportTop;
+  return std::max(0.0F, content_height - viewport_height);
+}
+
+auto SheetScrollForField(const SheetPanelLayout& panel, SheetField page_field,
+                         SheetField field, float line_height,
+                         std::size_t known_spells) -> float {
+  const std::optional<SheetRect> rect =
+      SheetFieldRect(panel, page_field, field, line_height, known_spells);
+  if (!rect.has_value()) {
+    return panel.scroll;
+  }
+  const SheetRect viewport = SheetViewport(panel);
+  const float label_top = rect->y - kSheetLabelOffset;
+  float scroll = panel.scroll;
+  if (label_top < viewport.y) {
+    scroll -= viewport.y - label_top;
+  } else if (rect->y + rect->h > viewport.y + viewport.h) {
+    scroll += rect->y + rect->h - (viewport.y + viewport.h);
+  }
+  return std::clamp(
+      scroll, 0.0F,
+      SheetMaxScroll(panel, page_field, line_height, known_spells));
 }
 
 auto ComputeSheetSpellsLayout(const SheetPanelLayout& panel, float line_height,
                               std::size_t known_spells) -> SheetSpellsLayout {
-  // Такой же путь курсора, как у отрисовки: заголовок страницы, строка вида,
-  // название блока, поле ячеек, подсказка, подпись списка и сами строки.
-  float y = panel.y + kSheetTopPad;
-  y += line_height + kSheetHeaderStep;
-  y += line_height + 10.0F;
+  // Строка пути та же, что у отрисовки: поле ячеек от верха сетки, под ним
+  // подсказка о формате, подпись списка и сами строки до поля id.
+  float y = panel.y + kSheetGridTop - panel.scroll;
   SheetSpellsLayout out;
   out.slots = SheetRect{
       .x = panel.left,
@@ -192,12 +254,13 @@ auto SheetFieldRect(const SheetPanelLayout& panel, SheetField page_field,
 }
 
 auto SheetFieldAt(float window_width, float window_height, float line_height,
-                  SheetField page_field, std::size_t known_spells, float px,
-                  float py) -> std::optional<SheetFieldHit> {
+                  SheetField page_field, std::size_t known_spells, float scroll,
+                  float px, float py) -> std::optional<SheetFieldHit> {
   const SheetPanelLayout panel =
-      ComputeSheetPanelLayout(window_width, window_height);
-  if (px < panel.x || px > panel.x + panel.width || py < panel.y ||
-      py > panel.y + panel.height) {
+      ComputeSheetPanelLayout(window_width, window_height, scroll);
+  const SheetRect viewport = SheetViewport(panel);
+  if (px < panel.x || px > panel.x + panel.width || py < viewport.y ||
+      py > viewport.y + viewport.h) {
     return std::nullopt;
   }
   const SheetPage page = SheetPageOf(page_field);
@@ -259,6 +322,8 @@ auto SheetFieldAt(float window_width, float window_height, float line_height,
 auto ComputeSheetEquipLayout(const SheetPanelLayout& panel, float line_height)
     -> SheetEquipLayout {
   SheetEquipLayout layout;
+  // lists_top опирается на верх сетки старой плотной разметки: заголовок
+  // колонок стоит чуть выше первой строки.
   layout.lists_top = SheetGridRow(panel, 0) - 18.0F;
   layout.rows_top = layout.lists_top + line_height + 4.0F;
   layout.left_x = panel.left;

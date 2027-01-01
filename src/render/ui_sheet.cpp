@@ -36,18 +36,18 @@ namespace dnd {
 namespace {
 // Поле листа рисуется общим виджетом поля ввода: активное — с кареткой,
 // выделением и прокруткой, неактивное — только показом значения; под курсором
-// рамка и подпись светлее. Подпись стоит на 20 px выше рамки, как требует
-// плотная сетка листа.
+// рамка и подпись светлее. Подпись стоит на kSheetLabelOffset выше рамки,
+// как требует сетка листа.
 auto DrawSheetField(SDL_Renderer* renderer, TextRenderer* text,
                     TextFieldCache& cache, double now, const SDL_FRect& rect,
                     const std::string& label, const std::string& value,
                     bool active, bool hovered, TextFieldState* edit) -> void {
   TextFieldState* field =
       (edit != nullptr && active && edit->focused) ? edit : nullptr;
-  DrawFieldWidget(
-      renderer, text, cache, rect, field, value, now,
-      TextFieldWidgetOptions{
-          .hovered = hovered, .label = label, .label_offset = 20.0F});
+  DrawFieldWidget(renderer, text, cache, rect, field, value, now,
+                  TextFieldWidgetOptions{.hovered = hovered,
+                                         .label = label,
+                                         .label_offset = kSheetLabelOffset});
 }
 }  // namespace
 
@@ -57,9 +57,13 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     TextFieldState* edit, TextFieldCache& cache, double now,
                     std::optional<SheetField> hovered,
                     const SheetEquipView& equipment,
-                    SheetEquipScrollbars* scrollbars) -> void {
+                    SheetEquipScrollbars* scrollbars, float scroll,
+                    ScrollbarMetrics* page_scrollbar) -> void {
   if (scrollbars != nullptr) {
     *scrollbars = SheetEquipScrollbars{};
+  }
+  if (page_scrollbar != nullptr) {
+    *page_scrollbar = ScrollbarMetrics{};
   }
   if (renderer == nullptr || text == nullptr) {
     return;
@@ -69,8 +73,9 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (!RenderSize(renderer, window_width, window_height)) {
     return;
   }
-  const SheetPanelLayout panel_layout = ComputeSheetPanelLayout(
-      static_cast<float>(window_width), static_cast<float>(window_height));
+  const SheetPanelLayout panel_layout =
+      ComputeSheetPanelLayout(static_cast<float>(window_width),
+                              static_cast<float>(window_height), scroll);
   const float x = panel_layout.x;
   const float y = panel_layout.y;
   const float width = panel_layout.width;
@@ -105,6 +110,55 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                  std::string(strings::kSheetXp) + " " +
                  std::to_string(token.xp),
              left, cursor_y, kHintText, content_width);
+
+  // Шапка и подсказка внизу панели стоят на месте, содержимое страницы
+  // листается между ними: поля и строки рисуются под общим клипом области
+  // прокрутки, чтобы верх и низ не вылезали на шапку и подсказку.
+  const SheetRect viewport = SheetViewport(panel_layout);
+  const SDL_Rect clip{
+      .x = static_cast<int>(std::floor(viewport.x)),
+      .y = static_cast<int>(std::floor(viewport.y)),
+      .w = static_cast<int>(std::ceil(viewport.w)),
+      .h = static_cast<int>(std::ceil(viewport.h)),
+  };
+  SDL_SetRenderClipRect(renderer, &clip);
+  // Общий хвост страницы: снять клип, подсказки внизу и полоса прокрутки
+  // содержимого (нужна, только когда строки не умещаются в окно).
+  const auto finish_page = [&]() -> void {
+    SDL_SetRenderClipRect(renderer, nullptr);
+    if (read_only) {
+      text->Draw(std::string(equipment_page ? strings::kSheetEquipViewHint
+                                            : strings::kSheetViewHint),
+                 left, y + height - 30.0F, kHintText, content_width);
+    } else if (equipment_page) {
+      text->Draw(std::string(strings::kSheetEquipHint), left,
+                 y + height - 28.0F, kHintText, content_width);
+    } else {
+      if (page == SheetPage::kMain) {
+        // Отдельная строка: 0 в «Дальности» — ближний бой на 1 клетку.
+        text->Draw(std::string(strings::kSheetRangeHint), left,
+                   y + height - 48.0F, kHintText, content_width);
+      } else if (page == SheetPage::kSpells) {
+        text->Draw("Enter — добавить заклинание по id в книгу токена", left,
+                   y + height - 48.0F, kHintText, content_width);
+      }
+      text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
+                 kHintText, content_width);
+    }
+    const float content_height =
+        SheetContentBottom(active, line_height, token.spells.size()) -
+        kSheetViewportTop;
+    const ScrollbarMetrics bar = ComputeScrollbar(
+        static_cast<std::size_t>(std::ceil(content_height)),
+        static_cast<std::size_t>(std::ceil(viewport.h)),
+        static_cast<std::size_t>(std::lround(panel_layout.scroll)),
+        x + width - kScrollbarWidth - 12.0F, viewport.y, kScrollbarWidth,
+        viewport.h);
+    DrawScrollbar(renderer, bar);
+    if (page_scrollbar != nullptr) {
+      *page_scrollbar = bar;
+    }
+  };
 
   // Сетка и широкие строки: границы полей знает core/sheet_layout, чтобы
   // клик мышью попадал в ту же рамку, что и отрисовка.
@@ -211,25 +265,13 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                fields.skill);
     draw_named(SheetField::kProficiencies,
                std::string(strings::kSheetProficiencies), fields.proficiencies);
-
-    if (read_only) {
-      text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
-                 kHintText, content_width);
-    } else {
-      // Отдельная строка: 0 в «Дальности» — ближний бой на 1 клетку.
-      text->Draw(std::string(strings::kSheetRangeHint), left,
-                 y + height - 48.0F, kHintText, content_width);
-      text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
-                 kHintText, content_width);
-    }
+    finish_page();
     return;
   }
 
   // Страница «Заклинания» (10.3): текст ячеек, список известных и ввод id для
   // добавления в книгу. Сотворение и уровень ячейки — панель Z и /cast.
   if (page == SheetPage::kSpells) {
-    text->Draw(std::string(strings::kSpellbookTitle) + " — " + token.name, left,
-               cursor_y, kAuthorText, content_width);
     const SheetSpellsLayout spells_layout = ComputeSheetSpellsLayout(
         panel_layout, line_height, token.spells.size());
     const SDL_FRect slots_field{spells_layout.slots.x, spells_layout.slots.y,
@@ -270,16 +312,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     draw_field(list_field, std::string(strings::kSpellListLabel) + " id",
                fields.spell_list_raw, highlighted(SheetField::kSpellList),
                hovered_field(SheetField::kSpellList));
-    cursor_y += kSheetFieldHeight + 10.0F;
-    if (read_only) {
-      text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
-                 kHintText, content_width);
-    } else {
-      text->Draw("Enter — добавить заклинание по id в книгу токена", left,
-                 y + height - 48.0F, kHintText, content_width);
-      text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
-                 kHintText, content_width);
-    }
+    finish_page();
     return;
   }
 
@@ -416,9 +449,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
     if (!detail.empty()) {
       text->Draw(detail, left, info_y, kHintText, content_width);
     }
-    text->Draw(std::string(read_only ? strings::kSheetEquipViewHint
-                                     : strings::kSheetEquipHint),
-               left, y + height - 28.0F, kHintText, content_width);
+    finish_page();
     return;
   }
   // спасбросками. Под ними — производные значения по текущим полям, чтобы
@@ -479,7 +510,8 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
              std::string(strings::kSheetSaveProficiencies),
              fields.save_proficiencies);
 
-  auto info_y = y + 356.0F;
+  // Производные значения идут четвёртой строкой сетки, под полями.
+  auto info_y = grid_row(4);
   std::string modifiers = std::string(strings::kSheetModifiers) + ":";
   for (const Ability ability :
        {Ability::kStrength, Ability::kDexterity, Ability::kConstitution,
@@ -504,13 +536,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                  std::string(strings::kSheetFeet),
              left, info_y, kHintText, content_width);
 
-  if (read_only) {
-    text->Draw(std::string(strings::kSheetViewHint), left, y + height - 30.0F,
-               kHintText, content_width);
-  } else {
-    text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
-               kHintText, content_width);
-  }
+  finish_page();
 }
 
 }  // namespace dnd

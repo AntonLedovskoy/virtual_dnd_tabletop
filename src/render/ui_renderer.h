@@ -78,15 +78,27 @@ struct ChatSuggestEntry {
   std::string_view purpose;
 };
 
+// Строка автодополнения чата под точкой: индекс в полном списке совпадений
+// (строка окна). nullopt — мимо строк (подсказка, рамка, панель закрыта).
+// Геометрия та же, что у DrawChatSuggestPanel, чтобы клик и наведение
+// попадали в ту же строку, что и подсветка.
+auto ChatSuggestRowAt(SDL_Renderer* renderer, TextRenderer* text,
+                      const std::vector<ChatSuggestEntry>& entries,
+                      std::size_t first_row, float field_top, float px,
+                      float py) -> std::optional<std::size_t>;
+
 // Список автодополнения команд прямо над полем ввода чата: field_top — верх
 // рамки поля (ChatInputTop), entries — уже отфильтрованные видимые команды,
 // selected — выбранная строка, first_row — первая строка окна (не больше
-// kChatSuggestVisibleRows строк). scrollbar, если задан, получает геометрию
-// нарисованной полосы прокрутки: длинный список листается, короткий — нет.
+// kChatSuggestVisibleRows строк), hovered — строка под курсором (своя, более
+// тихая подсветка; выбранная строка ярче). scrollbar, если задан, получает
+// геометрию нарисованной полосы прокрутки: длинный список листается,
+// короткий — нет.
 auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
                           const std::vector<ChatSuggestEntry>& entries,
                           std::size_t selected, std::size_t first_row,
                           float field_top,
+                          std::optional<std::size_t> hovered = std::nullopt,
                           ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Модальный журнал стола: строки session.log всех сессий, найденные по
@@ -178,14 +190,19 @@ struct SheetEquipScrollbars {
 // поля не подсвечиваются и не редактируются. Страница выводится из active:
 // «Основное», «Характеристики» или «Снаряжение». edit — поле активного поля
 // листа с кареткой и выделением; nullptr или снятый фокус рисует простое
-// поле. hovered — поле под курсором: рамка и подпись светлее.
+// поле. hovered — поле под курсором: рамка и подпись светлее. scroll —
+// прокрутка содержимого страницы в пикселях (шапка и подсказка внизу
+// стоят на месте); page_scrollbar, если задан, получает геометрию полосы
+// прокрутки содержимого для мыши.
 auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token& token, SheetField active,
                     const SheetText& fields, bool read_only,
                     TextFieldState* edit, TextFieldCache& cache, double now,
                     std::optional<SheetField> hovered = std::nullopt,
                     const SheetEquipView& equipment = {},
-                    SheetEquipScrollbars* scrollbars = nullptr) -> void;
+                    SheetEquipScrollbars* scrollbars = nullptr,
+                    float scroll = 0.0F,
+                    ScrollbarMetrics* page_scrollbar = nullptr) -> void;
 
 // Модальный список бестиария. warning — проблема файла контента: строкой в
 // шапке панели, пустая строка — всё прочитано. first_row — первая строка

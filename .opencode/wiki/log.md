@@ -1,8 +1,17 @@
 ---
 title: Журнал
 tags: [wiki]
-lastReviewed: 2026-12-31
+lastReviewed: 2027-01-01
 ---
+
+## [2027-01-01] ingest | Этап 11.17: наведение и клик в подсказке команд; лист: отступы и прокрутка страницы — ГОТОВО
+
+- Подсказка команд: раскладка панели — `ComputeChatSuggestLayout` (`src/render/ui_chat.cpp`), `ChatSuggestRowAt` — строка полного списка под курсором; `DrawChatSuggestPanel` принимает `std::optional<std::size_t> hovered` (наведение тише выбранной строки). `ChatSuggest::Select(index)` выбирает строку и подтягивает окно (`FollowRow`); в `App` — `chat_suggest_hover_`, `UpdateChatSuggestHover`, `ChatSuggestView`/`AcceptChatSuggest` (общие для `Enter` и клика), `HandleChatSuggestClick` (клик выбирает и подставляет команду). Hover сбрасывается при правке текста, колесе и прокрутке полосы.
+- Лист: `kSheetRowStep`/`kSheetWideStep` 44/40 → 56 px, подпись на `kSheetLabelOffset` 20 px над рамкой — подписи больше не наезжают на строку выше. Прокрутка содержимого страницы в пикселях: `SheetPanelLayout::scroll`, `SheetViewport` между `kSheetViewportTop` 72 и `kSheetFooterHeight` 56, `SheetContentBottom`/`SheetMaxScroll`/`SheetScrollForField`, `scroll` в `SheetFieldRect`/`SheetFieldAt`/`ComputeSheetSpellsLayout`. `DrawSheetPanel` рисует содержимое под `SDL_SetRenderClipRect` и отдаёт `ScrollbarMetrics` полосы страницы; `text_field.cpp` сужает клип поля до внешнего клипа и восстанавливает его (`CurrentClip`/`SetClip`).
+- Состояние: `SheetState::scroll_`, `ScrollbarTarget::kSheetPage = 12`, `sheet_page_scrollbar_`; колесо листает страницу (кроме снаряжения), `ApplyScrollbarOffset` для `kSheetPage` трактует offset как пиксели; `SelectSheetField` при смене страницы сбрасывает прокрутку и зовёт `ScrollSheetToField`, `ClampSheetScroll` держит её в `SheetMaxScroll`.
+- Тесты: `TestSheetLayout` (шаг строк, `SheetMaxScroll`, прокрутка двигает сетку и попадание, центр каждого поля после доводки в окно), `TestChatSuggest` (`Select`).
+- Проверка: `.\build.bat` — ок; `ctest --test-dir .build/debug --output-on-failure` — 2/2; `clang-tidy` по изменённым файлам чистый (база репозитория шумная); живой GUI: в подсказке строка под курсором подсвечена тише выбранной (`/armor`), клик по третьей строке подставил `/cast` и закрыл список; в листе строки разнесены, колесо и клик по дорожке листают страницу до «Владений навыками».
+- Документы: `PLAN.md` §11.17 (готово), заголовок этапа 11 (11.15–11.17 готовы), «Порядок работ» п. 14; `AGENTS.md` (hover/клик подсказки, отступы и прокрутка листа); `README.md` (клик в подсказке, прокрутка листа); `concepts/ui-input-widgets.md` (строка фазы 10), `entities/render.md`, `entities/app.md`, `index.md` (описание, Sizes). Версии форматов и протокола не тронуты.
 
 ## [2026-12-31] ingest | Этап 11.15: полоса в подсказке команд и выбор поля листа мышью — ГОТОВО
 

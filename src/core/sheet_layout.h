@@ -12,12 +12,23 @@ namespace dnd {
 // расходились. Числа берутся из одних констант, разметка не зависит от SDL.
 inline constexpr float kSheetPanelWidth = 640.0F;
 inline constexpr float kSheetPanelHeight = 640.0F;
-// Сетка из трёх колонок шагом 44 при высоте поля 24: метка рисуется на
-// 20 px выше рамки и укладывается в промежуток.
-inline constexpr float kSheetRowStep = 44.0F;
+// Сетка из трёх колонок шагом 56 при высоте поля 24: метка рисуется на
+// 20 px выше рамки, между рамкой строки и меткой следующей строки остаётся
+// свободный промежуток, и строки не наезжают друг на друга.
+inline constexpr float kSheetRowStep = 56.0F;
 inline constexpr float kSheetFieldHeight = 24.0F;
+inline constexpr float kSheetLabelOffset = 20.0F;
 inline constexpr float kSheetColumnWidth = 174.0F;
 inline constexpr float kSheetColumnStep = 193.0F;
+// Верх сетки и широких строк от верха панели: шесть строк сетки (поля 0..5),
+// под ними шесть широких строк на всю ширину содержимого.
+inline constexpr float kSheetGridTop = 96.0F;
+inline constexpr float kSheetWideTop = kSheetGridTop + (6.0F * kSheetRowStep);
+inline constexpr float kSheetWideStep = 56.0F;
+// Шапка панели (заголовок и строка сводки) и подсказка внизу не листаются:
+// содержимое страницы прокручивается между ними.
+inline constexpr float kSheetViewportTop = 72.0F;
+inline constexpr float kSheetFooterHeight = 56.0F;
 // Сколько известных заклинаний видно в списке страницы «Заклинания».
 inline constexpr std::size_t kSheetSpellListVisibleRows = 12;
 
@@ -29,7 +40,8 @@ struct SheetRect {
   float h = 0.0F;
 };
 
-// Панель листа: центр окна, левый край содержимого и его ширина.
+// Панель листа: центр окна, левый край содержимого, его ширина и прокрутка
+// содержимого страницы в пикселях (0 — страница показана с начала).
 struct SheetPanelLayout {
   float x = 0.0F;
   float y = 0.0F;
@@ -37,11 +49,17 @@ struct SheetPanelLayout {
   float height = 0.0F;
   float left = 0.0F;
   float content_width = 0.0F;
+  float scroll = 0.0F;
 };
 
 [[nodiscard]] auto ComputeSheetPanelLayout(float window_width,
-                                           float window_height)
+                                           float window_height,
+                                           float scroll = 0.0F)
     -> SheetPanelLayout;
+
+// Видимая область содержимого: между шапкой и подсказкой внизу панели.
+// Полосы прокрутки и клип полей опираются на неё.
+[[nodiscard]] auto SheetViewport(const SheetPanelLayout& panel) -> SheetRect;
 
 // Строка сетки (три колонки) и широкая строка (на всю ширину содержимого)
 // от верха панели. Ими пользуются и поля, и свободные подписи страницы.
@@ -51,6 +69,23 @@ struct SheetPanelLayout {
     -> float;
 [[nodiscard]] auto SheetColumn(const SheetPanelLayout& panel, int column)
     -> float;
+
+// Нижняя граница содержимого страницы при scroll = 0, от верха панели:
+// по ней считается прокрутка («добавить скролбар по необходимости»).
+[[nodiscard]] auto SheetContentBottom(SheetField page_field, float line_height,
+                                      std::size_t known_spells) -> float;
+
+// Наибольшая прокрутка страницы в пикселях: 0 — содержимое влезает целиком.
+[[nodiscard]] auto SheetMaxScroll(const SheetPanelLayout& panel,
+                                  SheetField page_field, float line_height,
+                                  std::size_t known_spells) -> float;
+
+// Прокрутка, при которой поле вместе с подписью над ним видно целиком:
+// выбор клавишами приводит страницу к активному полю.
+[[nodiscard]] auto SheetScrollForField(const SheetPanelLayout& panel,
+                                       SheetField page_field, SheetField field,
+                                       float line_height,
+                                       std::size_t known_spells) -> float;
 
 // Страница «Заклинания»: поле ячеек и поле ввода id под списком известных.
 // Позиция списка зависит от высоты строки текста и числа заклинаний (не
@@ -77,11 +112,13 @@ struct SheetFieldHit {
   SheetRect rect{};
 };
 
-// Поле листа под точкой на текущей странице; nullopt — мимо полей (заголовок,
-// пустое место панели или страница снаряжения).
+// Поле листа под точкой на текущей странице; nullopt — мимо полей (шапка,
+// подсказка, пустое место панели или страница снаряжения). scroll — та же
+// прокрутка, что и у отрисовки.
 [[nodiscard]] auto SheetFieldAt(float window_width, float window_height,
                                 float line_height, SheetField page_field,
-                                std::size_t known_spells, float px, float py)
+                                std::size_t known_spells, float scroll,
+                                float px, float py)
     -> std::optional<SheetFieldHit>;
 
 // Страница «Снаряжение»: две колонки списков каталога.

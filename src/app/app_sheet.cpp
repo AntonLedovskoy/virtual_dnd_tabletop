@@ -141,6 +141,7 @@ auto App::OpenSheet() -> void {
   sheet_state_.armor_row_ = 0;
   sheet_state_.weapon_scroll_ = 0;
   sheet_state_.armor_scroll_ = 0;
+  sheet_state_.scroll_ = 0.0F;
   LoadSheetFields(*token);
   SheetEditFromText();
 }
@@ -207,8 +208,83 @@ auto App::SheetTextFromEdit() -> void {
 }
 
 auto App::SelectSheetField(SheetField field) -> void {
+  // У каждой страницы своя высота: смена страницы начинает её с начала, а
+  // затем прокрутка доводит активное поле до видимой области.
+  if (SheetPageOf(field) != SheetPageOf(sheet_state_.field_)) {
+    sheet_state_.scroll_ = 0.0F;
+  }
   sheet_state_.field_ = field;
   SheetEditFromText();
+  ScrollSheetToField();
+}
+
+auto App::ClampSheetScroll() -> void {
+  if (!sheet_state_.active_ || renderer_ == nullptr || text_ == nullptr) {
+    sheet_state_.scroll_ = 0.0F;
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer_, window_width, window_height) ||
+      window_width <= 0 || window_height <= 0) {
+    sheet_state_.scroll_ = 0.0F;
+    return;
+  }
+  const SheetPanelLayout panel = ComputeSheetPanelLayout(
+      static_cast<float>(window_width), static_cast<float>(window_height));
+  const Token* token = SheetToken();
+  const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
+  const float max_scroll = SheetMaxScroll(panel, sheet_state_.field_,
+                                          text_->LineHeight(), known_spells);
+  sheet_state_.scroll_ = std::clamp(sheet_state_.scroll_, 0.0F, max_scroll);
+}
+
+auto App::ScrollSheetToField() -> void {
+  if (!sheet_state_.active_ || renderer_ == nullptr || text_ == nullptr) {
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer_, window_width, window_height) ||
+      window_width <= 0 || window_height <= 0) {
+    return;
+  }
+  const Token* token = SheetToken();
+  const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
+  const SheetPanelLayout panel = ComputeSheetPanelLayout(
+      static_cast<float>(window_width), static_cast<float>(window_height),
+      sheet_state_.scroll_);
+  sheet_state_.scroll_ =
+      SheetScrollForField(panel, sheet_state_.field_, sheet_state_.field_,
+                          text_->LineHeight(), known_spells);
+}
+
+auto App::ScrollSheetPage(int direction) -> void {
+  if (!sheet_state_.active_ || renderer_ == nullptr || text_ == nullptr ||
+      direction == 0) {
+    return;
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer_, window_width, window_height) ||
+      window_width <= 0 || window_height <= 0) {
+    return;
+  }
+  const SheetPanelLayout panel = ComputeSheetPanelLayout(
+      static_cast<float>(window_width), static_cast<float>(window_height));
+  const Token* token = SheetToken();
+  const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
+  const float line_height = text_->LineHeight();
+  const float max_scroll =
+      SheetMaxScroll(panel, sheet_state_.field_, line_height, known_spells);
+  if (max_scroll <= 0.0F) {
+    sheet_state_.scroll_ = 0.0F;
+    return;
+  }
+  // Шаг — две строки сетки: страница листается заметно, но не скачками.
+  const float step = 2.0F * kSheetRowStep;
+  sheet_state_.scroll_ = std::clamp(
+      sheet_state_.scroll_ + (direction > 0 ? step : -step), 0.0F, max_scroll);
 }
 
 auto App::ShowStatus(std::string_view message) -> void {
@@ -249,10 +325,12 @@ auto App::DrawActiveSheet() -> void {
     equipment.weapon_scroll = sheet_state_.weapon_scroll_;
     equipment.armor_scroll = sheet_state_.armor_scroll_;
   }
+  ClampSheetScroll();
   DrawSheetPanel(renderer_, text_.get(), *token, sheet_state_.field_,
                  sheet_state_.text_, sheet_state_.read_only_,
                  &sheet_state_.edit_, sheet_field_cache_, NowSeconds(),
-                 sheet_state_.hovered_field_, equipment, &sheet_scrollbars_);
+                 sheet_state_.hovered_field_, equipment, &sheet_scrollbars_,
+                 sheet_state_.scroll_, &sheet_page_scrollbar_);
 }
 
 auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
@@ -268,7 +346,8 @@ auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
   }
   const auto width = static_cast<float>(window_width);
   const auto height = static_cast<float>(window_height);
-  const SheetPanelLayout panel = ComputeSheetPanelLayout(width, height);
+  const SheetPanelLayout panel =
+      ComputeSheetPanelLayout(width, height, sheet_state_.scroll_);
   if (button.x < panel.x || button.x > panel.x + panel.width ||
       button.y < panel.y || button.y > panel.y + panel.height) {
     return;
@@ -312,7 +391,7 @@ auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
   const std::size_t known_spells = token != nullptr ? token->spells.size() : 0;
   const std::optional<SheetFieldHit> hit =
       SheetFieldAt(width, height, line_height, sheet_state_.field_,
-                   known_spells, button.x, button.y);
+                   known_spells, sheet_state_.scroll_, button.x, button.y);
   if (!hit.has_value()) {
     // Клик по пустому месту ничего не делает и фокус не сбрасывает.
     return;
@@ -351,7 +430,8 @@ auto App::HandleSheetMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
       SheetPageOf(sheet_state_.field_) != SheetPage::kEquipment) {
     const std::optional<SheetFieldHit> hit = SheetFieldAt(
         static_cast<float>(window_width), static_cast<float>(window_height),
-        line_height, sheet_state_.field_, known_spells, motion.x, motion.y);
+        line_height, sheet_state_.field_, known_spells, sheet_state_.scroll_,
+        motion.x, motion.y);
     if (hit.has_value()) {
       sheet_state_.hovered_field_ = hit->field;
     }
@@ -362,7 +442,8 @@ auto App::HandleSheetMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
     return;
   }
   const SheetPanelLayout panel = ComputeSheetPanelLayout(
-      static_cast<float>(window_width), static_cast<float>(window_height));
+      static_cast<float>(window_width), static_cast<float>(window_height),
+      sheet_state_.scroll_);
   const std::optional<SheetRect> rect =
       SheetFieldRect(panel, sheet_state_.field_, sheet_state_.field_,
                      line_height, known_spells);

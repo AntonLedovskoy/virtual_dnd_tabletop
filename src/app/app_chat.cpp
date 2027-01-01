@@ -173,6 +173,63 @@ auto App::HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool {
 
 auto App::RefreshChatSuggest() -> void {
   chat_suggest_.Update(chat_.Text(), IsDm());
+  // Список совпадений сменился: старая строка под курсором уже не та,
+  // следующее движение мыши поставит новую.
+  chat_suggest_hover_.reset();
+}
+
+auto App::UpdateChatSuggestHover(float x, float y) -> void {
+  if (!chat_.Active() || !chat_suggest_.Open() || renderer_ == nullptr ||
+      text_ == nullptr) {
+    chat_suggest_hover_.reset();
+    return;
+  }
+  const std::vector<ChatSuggestEntry> entries = ChatSuggestView();
+  chat_suggest_hover_ = ChatSuggestRowAt(
+      renderer_, text_.get(), entries, chat_suggest_.FirstRow(),
+      ChatInputTop(renderer_, text_.get()), x, y);
+}
+
+auto App::ChatSuggestView() const -> std::vector<ChatSuggestEntry> {
+  std::vector<ChatSuggestEntry> entries;
+  const std::vector<std::size_t>& matches = chat_suggest_.Matches();
+  entries.reserve(matches.size());
+  for (const std::size_t index : matches) {
+    const std::string_view name = ChatCommands()[index].name;
+    entries.push_back(
+        ChatSuggestEntry{.name = name, .purpose = ChatSuggestPurpose(name)});
+  }
+  return entries;
+}
+
+auto App::AcceptChatSuggest() -> bool {
+  if (!chat_suggest_.Open()) {
+    return false;
+  }
+  std::string subcommand;
+  if (!chat_suggest_.Accept(subcommand)) {
+    return false;
+  }
+  chat_.Field().edit.SetText(subcommand);
+  chat_.Field().ClearComposition();
+  chat_.Field().Touch(NowSeconds());
+  chat_history_.Reset();
+  RefreshChatSuggest();
+  return true;
+}
+
+auto App::HandleChatSuggestClick(float x, float y) -> bool {
+  if (!chat_suggest_.Open() || renderer_ == nullptr || text_ == nullptr) {
+    return false;
+  }
+  const std::vector<ChatSuggestEntry> entries = ChatSuggestView();
+  const std::optional<std::size_t> row = ChatSuggestRowAt(
+      renderer_, text_.get(), entries, chat_suggest_.FirstRow(),
+      ChatInputTop(renderer_, text_.get()), x, y);
+  if (!row.has_value() || !chat_suggest_.Select(*row)) {
+    return false;
+  }
+  return AcceptChatSuggest();
 }
 
 auto App::HandleChatSuggestKey(const SDL_KeyboardEvent& key) -> bool {

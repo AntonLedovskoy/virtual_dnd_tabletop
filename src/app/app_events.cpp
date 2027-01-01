@@ -274,6 +274,8 @@ auto App::ScrollbarOf(ScrollbarTarget target) const -> const ScrollbarMetrics* {
       return &sheet_scrollbars_.weapons;
     case ScrollbarTarget::kSheetArmors:
       return &sheet_scrollbars_.armors;
+    case ScrollbarTarget::kSheetPage:
+      return &sheet_page_scrollbar_;
     case ScrollbarTarget::kChatSuggest:
       return &chat_suggest_scrollbar_;
     case ScrollbarTarget::kNone:
@@ -355,8 +357,14 @@ auto App::ApplyScrollbarOffset(ScrollbarTarget target, std::size_t offset)
           ClampRowToWindow(sheet_state_.armor_row_, offset, armors_.size(),
                            kEquipmentVisibleRows);
       break;
+    case ScrollbarTarget::kSheetPage:
+      // Полоса содержимого листа мерит прокрутку в пикселях, а не в строках.
+      sheet_state_.scroll_ = static_cast<float>(offset);
+      ClampSheetScroll();
+      break;
     case ScrollbarTarget::kChatSuggest:
       chat_suggest_.SetFirstRow(offset);
+      chat_suggest_hover_.reset();
       break;
     case ScrollbarTarget::kNone:
       break;
@@ -400,7 +408,8 @@ auto App::HandleScrollbarMouseDown(float x, float y) -> bool {
     return TryGrabScrollbar(ScrollbarTarget::kHistory, x, y);
   }
   if (sheet_state_.active_) {
-    return TryGrabScrollbar(ScrollbarTarget::kSheetWeapons, x, y) ||
+    return TryGrabScrollbar(ScrollbarTarget::kSheetPage, x, y) ||
+           TryGrabScrollbar(ScrollbarTarget::kSheetWeapons, x, y) ||
            TryGrabScrollbar(ScrollbarTarget::kSheetArmors, x, y);
   }
   if (in_game_ && !in_editor_) {
@@ -636,9 +645,13 @@ auto App::HandleEvent(SDL_Event event) -> void {
         HandleSheetKeyDown(event.key);
         break;
       case SDL_EVENT_MOUSE_WHEEL:
-        if (event.wheel.y != 0.0F &&
-            SheetPageOf(sheet_state_.field_) == SheetPage::kEquipment) {
-          ScrollSheetEquipment(event.wheel.y > 0.0F ? -1 : 1);
+        if (event.wheel.y != 0.0F) {
+          if (SheetPageOf(sheet_state_.field_) == SheetPage::kEquipment) {
+            ScrollSheetEquipment(event.wheel.y > 0.0F ? -1 : 1);
+          } else {
+            // Колесо листает содержимое страницы, если оно не влезло в окно.
+            ScrollSheetPage(event.wheel.y > 0.0F ? -1 : 1);
+          }
         }
         break;
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -901,7 +914,13 @@ auto App::HandleEvent(SDL_Event event) -> void {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
       if (!in_game_) {
         HandleMenuMouseDown(event.button);
-      } else if (!chat_.Active()) {
+      } else if (chat_.Active()) {
+        // Клик по подсказке команд выбирает строку и подставляет её в поле;
+        // мимо подсказки клик в чате ничего не делает.
+        if (event.button.button == SDL_BUTTON_LEFT) {
+          HandleChatSuggestClick(event.button.x, event.button.y);
+        }
+      } else {
         if (event.button.button == SDL_BUTTON_MIDDLE) {
           panning_ = true;
           pan_last_x_ = event.button.x;
@@ -939,9 +958,12 @@ auto App::HandleEvent(SDL_Event event) -> void {
         }
       } else {
         // Пока чат активен, мир мышь не трогает, но наведение на строку
-        // ввода подстраивает hover общего виджета поля.
+        // ввода подстраивает hover общего виджета поля, а наведение на
+        // строку подсказки команд — её подсветку.
         mouse_x_ = event.motion.x;
         mouse_y_ = event.motion.y;
+        UpdateChatSuggestHover(static_cast<float>(event.motion.x),
+                               static_cast<float>(event.motion.y));
       }
       break;
     case SDL_EVENT_MOUSE_WHEEL:
@@ -951,6 +973,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
                  event.wheel.y != 0.0F) {
         // Колесо листает только подсказку команд, когда она открыта.
         chat_suggest_.Scroll(event.wheel.y > 0.0F ? -1 : 1);
+        chat_suggest_hover_.reset();
       }
       break;
     case SDL_EVENT_KEY_DOWN:
@@ -990,13 +1013,7 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
     if (chat_.Active()) {
       // Открытая подсказка команд перехватывает Enter: выбранная команда
       // подставляется в поле, строка остаётся активной.
-      std::string subcommand;
-      if (chat_suggest_.Open() && chat_suggest_.Accept(subcommand)) {
-        chat_.Field().edit.SetText(subcommand);
-        chat_.Field().ClearComposition();
-        chat_.Field().Touch(NowSeconds());
-        chat_history_.Reset();
-        RefreshChatSuggest();
+      if (AcceptChatSuggest()) {
         return;
       }
       SubmitChat();

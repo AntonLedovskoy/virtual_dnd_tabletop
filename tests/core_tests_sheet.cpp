@@ -957,15 +957,20 @@ auto TestSheetLayout() -> void {
     }
     const dnd::SheetField page_field = dnd::FirstSheetField(page);
     const std::size_t spells = page == dnd::SheetPage::kSpells ? 12 : 0;
+    // Страница, которая не влезает в окно, сначала листается к полю.
+    const float scroll_for =
+        dnd::SheetScrollForField(panel, page_field, field, kLineHeight, spells);
+    const dnd::SheetPanelLayout view =
+        dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight, scroll_for);
     const std::optional<dnd::SheetRect> rect =
-        dnd::SheetFieldRect(panel, page_field, field, kLineHeight, spells);
+        dnd::SheetFieldRect(view, page_field, field, kLineHeight, spells);
     Expect(rect.has_value(), "every page field has a rectangle");
     if (!rect.has_value()) {
       continue;
     }
     const std::optional<dnd::SheetFieldHit> hit = dnd::SheetFieldAt(
         kWindowWidth, kWindowHeight, kLineHeight, page_field, spells,
-        rect->x + (rect->w / 2.0F), rect->y + (rect->h / 2.0F));
+        scroll_for, rect->x + (rect->w / 2.0F), rect->y + (rect->h / 2.0F));
     Expect(hit.has_value() && hit->field == field,
            "the centre of a field hits that field");
   }
@@ -978,33 +983,33 @@ auto TestSheetLayout() -> void {
          "AC sits in the first grid cell");
   if (ac.has_value()) {
     Expect(dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
-                             dnd::SheetField::kAc, 0, ac->x + 1.0F,
+                             dnd::SheetField::kAc, 0, 0.0F, ac->x + 1.0F,
                              ac->y + ac->h - 1.0F)
                .has_value(),
            "a click on the field edge still hits the field");
-    Expect(
-        !dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
-                           dnd::SheetField::kAc, 0, ac->x - 1.0F, ac->y + 1.0F)
-             .has_value(),
-        "a click one pixel left of the field misses");
     Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
-                              dnd::SheetField::kAc, 0, ac->x + (ac->w / 2.0F),
-                              ac->y - 10.0F)
+                              dnd::SheetField::kAc, 0, 0.0F, ac->x - 1.0F,
+                              ac->y + 1.0F)
+                .has_value(),
+           "a click one pixel left of the field misses");
+    Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                              dnd::SheetField::kAc, 0, 0.0F,
+                              ac->x + (ac->w / 2.0F), ac->y - 10.0F)
                 .has_value(),
            "a click on the label above the field misses");
     const std::optional<dnd::SheetFieldHit> speed = dnd::SheetFieldAt(
-        kWindowWidth, kWindowHeight, kLineHeight, dnd::SheetField::kAc, 0,
+        kWindowWidth, kWindowHeight, kLineHeight, dnd::SheetField::kAc, 0, 0.0F,
         ac->x + dnd::kSheetColumnStep + 5.0F, ac->y + 5.0F);
     Expect(speed.has_value() && speed->field == dnd::SheetField::kSpeed,
            "the neighbouring cell hits its own field");
   }
   Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
-                            dnd::SheetField::kAc, 0, panel.x + 10.0F,
+                            dnd::SheetField::kAc, 0, 0.0F, panel.x + 10.0F,
                             panel.y + 20.0F)
               .has_value(),
          "a click on the panel header misses");
   Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
-                            dnd::SheetField::kAc, 0, panel.x - 5.0F,
+                            dnd::SheetField::kAc, 0, 0.0F, panel.x - 5.0F,
                             panel.y + 100.0F)
               .has_value(),
          "a click outside the panel misses");
@@ -1061,10 +1066,67 @@ auto TestSheetLayout() -> void {
               .has_value(),
          "below the visible rows there is no row");
   Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
-                            dnd::SheetField::kEquipWeapon, 0,
+                            dnd::SheetField::kEquipWeapon, 0, 0.0F,
                             equip.left_x + 10.0F, equip.rows_top + row_mid)
               .has_value(),
          "the equipment page has rows, not fields");
+
+  // Строки разнесены: метка над полем не залезает на поле предыдущей строки.
+  Expect(dnd::kSheetRowStep >= dnd::kSheetFieldHeight + dnd::kSheetLabelOffset,
+         "the row step leaves room for the field and its label");
+  Expect(dnd::kSheetWideStep >= dnd::kSheetFieldHeight + dnd::kSheetLabelOffset,
+         "the wide row step leaves room for the field and its label");
+
+  // Прокрутка содержимого страницы: шапка и подсказка остаются на месте.
+  const dnd::SheetPanelLayout scrolled_panel =
+      dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight, 10.0F);
+  const std::optional<dnd::SheetRect> ac_scrolled =
+      dnd::SheetFieldRect(scrolled_panel, dnd::SheetField::kAc,
+                          dnd::SheetField::kAc, kLineHeight, 0);
+  Expect(ac_scrolled.has_value() && ac_scrolled->y == ac->y - 10.0F,
+         "the content scroll moves the grid up");
+  const dnd::SheetRect viewport = dnd::SheetViewport(panel);
+  Expect(viewport.y == panel.y + dnd::kSheetViewportTop &&
+             viewport.h == panel.height - dnd::kSheetViewportTop -
+                               dnd::kSheetFooterHeight,
+         "the viewport sits between the header and the footer hint");
+  Expect(
+      dnd::SheetMaxScroll(panel, dnd::SheetField::kAc, kLineHeight, 0) > 0.0F,
+      "the main page is taller than the viewport");
+  Expect(dnd::SheetMaxScroll(panel, dnd::SheetField::kStrength, kLineHeight,
+                             0) == 0.0F,
+         "the ability page fits the viewport");
+  Expect(ac_scrolled.has_value() &&
+             dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+                               dnd::SheetField::kAc, 0, 10.0F,
+                               ac_scrolled->x + 5.0F, ac_scrolled->y + 5.0F)
+                 .has_value(),
+         "a click hits the field where the scrolled page draws it");
+
+  // Дальняя строка уводит прокрутку за собой и остаётся кликабельной.
+  const float to_prof =
+      dnd::SheetScrollForField(panel, dnd::SheetField::kAc,
+                               dnd::SheetField::kProficiencies, kLineHeight, 0);
+  Expect(to_prof > 0.0F &&
+             to_prof <= dnd::SheetMaxScroll(panel, dnd::SheetField::kAc,
+                                            kLineHeight, 0),
+         "following a field scrolls inside the page");
+  const dnd::SheetPanelLayout prof_panel =
+      dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight, to_prof);
+  const std::optional<dnd::SheetRect> prof =
+      dnd::SheetFieldRect(prof_panel, dnd::SheetField::kAc,
+                          dnd::SheetField::kProficiencies, kLineHeight, 0);
+  Expect(prof.has_value() &&
+             prof->y >= viewport.y + dnd::kSheetLabelOffset - 0.01F &&
+             prof->y + prof->h <= viewport.y + viewport.h + 0.01F,
+         "the followed field fits the viewport with its label");
+  Expect(dnd::SheetScrollForField(prof_panel, dnd::SheetField::kAc,
+                                  dnd::SheetField::kProficiencies, kLineHeight,
+                                  0) == to_prof,
+         "a visible field keeps the scroll as is");
+  Expect(dnd::SheetMaxScroll(panel, dnd::SheetField::kSpellSlots, kLineHeight,
+                             12) > 0.0F,
+         "a long spell list scrolls the spell page");
 }
 
 }  // namespace

@@ -103,6 +103,16 @@ auto ChatSuggest::Open() const -> bool {
   return !dismissed_ && !matches_.empty();
 }
 
+auto ChatSuggest::Select(std::size_t index) -> bool {
+  if (!Open() || index >= matches_.size()) {
+    return false;
+  }
+  selected_ = index;
+  first_row_ = FollowRow(selected_, first_row_, matches_.size(),
+                         kChatSuggestVisibleRows);
+  return true;
+}
+
 auto ChatSuggest::Move(int delta) -> bool {
   if (!Open()) {
     return false;

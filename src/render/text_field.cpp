@@ -36,17 +36,36 @@ auto MaskText(std::string_view value) -> std::string {
   return mask;
 }
 
-auto SetClip(SDL_Renderer* renderer, const SDL_FRect& area) -> void {
+// Клип поля сужается до уже включённого клипа вызывающего: панель листа
+// кладёт поля под общую область прокрутки, и поле не должно из неё вылезать.
+auto SetClip(SDL_Renderer* renderer, const SDL_FRect& area,
+             const SDL_Rect& outer) -> void {
   SDL_Rect clip{};
   clip.x = static_cast<int>(std::floor(area.x));
   clip.y = static_cast<int>(std::floor(area.y));
   clip.w = std::max(0, static_cast<int>(std::ceil(area.w)));
   clip.h = std::max(0, static_cast<int>(std::ceil(area.h)));
+  if (outer.w > 0 && outer.h > 0) {
+    const int left = std::max(clip.x, outer.x);
+    const int top = std::max(clip.y, outer.y);
+    const int right = std::min(clip.x + clip.w, outer.x + outer.w);
+    const int bottom = std::min(clip.y + clip.h, outer.y + outer.h);
+    clip = SDL_Rect{left, top, std::max(0, right - left),
+                    std::max(0, bottom - top)};
+  }
   SDL_SetRenderClipRect(renderer, &clip);
 }
 
-auto ClearClip(SDL_Renderer* renderer) -> void {
-  SDL_SetRenderClipRect(renderer, nullptr);
+// Возвращает клип, который был у renderer до поля: nullptr — клипа не было.
+auto CurrentClip(SDL_Renderer* renderer) -> SDL_Rect {
+  SDL_Rect clip{};
+  if (!SDL_GetRenderClipRect(renderer, &clip)) {
+    return SDL_Rect{};
+  }
+  if (clip.w <= 0 || clip.h <= 0) {
+    return SDL_Rect{};
+  }
+  return clip;
 }
 
 }  // namespace
@@ -190,7 +209,8 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
   const std::string shown =
       view.password ? MaskText(view.text) : std::string(view.text);
 
-  SetClip(renderer, inner);
+  const SDL_Rect outer = CurrentClip(renderer);
+  SetClip(renderer, inner, outer);
 
   const TextFieldMetrics* metrics = nullptr;
   if (view.focused) {
@@ -264,7 +284,8 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
     SDL_RenderFillRect(renderer, &caret);
   }
 
-  ClearClip(renderer);
+  SDL_SetRenderClipRect(renderer,
+                        outer.w > 0 && outer.h > 0 ? &outer : nullptr);
 }
 
 auto DrawFieldWidget(SDL_Renderer* renderer, TextRenderer* text,

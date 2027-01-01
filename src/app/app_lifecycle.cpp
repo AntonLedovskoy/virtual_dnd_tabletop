@@ -670,6 +670,7 @@ auto App::Iterate() -> void {
   scenes_scrollbar_ = ScrollbarMetrics{};
   editor_scenes_scrollbar_ = ScrollbarMetrics{};
   sheet_scrollbars_ = SheetEquipScrollbars{};
+  sheet_page_scrollbar_ = ScrollbarMetrics{};
 
   if (text_ != nullptr) {
     text_->BeginFrame();
@@ -955,18 +956,10 @@ auto App::Iterate() -> void {
                           BottomHintText(), log_scroll_.Offset(), chat_hovered,
                           &log_scrollbar_);
   if (chat_.Active() && chat_suggest_.Open()) {
-    std::vector<ChatSuggestEntry> entries;
-    const std::vector<std::size_t>& matches = chat_suggest_.Matches();
-    entries.reserve(matches.size());
-    for (const std::size_t index : matches) {
-      const std::string_view name = ChatCommands()[index].name;
-      entries.push_back(
-          ChatSuggestEntry{.name = name, .purpose = ChatSuggestPurpose(name)});
-    }
-    DrawChatSuggestPanel(renderer_, text_.get(), entries,
+    DrawChatSuggestPanel(renderer_, text_.get(), ChatSuggestView(),
                          chat_suggest_.Selected(), chat_suggest_.FirstRow(),
                          ChatInputTop(renderer_, text_.get()),
-                         &chat_suggest_scrollbar_);
+                         chat_suggest_hover_, &chat_suggest_scrollbar_);
   }
   DrawActiveSheet();
   if (spellbook_active_) {

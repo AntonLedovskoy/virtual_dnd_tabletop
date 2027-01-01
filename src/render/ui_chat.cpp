@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -22,22 +23,36 @@ namespace dnd {
 
 #include "render/ui_common.h"
 
-auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
-                          const std::vector<ChatSuggestEntry>& entries,
-                          std::size_t selected, std::size_t first_row,
-                          float field_top, ScrollbarMetrics* scrollbar)
-    -> void {
-  if (scrollbar != nullptr) {
-    *scrollbar = ScrollbarMetrics{};
-  }
+namespace {
+
+// Геометрия панели подсказки: одна для отрисовки, наведения и клика, чтобы
+// подсветка строки и попадание мышью не расходились.
+struct ChatSuggestLayout {
+  bool valid = false;
+  float x = 0.0F;
+  float y = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
+  float content_width = 0.0F;
+  float row_height = 0.0F;
+  float rows_top = 0.0F;
+  std::size_t first = 0;
+  std::size_t visible = 0;
+};
+
+auto ComputeChatSuggestLayout(SDL_Renderer* renderer, TextRenderer* text,
+                              const std::vector<ChatSuggestEntry>& entries,
+                              std::size_t first_row, float field_top)
+    -> ChatSuggestLayout {
+  ChatSuggestLayout layout;
   if (renderer == nullptr || text == nullptr || entries.empty() ||
       field_top <= 0.0F) {
-    return;
+    return layout;
   }
   int window_width = 0;
   int window_height = 0;
   if (!RenderSize(renderer, window_width, window_height) || window_width <= 0) {
-    return;
+    return layout;
   }
   const std::size_t total = entries.size();
   const std::size_t visible = std::min(kChatSuggestVisibleRows, total);
@@ -59,36 +74,98 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
     content_width = std::max(content_width, row_width);
   }
   content_width = std::min(content_width, max_width);
-  const float width = content_width + 20.0F + bar_extra;
-  const float height =
+  layout.content_width = content_width;
+  layout.width = content_width + 20.0F + bar_extra;
+  layout.height =
       (2.0F * kPanelPadding) + (static_cast<float>(visible) * line) + line;
-  const auto x = static_cast<float>(kPadding);
+  layout.x = static_cast<float>(kPadding);
   // Список стоит вплотную над полем ввода: его нижняя кромка на верхней
   // рамке поля, поверх строк лога (панель лога рисуется раньше).
-  const float y = std::max(0.0F, field_top - height - 2.0F);
+  layout.y = std::max(0.0F, field_top - layout.height - 2.0F);
+  layout.row_height = line;
+  layout.rows_top = layout.y + kPanelPadding;
+  layout.first = first;
+  layout.visible = visible;
+  layout.valid = true;
+  return layout;
+}
+
+}  // namespace
+
+auto ChatSuggestRowAt(SDL_Renderer* renderer, TextRenderer* text,
+                      const std::vector<ChatSuggestEntry>& entries,
+                      std::size_t first_row, float field_top, float px,
+                      float py) -> std::optional<std::size_t> {
+  const ChatSuggestLayout layout =
+      ComputeChatSuggestLayout(renderer, text, entries, first_row, field_top);
+  if (!layout.valid || px < layout.x || px > layout.x + layout.width ||
+      py < layout.rows_top ||
+      py >= layout.rows_top +
+                (layout.row_height * static_cast<float>(layout.visible))) {
+    return std::nullopt;
+  }
+  const auto row =
+      static_cast<std::size_t>((py - layout.rows_top) / layout.row_height);
+  if (row >= layout.visible) {
+    return std::nullopt;
+  }
+  return layout.first + row;
+}
+
+auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
+                          const std::vector<ChatSuggestEntry>& entries,
+                          std::size_t selected, std::size_t first_row,
+                          float field_top, std::optional<std::size_t> hovered,
+                          ScrollbarMetrics* scrollbar) -> void {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
+  const ChatSuggestLayout layout =
+      ComputeChatSuggestLayout(renderer, text, entries, first_row, field_top);
+  if (!layout.valid) {
+    return;
+  }
+  const float x = layout.x;
+  const float y = layout.y;
+  const float width = layout.width;
+  const float height = layout.height;
+  const float content_width = layout.content_width;
+  const float line = layout.row_height;
+  const std::size_t first = layout.first;
+  const std::size_t visible = layout.visible;
   const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const float left = x + kPanelPadding;
-  auto cursor_y = y + kPanelPadding;
+  auto cursor_y = layout.rows_top;
   const ScrollbarMetrics scroll_bar = ComputeScrollbar(
-      total, kChatSuggestVisibleRows, first,
+      entries.size(), kChatSuggestVisibleRows, first,
       x + width - kPanelPadding - kScrollbarWidth, cursor_y, kScrollbarWidth,
       (static_cast<float>(visible) * line) - 2.0F);
   if (scrollbar != nullptr) {
     *scrollbar = scroll_bar;
   }
+  // Подсветка строки: выбранная (клавиши или клик) ярче, строка под курсором
+  // — тихая плашка, чтобы курсор не спорил с выбором.
+  constexpr SDL_Color selected_row{
+      .r = 0x2a,
+      .g = 0x36,
+      .b = 0x4c,
+      .a = 0xc0,
+  };
+  constexpr SDL_Color hovered_row{
+      .r = 0x1c,
+      .g = 0x25,
+      .b = 0x34,
+      .a = 0x90,
+  };
+  const bool has_hover = hovered.has_value() && hovered != selected;
   for (std::size_t i = first; i < first + visible; ++i) {
     const bool is_selected = i == selected;
-    if (is_selected) {
-      constexpr SDL_Color selected_row{
-          .r = 0x2a,
-          .g = 0x36,
-          .b = 0x4c,
-          .a = 0xc0,
-      };
+    const bool is_hovered = has_hover && i == *hovered;
+    if (is_selected || is_hovered) {
       const SDL_FRect bar{
           x + 4.0F,
           cursor_y - 1.0F,
@@ -96,7 +173,8 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
           text->LineHeight() + 2.0F,
       };
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-      FillRoundedRect(renderer, bar, kChipRadius, selected_row);
+      FillRoundedRect(renderer, bar, kChipRadius,
+                      is_selected ? selected_row : hovered_row);
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
     const float name_width = text->Measure(entries[i].name).width;

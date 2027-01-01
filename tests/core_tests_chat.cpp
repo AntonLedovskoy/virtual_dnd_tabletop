@@ -926,6 +926,22 @@ auto TestChatSuggest() -> void {
                             dnd::kScrollbarWidth, 100.0F);
   Expect(!short_bar.visible, "a short suggestion list draws no scrollbar");
 
+  // Мышь: строка окна выбирается по индексу, окно следует за выбором.
+  suggest.Update("/", true);
+  Expect(
+      suggest.Select(2) && suggest.Selected() == 2 && suggest.FirstRow() == 0,
+      "selecting a visible row moves the selection only");
+  Expect(suggest.Select(suggest.Matches().size() - 1) &&
+             suggest.Selected() == suggest.Matches().size() - 1 &&
+             suggest.FirstRow() ==
+                 suggest.Matches().size() - dnd::kChatSuggestVisibleRows,
+         "selecting the last row scrolls the window to it");
+  Expect(!suggest.Select(suggest.Matches().size()) &&
+             suggest.Selected() == suggest.Matches().size() - 1,
+         "an index outside the list changes nothing");
+  suggest.Close();
+  Expect(!suggest.Select(0), "a closed suggestion list ignores selection");
+
   // Таблица имён по алфавиту: в этом же порядке идут строки подсказки.
   const std::span<const dnd::ChatCommandInfo> commands = dnd::ChatCommands();
   for (std::size_t i = 1; i < commands.size(); ++i) {
