@@ -47,7 +47,7 @@ inline constexpr std::string_view kDmSpawnHint =
 inline constexpr std::string_view kDmCommandHint =
     "/rename | /owner | /maxhp | /damage | /heal | /rest | /fall | /aoe | "
     "/map | /portrait | /reveal | /unreveal | /xp | /time | /stabilize | "
-    "/kick";
+    "/inspiration | /kick";
 inline constexpr std::string_view kColorHint = "V — цвет";
 // Нижняя подсказка собирается из этих кусков по контексту (core/ui_hint):
 // общие клавиши, клавиши выбранного токена и добавки роли.
@@ -59,9 +59,11 @@ inline constexpr std::string_view kHintLog = "PgUp/PgDn — лог";
 inline constexpr std::string_view kHintLogNewest = "End — к новым";
 inline constexpr std::string_view kHintJournal = "F3 — журнал";
 inline constexpr std::string_view kHintSelect = "ЛКМ — выбрать токен";
-inline constexpr std::string_view kHintAttack = "A — атака цели под курсором";
+inline constexpr std::string_view kHintAttack =
+    "A — атака цели под курсором (Alt+A — нокаут)";
 inline constexpr std::string_view kHintWeapon = "Z — сменить оружие";
 inline constexpr std::string_view kHintSave = "S — спасбросок";
+inline constexpr std::string_view kHintInspiration = "H — вдохновение героя";
 inline constexpr std::string_view kHintInitiative = "I — бросок инициативы";
 inline constexpr std::string_view kHintSheet = "L — лист";
 inline constexpr std::string_view kHintConditions = "K — состояния";
@@ -95,6 +97,12 @@ inline constexpr std::string_view kAttackSelf = "Нельзя атаковать
 inline constexpr std::string_view kAttackOutOfReach = "Цель вне досягаемости";
 inline constexpr std::string_view kAttackModes =
     "Нельзя одновременно преимущество и помеху";
+inline constexpr std::string_view kKnockoutMeleeOnly =
+    "Нокаут — только удар в ближнем бою";
+inline constexpr std::string_view kNoInspiration =
+    "У токена нет «Вдохновения героя»";
+inline constexpr std::string_view kInspirationArmed =
+    "Вдохновение уже ждёт следующего броска";
 inline constexpr std::string_view kSelectTokenForCommand =
     "Сначала выберите токен для команды";
 inline constexpr std::string_view kConnectionLost =
@@ -146,9 +154,9 @@ inline constexpr std::array<std::string_view, 23> kHelpCommon = {
     "Ctrl+= / Ctrl+- — масштаб",
     "Home — центрировать, Alt+ЛКМ — линейка",
     "PgUp/PgDn — лог, End — к новым",
-    "A — атака: Shift+A преим., Ctrl+A помеха",
+    "A — атака: Shift+A преим., Ctrl+A помеха, Alt+A нокаут",
     "A в чужой ход — реакция по соседу",
-    "S — спасбросок, I — инициатива",
+    "S — спасбросок, I — инициатива, H — вдохновение",
     "K — состояния, L — лист (правит DM)",
     "X — действия, M — дальность",
     "Команды: /damage N, /heal N, /deathsave",
@@ -169,7 +177,7 @@ inline constexpr std::array<std::string_view, 21> kHelpDm = {
     "F — шаблон, Shift+F — убрать",
     "F5 — сохранить, F9 — загрузить",
     "Ctrl+Z — отменить действие DM",
-    "Команды: /rename, /owner, /maxhp, /kick",
+    "Команды: /rename, /owner, /maxhp, /kick, /inspiration",
     "/rest N — короткий, /longrest — длинный",
     "/fall N — падение, /time 10 — время",
     "Enter в F и /aoe 2d6 15 — урон по области",
@@ -491,6 +499,9 @@ inline constexpr std::string_view kStateHidden = "Скрыт";
 inline constexpr std::string_view kStateReadied = "Готовность";
 inline constexpr std::string_view kStateHelped = "Помощь";
 inline constexpr std::string_view kStateBloodied = "Окровавлен";
+inline constexpr std::string_view kStateInspiration = "Вдохновение героя";
+inline constexpr std::string_view kStateInspirationArmed =
+    "Вдохновение героя (следующий бросок)";
 inline constexpr std::string_view kSheetRangeHint =
     "Дальность 0 — ближний бой, досягаемость 1 клетка";
 inline constexpr std::string_view kSheetEquipmentTitle = "Снаряжение";
@@ -656,6 +667,10 @@ inline constexpr std::string_view kShieldUsage =
 inline constexpr std::string_view kCastUsage =
     "Использование: /cast fire_bolt [1] (id заклинания и уровень ячейки, 0 — "
     "заговор)";
+inline constexpr std::string_view kInspirationUsage =
+    "Использование: /inspiration или /inspiration off";
+inline constexpr std::string_view kInspirationDmOnly =
+    "Вдохновение героя выдаёт только DM";
 // Автодополнение команд чата: короткое назначение команды в списке под полем
 // ввода. Список имён и признак роли — в core/chat_suggest.
 inline constexpr std::string_view kSuggestHint =
@@ -664,6 +679,8 @@ inline constexpr std::string_view kSuggestRoll = "бросок: d20+5, 2d6, adv"
 inline constexpr std::string_view kSuggestClaim = "забрать персонажа";
 inline constexpr std::string_view kSuggestPing = "метка «сюда»";
 inline constexpr std::string_view kSuggestCast = "сотворить: id [ячейка]";
+inline constexpr std::string_view kSuggestInspiration =
+    "вдохновение героя: выдать или off";
 inline constexpr std::string_view kSuggestLight = "свет токена: яркий, тусклый";
 inline constexpr std::string_view kSuggestEquip = "надеть оружие по id";
 inline constexpr std::string_view kSuggestUnequip = "снять оружие";
@@ -738,6 +755,8 @@ inline constexpr std::string_view kConcentrationLabel = "Концентраци�
       return kHintWeapon;
     case Hint::kSave:
       return kHintSave;
+    case Hint::kInspiration:
+      return kHintInspiration;
     case Hint::kInitiative:
       return kHintInitiative;
     case Hint::kSheet:

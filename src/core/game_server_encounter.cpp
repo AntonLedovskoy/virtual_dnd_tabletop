@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,16 +13,16 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
-
-#include "core/server_text.h"
 
 namespace dnd {
 
@@ -85,7 +84,6 @@ auto GameServer::HandleSetInitiative(const SetInitiative& command,
   return outcome;
 }
 
-
 auto GameServer::DefaultParticipants() const -> std::vector<TokenId> {
   const bool has_players =
       std::ranges::any_of(state_.Tokens(), [](const Token& token) -> bool {
@@ -113,13 +111,14 @@ auto GameServer::DefaultParticipants() const -> std::vector<TokenId> {
   return participants;
 }
 
-
 auto GameServer::RollInitiative(TokenId id) -> int {
   int value = 0;
   if (const std::optional<Token> token = state_.TokenCopy(id)) {
     std::uniform_int_distribution<int> d20(1, 20);
     const int bonus = InitiativeBonus(*token);
-    value = d20(rng_) + bonus;
+    value = InspiredRoll(
+                id, [&d20, this]() -> int { return d20(rng_); }, nullptr) +
+            bonus;
     // 2024: невидимый бросает с преимуществом, недееспособный и застигнутый
     // врасплох — с помехой. Преимущество и помеха гасятся, поэтому второй
     // бросок нужен только при одной поправке. Внезапность тратится сразу:
@@ -137,7 +136,6 @@ auto GameServer::RollInitiative(TokenId id) -> int {
   (void)state_.SetInitiative(id, value);
   return value;
 }
-
 
 auto GameServer::JoinEncounterIfNeeded(TokenId id, std::vector<Event>& events)
     -> bool {
@@ -164,7 +162,6 @@ auto GameServer::JoinEncounterIfNeeded(TokenId id, std::vector<Event>& events)
   });
   return true;
 }
-
 
 auto GameServer::HandleStartEncounter(bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
@@ -197,7 +194,9 @@ auto GameServer::HandleStartEncounter(bool can_control_all) -> CommandOutcome {
     }
     const int bonus = InitiativeBonus(*token);
     const bool surprised = IsSurprised(*token);
-    int value = d20(rng_) + bonus;
+    int value = InspiredRoll(
+                    id, [&d20, this]() -> int { return d20(rng_); }, nullptr) +
+                bonus;
     if (surprised) {
       value = std::min(value, d20(rng_) + bonus);
     }
@@ -214,6 +213,7 @@ auto GameServer::HandleStartEncounter(bool can_control_all) -> CommandOutcome {
   if (!state_.StartEncounter(participants)) {
     return CommandOutcome{.reject_reason = "некого включать в бой"};
   }
+  pending_opportunities_.clear();
   std::ranges::sort(rolls, [](const auto& left, const auto& right) -> bool {
     return left.first > right.first;
   });
@@ -243,7 +243,6 @@ auto GameServer::HandleStartEncounter(bool can_control_all) -> CommandOutcome {
                  outcome.events);
   return outcome;
 }
-
 
 auto GameServer::HandleSetEncounterComposition(
     const SetEncounterComposition& command, bool can_control_all)
@@ -290,7 +289,6 @@ auto GameServer::HandleSetEncounterComposition(
   return outcome;
 }
 
-
 auto GameServer::HandleEndEncounter(bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
     return CommandOutcome{.reject_reason = "бой завершает только DM"};
@@ -300,6 +298,7 @@ auto GameServer::HandleEndEncounter(bool can_control_all) -> CommandOutcome {
   }
   std::vector<TokenId> spent = TokensWithTurnState(state_);
   state_.EndEncounter();
+  pending_opportunities_.clear();
   // После боя возвращается половина потраченных боеприпасов (упрощение 2024):
   // стрелы и болты подбираются на поле.
   for (const Token& token : state_.Tokens()) {
@@ -323,7 +322,6 @@ auto GameServer::HandleEndEncounter(bool can_control_all) -> CommandOutcome {
   }
   return outcome;
 }
-
 
 auto GameServer::HandleNextTurn(bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
@@ -377,6 +375,8 @@ auto GameServer::HandleNextTurn(bool can_control_all) -> CommandOutcome {
   if (!state_.NextTurn()) {
     return CommandOutcome{.reject_reason = "нет активного боя"};
   }
+  // Возможности атаки по возможности живут до смены хода.
+  pending_opportunities_.clear();
   for (const TokenId id : spent) {
     remember(id);
   }

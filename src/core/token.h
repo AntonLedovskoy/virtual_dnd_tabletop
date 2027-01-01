@@ -180,6 +180,12 @@ struct Token {
   // хранит сам токен (снимок и протокол несут оба массива).
   std::array<int, kMaxSpellSlots> slots_max{};
   std::array<int, kMaxSpellSlots> slots_used{};
+  // «Вдохновение героя» (2024): одно на персонажа. heroic_inspiration —
+  // вдохновение есть; inspiration_armed — оно потрачено на следующий бросок
+  // d20: бросок идёт дважды и берётся лучший результат, после чего флаг
+  // снимается. Старые файлы читаются без вдохновения.
+  bool heroic_inspiration = false;
+  bool inspiration_armed = false;
 };
 
 }  // namespace dnd

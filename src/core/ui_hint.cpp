@@ -43,6 +43,9 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
     hints.insert(hints.end(),
                  {Hint::kAttack, Hint::kWeapon, Hint::kSave, Hint::kMoveRange,
                   Hint::kRuler, Hint::kConditions, Hint::kActions});
+    if (context.has_inspiration) {
+      hints.push_back(Hint::kInspiration);
+    }
     hints.push_back(Hint::kJump);
     if (context.prone) {
       hints.push_back(Hint::kCrawl);

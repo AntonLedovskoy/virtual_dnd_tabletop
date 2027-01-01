@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,16 +13,16 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
-
-#include "core/server_text.h"
 
 namespace dnd {
 
@@ -81,7 +80,6 @@ auto GameServer::ActiveEffectFromSpell(  // NOLINT
   return effect;
 }
 
-
 auto GameServer::HandleAddSpell(const AddSpell& command,
                                 const std::string& actor, bool can_control_all)
     -> CommandOutcome {
@@ -103,8 +101,7 @@ auto GameServer::HandleAddSpell(const AddSpell& command,
   std::vector<SpellProfile> spells = token->spells;
   spells.push_back(profile);
   CommandOutcome outcome;
-  if (std::optional<Token> updated =
-          state_.SetTokenSpells(command.id, spells);
+  if (std::optional<Token> updated = state_.SetTokenSpells(command.id, spells);
       updated.has_value()) {
     outcome.accepted = true;
     outcome.events.emplace_back(TokenUpdated{.token = std::move(*updated)});
@@ -119,7 +116,6 @@ auto GameServer::HandleAddSpell(const AddSpell& command,
   return CommandOutcome{.reject_reason =
                             "не удалось изменить книгу заклинаний"};
 }
-
 
 auto GameServer::HandleCastSpell(const CastSpell& command,
                                  const std::string& actor, bool can_control_all)
@@ -164,8 +160,7 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
     if (!known) {
       std::vector<SpellProfile> spells = token->spells;
       spells.push_back(found->profile);
-      if (!state_.SetTokenSpells(command.token, spells)
-               .has_value()) {
+      if (!state_.SetTokenSpells(command.token, spells).has_value()) {
         return CommandOutcome{.reject_reason =
                                   "не удалось изменить книгу заклинаний"};
       }
@@ -235,16 +230,22 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
   }
 
   const int caster_level = LevelForXp(token->xp);
+  CommandOutcome outcome;
+  outcome.accepted = true;
   std::ostringstream dice_text;
   bool hit = true;
   bool critical = false;
   bool save_success = false;
   if (spell.attack_roll && target != nullptr) {
     std::uniform_int_distribution<int> d20(1, 20);
-    const int roll = d20(rng_) + ProficiencyBonus(caster_level) +
-                     AbilityModifier(AbilityScore(token->abilities,
-                                                  token->casting_ability)) -
-                     ExhaustionPenalty(*token);
+    const int roll =
+        InspiredRoll(
+            command.token, [&d20, this]() -> int { return d20(rng_); },
+            &outcome.events) +
+        ProficiencyBonus(caster_level) +
+        AbilityModifier(
+            AbilityScore(token->abilities, token->casting_ability)) -
+        ExhaustionPenalty(*token);
     hit = roll >= target->ac && roll != 1;
     critical = roll == 20;
     dice_text << token->name << " сотворяет «" << spell.name << "»: атака "
@@ -260,7 +261,10 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
     const int cover_bonus =
         CoverBonus(CoverBetween(state_.Map(), cast_cell, target->cell));
     const int roll =
-        d20(rng_) + SaveBonus(*target, spell.save_ability) + cover_bonus;
+        InspiredRoll(
+            target->id, [&d20, this]() -> int { return d20(rng_); },
+            &outcome.events) +
+        SaveBonus(*target, spell.save_ability) + cover_bonus;
     save_success = roll >= SpellSaveDc(*token);
     dice_text << token->name << " сотворяет «" << spell.name << "»: спасбросок "
               << roll << " против КС " << SpellSaveDc(*token)
@@ -290,9 +294,6 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
                                  AbilityModifier(AbilityScore(
                                      token->abilities, token->casting_ability));
   }
-
-  CommandOutcome outcome;
-  outcome.accepted = true;
 
   // Урон/лечение по цели (крит атаки удваивает итоговый урон — упрощение).
   if (hit && target != nullptr) {
@@ -326,7 +327,10 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
         const int cover_bonus =
             CoverBonus(CoverBetween(state_.Map(), cast_cell, cell));
         const int roll =
-            d20(rng_) + SaveBonus(victim, spell.save_ability) + cover_bonus;
+            InspiredRoll(
+                victim.id, [&d20, this]() -> int { return d20(rng_); },
+                &outcome.events) +
+            SaveBonus(victim, spell.save_ability) + cover_bonus;
         const bool success = roll >= SpellSaveDc(*token);
         DiceExpression expression;
         int amount = 0;

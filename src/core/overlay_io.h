@@ -12,9 +12,9 @@ namespace dnd {
 
 // Файл партии — версионированный little-endian дамп Overlay. Снимки внутри
 // кодируются форматом сохранения той эпохи: версия 1 — сохранение 30, дальше
-// по одной на версию (8 — 37). Поэтому смена формата снимка поднимает и
-// kOverlayVersion.
-inline constexpr auto kOverlayVersion = 9U;
+// по одной на версию (8 — 37, 9 — 38, 10 — 39). Поэтому смена формата снимка
+// поднимает и kOverlayVersion.
+inline constexpr auto kOverlayVersion = 10U;
 inline constexpr auto kMinOverlayVersion = 1U;
 // Предел payload: снимков до kMaxOverlayScenes сцен.
 inline constexpr std::size_t kMaxOverlayBytes =

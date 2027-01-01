@@ -49,6 +49,7 @@ enum class ChatCommandKind : std::uint8_t {
   kArmor,
   kShield,
   kCast,
+  kInspiration,
 };
 
 // Причина отказа в разборе. Русские подсказки живут в src/app/strings.h:
@@ -74,6 +75,7 @@ enum class ChatCommandError : std::uint8_t {
   kBadArmor,
   kBadShield,
   kBadCast,
+  kBadInspiration,
 };
 
 // Разобранная строка чата. При error != kNone команду отправлять нельзя,
@@ -104,6 +106,8 @@ struct ChatCommand {
   // /cast ID [ЯЧЕЙКА]: id заклинания из каталога/книги; 0 — заговор.
   std::string cast_spell_id;
   int cast_slot_level = 0;
+  // /inspiration off — снять «Вдохновение героя» с выбранного токена.
+  bool inspiration_off = false;
 };
 
 // Разбирает строку чата, не обращаясь к миру: роль (DM или игрок), выбранный

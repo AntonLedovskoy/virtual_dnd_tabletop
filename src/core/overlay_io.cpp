@@ -76,10 +76,16 @@ auto IsOverlayWritable(const Overlay& overlay) -> bool {
 }
 
 // Снимки партии версии 1 писались форматом сохранения 30, дальше по одной
-// версии: 7 — 36, 8 — 37.
+// версии: 7 — 36, 8 — 37, 9 — 38, 10 — текущий снимок (39).
 auto OverlaySnapshotFormat(std::uint32_t overlay_version) -> SnapshotFormat {
+  if (overlay_version >= 10) {
+    return SaveSnapshotFormat(kSaveVersion);
+  }
+  if (overlay_version >= 9) {
+    return SaveSnapshotFormat(38);
+  }
   if (overlay_version >= 8) {
-    return SnapshotFormat{};
+    return SaveSnapshotFormat(37);
   }
   if (overlay_version >= 7) {
     return SaveSnapshotFormat(36);

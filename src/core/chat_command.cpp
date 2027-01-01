@@ -521,6 +521,22 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return command;
   }
 
+  // /inspiration — выдать выбранному токену «Вдохновение героя»; /inspiration
+  // off — снять его.
+  if (const std::string_view name = name_of(ChatCommandKind::kInspiration);
+      MatchesCommand(text, name)) {
+    command.kind = ChatCommandKind::kInspiration;
+    const std::string_view args = CommandArgs(text, name);
+    if (args.empty()) {
+      return command;
+    }
+    if (args == "off") {
+      command.inspiration_off = true;
+      return command;
+    }
+    return reject(ChatCommandError::kBadInspiration);
+  }
+
   // Неизвестная команда — обычное сообщение: стол может обсуждать «/что-то».
   return command;
 }

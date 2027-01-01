@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,16 +13,16 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
-
-#include "core/server_text.h"
 
 namespace dnd {
 
@@ -138,6 +137,7 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
     if (budgeted && distance > RemainingMovementCells(*token)) {
       return CommandOutcome{.reject_reason = "не хватает движения на прыжок"};
     }
+    const Cell jump_from = token->cell;
     const std::optional<Event> jump_event = state_.ApplyCommand(command);
     if (!jump_event.has_value()) {
       return CommandOutcome{.reject_reason = "недопустимый прыжок"};
@@ -146,6 +146,7 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
     CommandOutcome jump_outcome;
     jump_outcome.accepted = true;
     jump_outcome.events.emplace_back(*jump_event);
+    CollectOpportunities(command.id, jump_from, jump_outcome.events);
     if (budgeted) {
       const std::optional<Token> jumped =
           state_.SpendMovement(command.id, distance);
@@ -195,6 +196,7 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
     }
   }
 
+  const Cell move_from = token->cell;
   const std::optional<Event> event = state_.ApplyCommand(command);
   if (!event.has_value()) {
     return CommandOutcome{.reject_reason = "недопустимый ход"};
@@ -204,6 +206,7 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   CommandOutcome outcome;
   outcome.accepted = true;
   outcome.events.emplace_back(*event);
+  CollectOpportunities(command.id, move_from, outcome.events);
   std::optional<Token> updated;
   if (prone && !crawl) {
     updated = state_.RemoveTokenCondition(command.id, std::string(kProne));
@@ -227,7 +230,11 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   if ((landing.flags & kCellSlippery) != 0 && landing.slippery_dc > 0 &&
       !prone && move_cost > std::max(1, EffectiveSpeedCells(*token) / 2)) {
     std::uniform_int_distribution<int> d20(1, 20);
-    const int roll = d20(rng_) + SaveBonus(*token, Ability::kDexterity);
+    const int roll =
+        InspiredRoll(
+            command.id, [&d20, this]() -> int { return d20(rng_); },
+            &outcome.events) +
+        SaveBonus(*token, Ability::kDexterity);
     const bool success = roll >= landing.slippery_dc;
     outcome.events.emplace_back(LogLineAdded{
         .line = LogLine{.author = AuthorName(actor),
@@ -252,7 +259,6 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   return outcome;
 }
 
-
 auto GameServer::TryCurrent(TokenId id, const std::string& actor,
                             std::vector<Event>& events) -> void {
   const Token* token = FindToken(id);
@@ -266,7 +272,10 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
   const std::string name = token->name;
   const int dc = CurrentDc(props.current_strength);
   std::uniform_int_distribution<int> d20(1, 20);
-  const int roll = d20(rng_) + SaveBonus(*token, Ability::kStrength);
+  const int roll =
+      InspiredRoll(
+          id, [&d20, this]() -> int { return d20(rng_); }, &events) +
+      SaveBonus(*token, Ability::kStrength);
   if (roll >= dc) {
     return;
   }

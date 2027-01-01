@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/abilities.h"
+#include "core/player_name.h"
 
 namespace dnd {
 namespace {
@@ -159,6 +160,55 @@ auto DefaultWeapons() -> const std::vector<WeaponTemplate>& {
                   .weight_lb = 2,
               },
           .notes = "30/120 футов",
+      },
+      WeaponTemplate{
+          .id = "shortsword",
+          .profile =
+              AttackProfile{
+                  .name = "Короткий меч",
+                  .ability = WeaponAbility::kFinesse,
+                  .damage = "1d6",
+                  .damage_type = DamageType::kPiercing,
+                  .reach_cells = 1,
+                  .properties = static_cast<WeaponProperties>(
+                      WeaponProperty::kLight | WeaponProperty::kVersatile),
+                  .weight_lb = 2,
+              },
+          .notes = "Фехтовальное, лёгкое",
+      },
+      WeaponTemplate{
+          .id = "spear",
+          .profile =
+              AttackProfile{
+                  .name = "Копьё",
+                  .ability = WeaponAbility::kStrength,
+                  .damage = "1d6",
+                  .damage_type = DamageType::kPiercing,
+                  .reach_cells = 1,
+                  .normal_range_cells = 4,
+                  .long_range_cells = 12,
+                  .properties = static_cast<WeaponProperties>(
+                      WeaponProperty::kThrown | WeaponProperty::kVersatile),
+                  .weight_lb = 3,
+              },
+          .notes = "Метательное, универсальное: 20/60 футов",
+      },
+      WeaponTemplate{
+          .id = "trident",
+          .profile =
+              AttackProfile{
+                  .name = "Трезубец",
+                  .ability = WeaponAbility::kStrength,
+                  .damage = "1d8",
+                  .damage_type = DamageType::kPiercing,
+                  .reach_cells = 1,
+                  .normal_range_cells = 4,
+                  .long_range_cells = 12,
+                  .properties = static_cast<WeaponProperties>(
+                      WeaponProperty::kThrown | WeaponProperty::kVersatile),
+                  .weight_lb = 4,
+              },
+          .notes = "Метательное, универсальное: 20/60 футов",
       },
   };
   return kWeapons;
@@ -380,6 +430,29 @@ auto ActiveAttackProfile(const Token& token) -> const AttackProfile* {
     return &UnarmedAttackProfile();
   }
   return nullptr;
+}
+
+auto IsUnderwaterMeleeWeapon(std::string_view name) -> bool {
+  const std::string key = PlayerNameKey(name);
+  // Русские имена из контента и английские ключи — обе стороны.
+  static constexpr std::string_view kAllowed[] = {
+      "кинжал",
+      "копьё",
+      "копье",
+      "метательное копьё",
+      "метательное копье",
+      "дротик",
+      "короткий меч",
+      "трезубец",
+      "dagger",
+      "spear",
+      "javelin",
+      "shortsword",
+      "short sword",
+      "trident",
+  };
+  return std::ranges::any_of(
+      kAllowed, [&key](std::string_view item) -> bool { return item == key; });
 }
 
 auto ArmorIsHeavy(const ArmorProfile& armor) -> bool {

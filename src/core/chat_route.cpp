@@ -238,6 +238,15 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
                                     .spell_id = command.cast_spell_id,
                                     .target = 0,
                                     .cell = context.cursor});
+    case ChatCommandKind::kInspiration:
+      if (!context.is_dm) {
+        return MessageRoute(ChatNotice::kInspirationDmOnly);
+      }
+      if (!context.has_token) {
+        return MessageRoute(ChatNotice::kSelectTokenForCommand);
+      }
+      return CommandRoute(SetInspiration{.id = context.token_id,
+                                         .on = !command.inspiration_off});
   }
   return ChatRoute{};
 }

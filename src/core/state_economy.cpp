@@ -1,5 +1,3 @@
-#include "core/game_state.h"
-
 #include <algorithm>
 #include <iterator>
 #include <random>
@@ -9,6 +7,7 @@
 
 #include "core/abilities.h"
 #include "core/conditions.h"
+#include "core/game_state.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/movement.h"
@@ -20,6 +19,40 @@
 namespace dnd {
 
 #include "core/state_common.h"
+
+auto GameState::SetTokenInspiration(TokenId id, bool on)
+    -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr) {
+    return std::nullopt;
+  }
+  token->heroic_inspiration = on;
+  if (!on) {
+    token->inspiration_armed = false;
+  }
+  return *token;
+}
+
+auto GameState::SpendTokenInspiration(TokenId id) -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr || !token->heroic_inspiration ||
+      token->inspiration_armed) {
+    return std::nullopt;
+  }
+  token->heroic_inspiration = false;
+  token->inspiration_armed = true;
+  return *token;
+}
+
+auto GameState::SetTokenInspirationArmed(TokenId id, bool armed)
+    -> std::optional<Token> {
+  Token* token = FindToken(id);
+  if (token == nullptr || token->inspiration_armed == armed) {
+    return std::nullopt;
+  }
+  token->inspiration_armed = armed;
+  return *token;
+}
 
 auto GameState::AddActiveEffect(ActiveEffect effect) -> bool {
   if (static_cast<int>(effects_.size()) >= kMaxActiveEffects) {
@@ -37,7 +70,6 @@ auto GameState::AddActiveEffect(ActiveEffect effect) -> bool {
   return true;
 }
 
-
 auto GameState::RemoveActiveEffectsByCaster(TokenId caster) -> int {
   const auto removed =
       std::erase_if(effects_, [caster](const ActiveEffect& effect) -> bool {
@@ -45,7 +77,6 @@ auto GameState::RemoveActiveEffectsByCaster(TokenId caster) -> int {
       });
   return static_cast<int>(removed);
 }
-
 
 auto GameState::RemoveActiveEffectsExpired(int seconds) -> void {
   for (ActiveEffect& effect : effects_) {
@@ -56,14 +87,11 @@ auto GameState::RemoveActiveEffectsExpired(int seconds) -> void {
   });
 }
 
-
 auto GameState::ActiveEffects() const -> const std::vector<ActiveEffect>& {
   return effects_;
 }
 
-
 auto GameState::ClearActiveEffects() -> void { effects_.clear(); }
-
 
 auto GameState::UpdateTokenCombat(TokenId id, std::vector<Condition> conditions)
     -> std::optional<Token> {
@@ -86,7 +114,6 @@ auto GameState::UpdateTokenCombat(TokenId id, std::vector<Condition> conditions)
   return *token;
 }
 
-
 auto GameState::AddTokenCondition(TokenId id, Condition condition)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -105,7 +132,6 @@ auto GameState::AddTokenCondition(TokenId id, Condition condition)
   return *token;
 }
 
-
 auto GameState::RemoveTokenCondition(TokenId id, std::string_view name)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -116,7 +142,6 @@ auto GameState::RemoveTokenCondition(TokenId id, std::string_view name)
   return *token;
 }
 
-
 auto GameState::SpendMovement(TokenId id, int steps) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -125,7 +150,6 @@ auto GameState::SpendMovement(TokenId id, int steps) -> std::optional<Token> {
   token->movement_used += std::max(0, steps);
   return *token;
 }
-
 
 auto GameState::MarkHazardDone(TokenId id, std::uint8_t hazard)
     -> std::optional<Token> {
@@ -140,7 +164,6 @@ auto GameState::MarkHazardDone(TokenId id, std::uint8_t hazard)
   return *token;
 }
 
-
 auto GameState::SpendAction(TokenId id) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -150,7 +173,6 @@ auto GameState::SpendAction(TokenId id) -> std::optional<Token> {
   return *token;
 }
 
-
 auto GameState::SpendBonusAction(TokenId id) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -159,7 +181,6 @@ auto GameState::SpendBonusAction(TokenId id) -> std::optional<Token> {
   token->bonus_action_used = true;
   return *token;
 }
-
 
 auto GameState::SpendReaction(TokenId id) -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -171,7 +192,6 @@ auto GameState::SpendReaction(TokenId id) -> std::optional<Token> {
   token->readied = false;
   return *token;
 }
-
 
 auto GameState::UseTurnAction(TokenId id, TurnActionKind kind, TokenId target)
     -> std::optional<Token> {
@@ -218,7 +238,6 @@ auto GameState::UseTurnAction(TokenId id, TurnActionKind kind, TokenId target)
   return *token;
 }
 
-
 auto GameState::SetTokenHidden(TokenId id, int stealth_total)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -230,7 +249,6 @@ auto GameState::SetTokenHidden(TokenId id, int stealth_total)
   return *token;
 }
 
-
 auto GameState::ClearTokenHelped(TokenId id) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -239,7 +257,6 @@ auto GameState::ClearTokenHelped(TokenId id) -> std::optional<Token> {
   token->helped = false;
   return *token;
 }
-
 
 auto GameState::ResetTurnEconomy(Token& token) -> void {
   token.movement_used = 0;
@@ -257,14 +274,12 @@ auto GameState::ResetTurnEconomy(Token& token) -> void {
   token.loading_used = false;
 }
 
-
 auto GameState::ActiveTokenId() const -> TokenId {
   if (!encounter_.active || encounter_.turn_index >= encounter_.order.size()) {
     return 0;
   }
   return encounter_.order[encounter_.turn_index];
 }
-
 
 auto GameState::StartEncounter(std::vector<TokenId> participants) -> bool {
   if (tokens_.empty()) {

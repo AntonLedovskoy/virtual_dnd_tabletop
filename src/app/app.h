@@ -455,8 +455,12 @@ class App {
   auto HandleSheetTextInput(const char* text) -> void;
   auto RollSave() -> void;
   auto RollInitiative() -> void;
+  // «Вдохновение героя» выбранного токена: следующий его бросок d20 идёт
+  // дважды с лучшим результатом (клавиша H).
+  auto UseInspiration() -> void;
   // Атака выбранным токеном по цели под курсором; сервер применяет урон.
-  auto AttackTarget(bool advantage, bool disadvantage) -> void;
+  // knockout — нокаут 2024 в ближнем бою.
+  auto AttackTarget(bool advantage, bool disadvantage, bool knockout) -> void;
   // Смена профиля атаки выбранного токена по кругу (клавиша Z).
   auto CycleAttackProfile(int delta) -> void;
   [[nodiscard]] auto CanEditToken(const Token& token) const -> bool;

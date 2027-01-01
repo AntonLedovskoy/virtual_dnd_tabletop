@@ -383,6 +383,8 @@ auto TestReadsPreviousVersions() -> void {
                   .ammo_spent = 3,
                   .equip_used = true,
                   .loading_used = true,
+                  .heroic_inspiration = true,
+                  .inspiration_armed = true,
               },
           },
       .next_token_id = 2,
@@ -481,6 +483,9 @@ auto TestReadsPreviousVersions() -> void {
                token.equip_used == (version >= 37) &&
                token.loading_used == (version >= 37),
            "inventory and ammo appear with their version");
+    Expect(token.heroic_inspiration == (version >= 39) &&
+               token.inspiration_armed == (version >= 39),
+           "heroic inspiration appears with its version");
   }
 
   WriteVersionedFile(save_path, save_magic, dnd::kMinSaveVersion - 1,
@@ -693,7 +698,7 @@ auto TestDamagedPayloads() -> void {
 }
 
 constexpr std::string_view kExpectedGoldenSnapshot =
-    "f3c4c039d1184d4580692623f675244f6b4f8c00d8fd9c25ad8bc2c72d8b570a";
+    "9babec3f5d82183afe4892c52a5ffb53401d0e348a70c4a4ede08f3bd5294f6b";
 constexpr std::string_view kExpectedGoldenCommandMove =
     "3654188b82a7143ee5abbc0ea9c78067447ded813f479d8ca3eb15cb10a6a532";
 constexpr std::string_view kExpectedGoldenCommandSay =

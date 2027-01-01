@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestDamageTypesAndDefenses() -> void {
@@ -245,7 +245,6 @@ auto TestDamageTypesAndDefenses() -> void {
   Expect(saw_resistance, "an attack with a damage type respects resistance");
 }
 
-
 auto TestRangedAttackAndSurprise() -> void {
   // Клетки: стрелок, соседний союзник и цель на дистанции.
   const dnd::GridMap map(10, 1);
@@ -362,7 +361,6 @@ auto TestRangedAttackAndSurprise() -> void {
          "exhaustion subtracts two from initiative per level");
 }
 
-
 auto TestDiceExpression() -> void {
   dnd::DiceExpression expression;
   Expect(dnd::ParseDiceExpression("d20+5", expression), "d20+5 is parsed");
@@ -423,10 +421,236 @@ auto TestDiceExpression() -> void {
          "advantage adds the modifier");
 }
 
+auto TestKnockoutAndUnderwaterMelee() -> void {
+  const auto has_log = [](const dnd::CommandOutcome& outcome,
+                          std::string_view needle) -> bool {
+    return std::ranges::any_of(
+        outcome.events, [&needle](const dnd::Event& event) -> bool {
+          if (!std::holds_alternative<dnd::LogLineAdded>(event)) {
+            return false;
+          }
+          return std::get<dnd::LogLineAdded>(event).line.text.find(needle) !=
+                 std::string::npos;
+        });
+  };
+  const dnd::GridMap map(8, 4);
+  const auto snapshot_for = [&map](int target_hp,
+                                   int attack_range) -> dnd::GameSnapshot {
+    return dnd::GameSnapshot{
+        .map = map,
+        .tokens =
+            {
+                dnd::Token{.id = 1,
+                           .name = "brute",
+                           .owner = "dm",
+                           .hp = 30,
+                           .max_hp = 30,
+                           .ac = 10,
+                           .attack_bonus = 100,
+                           .damage = "2d6+20",
+                           .attack_range = attack_range,
+                           .kind = dnd::TokenKind::kMonster,
+                           .cell = CellAt(0, 0)},
+                dnd::Token{.id = 2,
+                           .name = "victim",
+                           .owner = "dm",
+                           .hp = target_hp,
+                           .max_hp = target_hp,
+                           .ac = 10,
+                           .kind = dnd::TokenKind::kMonster,
+                           .cell = CellAt(1, 0)},
+            },
+        .next_token_id = 3,
+    };
+  };
+
+  // Нокаут 2024: удар оставляет цель на 1 HP без сознания и стабильной,
+  // избыток урона не убивает.
+  dnd::GameServer knocked_out(snapshot_for(10, 0), 6, 5);
+  const dnd::CommandOutcome ko = knocked_out.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2, .knockout = true}, "", true);
+  Expect(ko.accepted, "a knockout attack is accepted");
+  const dnd::Token stunned = TokenOf(knocked_out.State(), 2);
+  Expect(stunned.hp == 1 && HasCondition(stunned, dnd::kUnconscious) &&
+             HasCondition(stunned, dnd::kStable) &&
+             !HasCondition(stunned, dnd::kDead),
+         "a knockout leaves the target at 1 hp, unconscious and stable");
+  Expect(has_log(ko, "нокаут"), "the log names the knockout");
+
+  // Тот же удар без нокаута убивает избытком урона.
+  dnd::GameServer lethal(snapshot_for(10, 0), 6, 5);
+  const dnd::CommandOutcome kill = lethal.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "", true);
+  Expect(kill.accepted && HasCondition(TokenOf(lethal.State(), 2), dnd::kDead),
+         "the same blow without knockout kills the target");
+
+  // Нокаут — только ближний бой.
+  dnd::GameServer ranged(snapshot_for(10, 2), 6, 5);
+  const dnd::CommandOutcome ranged_ko = ranged.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2, .knockout = true}, "", true);
+  Expect(!ranged_ko.accepted &&
+             ranged_ko.reject_reason.find("ближнем бою") != std::string::npos,
+         "a ranged knockout is refused");
+  Expect(
+      ranged
+          .HandleCommand(dnd::AttackToken{.attacker = 1, .target = 2}, "", true)
+          .accepted,
+      "the same shot without knockout is allowed");
+
+  // Под водой ближний бой с помехой, кроме кинжала, копья, короткого меча,
+  // дротика и трезубца (2024).
+  Expect(dnd::IsUnderwaterMeleeWeapon("Кинжал") &&
+             dnd::IsUnderwaterMeleeWeapon("копьё") &&
+             dnd::IsUnderwaterMeleeWeapon("Копье") &&
+             dnd::IsUnderwaterMeleeWeapon("Короткий меч") &&
+             dnd::IsUnderwaterMeleeWeapon("Дротик") &&
+             dnd::IsUnderwaterMeleeWeapon("Трезубец") &&
+             dnd::IsUnderwaterMeleeWeapon("dagger") &&
+             dnd::IsUnderwaterMeleeWeapon("SPEAR") &&
+             dnd::IsUnderwaterMeleeWeapon("short sword") &&
+             dnd::IsUnderwaterMeleeWeapon("trident") &&
+             dnd::IsUnderwaterMeleeWeapon("javelin"),
+         "the underwater whitelist covers the 2024 weapons");
+  Expect(!dnd::IsUnderwaterMeleeWeapon("Дубина") &&
+             !dnd::IsUnderwaterMeleeWeapon("Длинный меч") &&
+             !dnd::IsUnderwaterMeleeWeapon(""),
+         "other weapons are not on the underwater whitelist");
+
+  dnd::GridMap deep = map;
+  dnd::CellProps wet = deep.PropsAt(CellAt(0, 0));
+  wet.water = dnd::WaterDepth::kDeep;
+  deep.SetProps(CellAt(0, 0), wet);
+  const auto weapon_snapshot = [&deep](std::string name) -> dnd::GameSnapshot {
+    return dnd::GameSnapshot{
+        .map = deep,
+        .tokens =
+            {
+                dnd::Token{.id = 1,
+                           .name = "diver",
+                           .owner = "dm",
+                           .hp = 30,
+                           .max_hp = 30,
+                           .attack_bonus = 100,
+                           .kind = dnd::TokenKind::kMonster,
+                           .cell = CellAt(0, 0),
+                           .attacks = {dnd::AttackProfile{
+                               .name = std::move(name),
+                               .ability = dnd::WeaponAbility::kStrength,
+                               .damage = "1d4",
+                               .damage_type = dnd::DamageType::kBludgeoning,
+                               .reach_cells = 1}},
+                           .attack_index = 0},
+                dnd::Token{.id = 2,
+                           .name = "victim",
+                           .owner = "dm",
+                           .hp = 30,
+                           .max_hp = 30,
+                           .ac = 10,
+                           .kind = dnd::TokenKind::kMonster,
+                           .cell = CellAt(1, 0)},
+            },
+        .next_token_id = 3,
+    };
+  };
+  dnd::GameServer club(weapon_snapshot("Дубина"), 6, 5);
+  const dnd::CommandOutcome club_swing = club.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "", true);
+  Expect(club_swing.accepted && has_log(club_swing, "с помехой"),
+         "an underwater melee attack with a club has disadvantage");
+  dnd::GameServer dagger(weapon_snapshot("Кинжал"), 6, 5);
+  const dnd::CommandOutcome dagger_stab = dagger.HandleCommand(
+      dnd::AttackToken{.attacker = 1, .target = 2}, "", true);
+  Expect(dagger_stab.accepted && !has_log(dagger_stab, "с помехой"),
+         "a dagger ignores the underwater melee disadvantage");
+}
+
+auto TestOpportunityAttack() -> void {
+  const auto has_log = [](const dnd::CommandOutcome& outcome,
+                          std::string_view needle) -> bool {
+    return std::ranges::any_of(
+        outcome.events, [&needle](const dnd::Event& event) -> bool {
+          if (!std::holds_alternative<dnd::LogLineAdded>(event)) {
+            return false;
+          }
+          return std::get<dnd::LogLineAdded>(event).line.text.find(needle) !=
+                 std::string::npos;
+        });
+  };
+  const dnd::GridMap map(8, 4);
+  const auto snapshot_for = [&map](dnd::Cell mover_cell) -> dnd::GameSnapshot {
+    return dnd::GameSnapshot{
+        .map = map,
+        .tokens =
+            {
+                dnd::Token{.id = 1,
+                           .name = "mover",
+                           .owner = "alice",
+                           .hp = 20,
+                           .max_hp = 20,
+                           .ac = 10,
+                           .initiative_bonus = 100,
+                           .kind = dnd::TokenKind::kPlayer,
+                           .cell = mover_cell},
+                dnd::Token{.id = 2,
+                           .name = "guard",
+                           .owner = "bob",
+                           .hp = 20,
+                           .max_hp = 20,
+                           .ac = 10,
+                           .attack_bonus = 100,
+                           .initiative_bonus = -100,
+                           .damage = "1d4",
+                           .kind = dnd::TokenKind::kPlayer,
+                           .cell = CellAt(0, 1)},
+            },
+        .next_token_id = 3,
+    };
+  };
+  const dnd::GameSnapshot snapshot = snapshot_for(CellAt(1, 1));
+  dnd::GameServer server(snapshot, 6, 13);
+  Expect(server.HandleCommand(dnd::StartEncounter{}, "", true).accepted &&
+             server.State().ActiveTokenId() == 1,
+         "the encounter starts with the hero acting first");
+
+  // Страж не в свой ход бьёт дальнюю цель без повода — реакция запрещена.
+  dnd::GameServer idle(snapshot_for(CellAt(3, 1)), 6, 13);
+  (void)idle.HandleCommand(dnd::StartEncounter{}, "", true);
+  const dnd::CommandOutcome idle_reaction = idle.HandleCommand(
+      dnd::AttackToken{.attacker = 2, .target = 1, .reaction = true}, "bob",
+      false);
+  Expect(!idle_reaction.accepted &&
+             idle_reaction.reject_reason.find("соседней") != std::string::npos,
+         "a reaction needs an adjacent target or a provocation");
+
+  // Уход из соседней клетки даёт возможность ударить.
+  const dnd::CommandOutcome move = server.HandleCommand(
+      dnd::MoveToken{.id = 1, .target = CellAt(3, 1)}, "alice", false);
+  Expect(move.accepted, "the hero moves away from the guard");
+  Expect(has_log(move, "атака по возможности"),
+         "leaving reach announces the opportunity attack");
+  const dnd::CommandOutcome reaction = server.HandleCommand(
+      dnd::AttackToken{.attacker = 2, .target = 1, .reaction = true}, "bob",
+      false);
+  Expect(reaction.accepted,
+         "the guard strikes the fleeing hero with a reaction");
+  Expect(has_log(reaction, "реакция"), "the log marks the reaction");
+  Expect(TokenOf(server.State(), 2).reaction_used,
+         "the opportunity attack spends the reaction");
+
+  // Ушедший герой провоцирует только соседей у оставленной клетки: после
+  // потраченной реакции тот же уход второй возможности не даёт.
+  const dnd::CommandOutcome second = server.HandleCommand(
+      dnd::MoveToken{.id = 1, .target = CellAt(5, 1)}, "alice", false);
+  Expect(second.accepted && !has_log(second, "атака по возможности"),
+         "a spent reaction does not provoke again");
+}
+
 }  // namespace
 
 auto RunAttackTests() -> void {
   TestDamageTypesAndDefenses();
   TestRangedAttackAndSurprise();
+  TestKnockoutAndUnderwaterMelee();
+  TestOpportunityAttack();
   TestDiceExpression();
 }

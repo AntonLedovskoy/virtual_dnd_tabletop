@@ -838,6 +838,26 @@ auto TestChatRouting() -> void {
   Expect(RouteOf(dnd::ChatCommandKind::kCast, no_token).notice ==
              dnd::ChatNotice::kSelectTokenForCommand,
          "cast needs a selected token");
+
+  // Вдохновение героя: выдаёт только DM и только выбранному токену.
+  Expect(RouteOf(dnd::ChatCommandKind::kInspiration, player).notice ==
+             dnd::ChatNotice::kInspirationDmOnly,
+         "a player cannot grant heroic inspiration");
+  const auto inspiration_grant = CommandIn<dnd::SetInspiration>(
+      RouteOf(dnd::ChatCommandKind::kInspiration, host));
+  Expect(inspiration_grant.has_value() && inspiration_grant->id == 5 &&
+             inspiration_grant->on,
+         "grant carries the selected token");
+  dnd::ChatCommand inspiration_off =
+      ChatCommandOf(dnd::ChatCommandKind::kInspiration);
+  inspiration_off.inspiration_off = true;
+  const auto inspiration_remove =
+      CommandIn<dnd::SetInspiration>(dnd::RouteChat(inspiration_off, host));
+  Expect(inspiration_remove.has_value() && !inspiration_remove->on,
+         "off removes the inspiration");
+  Expect(RouteOf(dnd::ChatCommandKind::kInspiration, no_token).notice ==
+             dnd::ChatNotice::kSelectTokenForCommand,
+         "inspiration needs a selected token");
 }
 
 auto TestNumberInput() -> void {

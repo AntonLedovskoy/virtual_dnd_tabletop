@@ -89,6 +89,37 @@ range_long_cells = 24
 weight_lb = 2
 notes = 30/120 футов
 
+[weapon shortsword]
+name = Короткий меч
+damage = 1d6
+type = piercing
+ability = finesse
+properties = light, versatile
+weight_lb = 2
+notes = Фехтовальное, лёгкое
+
+[weapon spear]
+name = Копьё
+damage = 1d6
+type = piercing
+ability = str
+properties = thrown, versatile
+range_normal_cells = 4
+range_long_cells = 12
+weight_lb = 3
+notes = Метательное, универсальное: 20/60 футов
+
+[weapon trident]
+name = Трезубец
+damage = 1d8
+type = piercing
+ability = str
+properties = thrown, versatile
+range_normal_cells = 4
+range_long_cells = 12
+weight_lb = 4
+notes = Метательное, универсальное: 20/60 футов
+
 [armor leather]
 name = Кожаный доспех
 ac_base = 11

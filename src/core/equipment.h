@@ -49,6 +49,11 @@ struct ArmorTemplate {
 [[nodiscard]] auto ActiveAttackProfile(const Token& token)
     -> const AttackProfile*;
 
+// Ближний бой под водой (2024): помеха любым оружием, кроме кинжала, копья,
+// короткого меча, дротика и трезубца. Сверка по имени профиля: в токене
+// живёт копия, а не id.
+[[nodiscard]] auto IsUnderwaterMeleeWeapon(std::string_view name) -> bool;
+
 // Безоружный удар как профиль; используется, когда оружия нет.
 [[nodiscard]] auto UnarmedAttackProfile() -> const AttackProfile&;
 

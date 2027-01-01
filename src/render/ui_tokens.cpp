@@ -1,5 +1,3 @@
-#include "render/ui_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -27,6 +25,7 @@
 #include "core/units.h"
 #include "render/shape_renderer.h"
 #include "render/text_renderer.h"
+#include "render/ui_renderer.h"
 
 namespace dnd {
 
@@ -192,6 +191,12 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (token->helped) {
     add_state(strings::kStateHelped);
   }
+  if (token->heroic_inspiration) {
+    add_state(strings::kStateInspiration);
+  }
+  if (token->inspiration_armed) {
+    add_state(strings::kStateInspirationArmed);
+  }
   if (!state_line.empty()) {
     lines.push_back(std::move(state_line));
   }
@@ -252,7 +257,6 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
   return panel.y + panel.h;
 }
 
-
 auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
                       const std::vector<std::string>& players, float panel_y)
     -> void {
@@ -288,7 +292,6 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
     y += static_cast<float>(line_height);
   }
 }
-
 
 auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
                  std::size_t players, float panel_y, float px, float py)

@@ -145,6 +145,8 @@ inline auto ChatUsageText(ChatCommandError error) -> std::string_view {
       return strings::kShieldUsage;
     case ChatCommandError::kBadCast:
       return strings::kCastUsage;
+    case ChatCommandError::kBadInspiration:
+      return strings::kInspirationUsage;
     case ChatCommandError::kNone:
       break;
   }
@@ -158,8 +160,9 @@ inline auto ChatSuggestPurpose(std::string_view name) -> std::string_view {
     std::string_view name;
     std::string_view purpose;
   };
-  static constexpr std::array<Entry, 29> purposes{{
+  static constexpr std::array<Entry, 30> purposes{{
       {"/roll", strings::kSuggestRoll},
+      {"/inspiration", strings::kSuggestInspiration},
       {"/claim", strings::kSuggestClaim},
       {"/ping", strings::kSuggestPing},
       {"/cast", strings::kSuggestCast},

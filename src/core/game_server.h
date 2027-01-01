@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -9,6 +11,7 @@
 #include <vector>
 
 #include "core/command.h"
+#include "core/dice.h"
 #include "core/equipment.h"
 #include "core/event.h"
 #include "core/game_state.h"
@@ -130,9 +133,50 @@ class GameServer {
   // Наносит урон и добавляет события токена, лога и проверки концентрации.
   // critical — критическое попадание (урон по лежачему даёт два провала).
   // Тип урона включает сопротивление, уязвимость и иммунитет цели.
+  // knockout — нокаут 2024: удар оставляет цель живой на 1 HP.
   auto DamageAndLog(TokenId id, int amount, bool critical,
                     DamageType damage_type, const std::string& actor,
-                    std::vector<Event>& events) -> void;
+                    std::vector<Event>& events, bool knockout = false) -> void;
+  // Провокация атаки по возможности (2024): движение вышло из соседней
+  // клетки существа со свободной реакцией. Сервер только запоминает
+  // возможность и пишет подсказку в лог; бьёт владелец реакцией
+  // (AttackToken с reaction=true). Запись живёт до реакции или смены хода.
+  struct PendingOpportunity {
+    TokenId reactor = 0;
+    TokenId mover = 0;
+    Cell from{};
+  };
+  auto CollectOpportunities(TokenId mover_id, Cell from,
+                            std::vector<Event>& events) -> void;
+  // «Вдохновение героя» (2024): если токен потратил его заранее, бросок d20
+  // повторяется и берётся больший результат, флаг снимается. events может
+  // быть nullptr — тогда обновление токена не отправляется.
+  template <typename Roll>
+  auto InspiredRoll(TokenId id, Roll roll, std::vector<Event>* events) -> int {
+    const int first = roll();
+    const Token* token = FindToken(id);
+    if (token == nullptr || !token->inspiration_armed) {
+      return first;
+    }
+    const int second = roll();
+    if (const std::optional<Token> cleared =
+            state_.SetTokenInspirationArmed(id, false);
+        cleared.has_value() && events != nullptr) {
+      events->emplace_back(TokenUpdated{.token = *cleared});
+    }
+    return std::max(first, second);
+  }
+  [[nodiscard]] auto InspiredRollDice(TokenId id,
+                                      const DiceExpression& expression,
+                                      std::vector<Event>* events)
+      -> DiceRollResult;
+  [[nodiscard]] auto HandleSetInspiration(const SetInspiration& command,
+                                          bool can_control_all)
+      -> CommandOutcome;
+  [[nodiscard]] auto HandleSpendInspiration(const SpendInspiration& command,
+                                            const std::string& actor,
+                                            bool can_control_all)
+      -> CommandOutcome;
   // Срабатывание профиля урона клетки (вход, начало/конец хода). Повторно в
   // том же ходу профиль не бьёт; спасбросок с КС делит урон пополам.
   auto TriggerHazards(TokenId id, std::uint8_t trigger,
@@ -339,6 +383,9 @@ class GameServer {
   LightField light_;
   int sight_radius_;
   std::mt19937 rng_;
+  // Возможности атаки по возможности, ещё не использованные. В снимок и
+  // файл не попадают: реакция живёт в пределах одного хода.
+  std::vector<PendingOpportunity> pending_opportunities_;
 };
 
 }  // namespace dnd

@@ -433,6 +433,19 @@ auto TestChatCommandParsing() -> void {
          "/shield on raises the shield");
   Expect(parse("/shield").error == ChatCommandError::kBadShield,
          "/shield without on or off is an error");
+
+  // Вдохновение героя: выдать или снять.
+  const dnd::ChatCommand inspiration = parse("/inspiration");
+  Expect(inspiration.kind == ChatCommandKind::kInspiration &&
+             !inspiration.inspiration_off,
+         "/inspiration grants heroic inspiration");
+  const dnd::ChatCommand inspiration_off = parse("/inspiration off");
+  Expect(inspiration_off.kind == ChatCommandKind::kInspiration &&
+             inspiration_off.inspiration_off,
+         "/inspiration off removes it");
+  Expect(
+      parse("/inspiration лишнее").error == ChatCommandError::kBadInspiration,
+      "/inspiration rejects extra arguments");
 }
 
 auto TestSessionLog() -> void {

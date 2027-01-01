@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,16 +13,16 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
-
-#include "core/server_text.h"
 
 namespace dnd {
 
@@ -76,7 +75,6 @@ auto GameServer::TurnRejectReason(const Token& token,
   return nullptr;
 }
 
-
 auto GameServer::HandleDamage(const DamageToken& command,
                               const std::string& actor, bool can_control_all)
     -> CommandOutcome {
@@ -100,10 +98,10 @@ auto GameServer::HandleDamage(const DamageToken& command,
   return outcome;
 }
 
-
 auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
                               DamageType damage_type, const std::string& actor,
-                              std::vector<Event>& events) -> void {
+                              std::vector<Event>& events, bool knockout)
+    -> void {
   const Token* token = FindToken(id);
   if (token == nullptr) {
     return;
@@ -158,7 +156,8 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
   const int hp_before = token->hp;
   const bool was_dead = HasCondition(*token, kDead);
   const bool concentrating = HasCondition(*token, kConcentration);
-  std::optional<Token> damaged = state_.DamageToken(id, dealt, critical);
+  std::optional<Token> damaged =
+      state_.DamageToken(id, dealt, critical, knockout);
   if (!damaged.has_value()) {
     return;
   }
@@ -186,6 +185,9 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
   }
   if (died) {
     text << "; " << name << " погиб";
+  } else if (knockout && hp_before > 0 && current.hp > 0 &&
+             HasCondition(current, kUnconscious)) {
+    text << "; " << name << " без сознания и стабилен (нокаут)";
   } else if (hp_before > 0 && current.hp == 0) {
     text << "; " << name << " без сознания";
   }
@@ -211,7 +213,10 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
   // «концентрация» (2024).
   const int dc = ConcentrationDc(dealt);
   std::uniform_int_distribution<int> d20(1, 20);
-  const int roll = d20(rng_) + SaveBonus(current, Ability::kConstitution);
+  const int roll =
+      InspiredRoll(
+          id, [&d20, this]() -> int { return d20(rng_); }, &events) +
+      SaveBonus(current, Ability::kConstitution);
   std::ostringstream check;
   check << name << ": проверка концентрации " << roll << " против " << dc;
   if (roll < dc) {
@@ -230,6 +235,123 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
   });
 }
 
+auto GameServer::InspiredRollDice(TokenId id, const DiceExpression& expression,
+                                  std::vector<Event>* events)
+    -> DiceRollResult {
+  const DiceRollResult first = RollDiceExpression(expression, rng_);
+  const Token* token = FindToken(id);
+  if (token == nullptr || !token->inspiration_armed) {
+    return first;
+  }
+  const DiceRollResult second = RollDiceExpression(expression, rng_);
+  if (const std::optional<Token> cleared =
+          state_.SetTokenInspirationArmed(id, false);
+      cleared.has_value() && events != nullptr) {
+    events->emplace_back(TokenUpdated{.token = *cleared});
+  }
+  return second.total > first.total ? second : first;
+}
+
+auto GameServer::HandleSetInspiration(const SetInspiration& command,
+                                      bool can_control_all) -> CommandOutcome {
+  if (!can_control_all) {
+    return CommandOutcome{.reject_reason = "вдохновение выдаёт только DM"};
+  }
+  const Token* token = FindToken(command.id);
+  if (token == nullptr) {
+    return CommandOutcome{.reject_reason = "токен не найден"};
+  }
+  const std::string name = token->name;
+  const std::optional<Token> updated =
+      state_.SetTokenInspiration(command.id, command.on);
+  if (!updated.has_value()) {
+    return CommandOutcome{.reject_reason = "не удалось изменить вдохновение"};
+  }
+  CommandOutcome outcome;
+  outcome.accepted = true;
+  outcome.events.emplace_back(TokenUpdated{.token = *updated});
+  outcome.events.emplace_back(LogLineAdded{
+      .line =
+          LogLine{.author = "DM",
+                  .text = name + (command.on ? ": получено «Вдохновение героя»"
+                                             : ": «Вдохновение героя» снято"),
+                  .timestamp = CurrentTimeSeconds()},
+  });
+  return outcome;
+}
+
+auto GameServer::HandleSpendInspiration(const SpendInspiration& command,
+                                        const std::string& actor,
+                                        bool can_control_all)
+    -> CommandOutcome {
+  const Token* token = FindToken(command.id);
+  if (token == nullptr) {
+    return CommandOutcome{.reject_reason = "токен не найден"};
+  }
+  if (!CanControl(*token, actor, can_control_all)) {
+    return CommandOutcome{.reject_reason = ControlRejectReason(*token)};
+  }
+  if (!token->heroic_inspiration) {
+    return CommandOutcome{.reject_reason = "у токена нет «Вдохновения героя»"};
+  }
+  if (token->inspiration_armed) {
+    return CommandOutcome{.reject_reason =
+                              "вдохновение уже ждёт следующего броска"};
+  }
+  const std::string name = token->name;
+  const std::optional<Token> updated = state_.SpendTokenInspiration(command.id);
+  if (!updated.has_value()) {
+    return CommandOutcome{.reject_reason = "не удалось потратить вдохновение"};
+  }
+  CommandOutcome outcome;
+  outcome.accepted = true;
+  outcome.events.emplace_back(TokenUpdated{.token = *updated});
+  outcome.events.emplace_back(LogLineAdded{
+      .line =
+          LogLine{.author = AuthorName(actor),
+                  .text = name + ": «Вдохновение героя» потрачено — следующий "
+                                 "бросок d20 дважды с лучшим результатом",
+                  .timestamp = CurrentTimeSeconds()},
+  });
+  return outcome;
+}
+
+auto GameServer::CollectOpportunities(TokenId mover_id, Cell from,
+                                      std::vector<Event>& events) -> void {
+  if (!state_.EncounterState().active) {
+    return;
+  }
+  const Token* mover = FindToken(mover_id);
+  if (mover == nullptr || mover->cell == from) {
+    return;
+  }
+  for (const Token& reactor : state_.Tokens()) {
+    if (reactor.id == mover_id || reactor.reaction_used ||
+        IsIncapacitated(reactor) || !AreAdjacent(reactor.cell, from) ||
+        AreAdjacent(reactor.cell, mover->cell)) {
+      continue;
+    }
+    const bool known = std::ranges::any_of(
+        pending_opportunities_, [&](const PendingOpportunity& entry) -> bool {
+          return entry.reactor == reactor.id && entry.mover == mover_id;
+        });
+    if (known) {
+      continue;
+    }
+    pending_opportunities_.push_back(PendingOpportunity{
+        .reactor = reactor.id,
+        .mover = mover_id,
+        .from = from,
+    });
+    events.emplace_back(LogLineAdded{
+        .line = LogLine{.author = "DM",
+                        .text = reactor.name +
+                                ": возможна атака по возможности по " +
+                                mover->name + " — реакция, A по цели",
+                        .timestamp = CurrentTimeSeconds()},
+    });
+  }
+}
 
 auto GameServer::TriggerHazards(TokenId id, std::uint8_t trigger,
                                 const std::string& actor,
@@ -261,7 +383,10 @@ auto GameServer::TriggerHazards(TokenId id, std::uint8_t trigger,
   if (damage > 0 && hazard->save_dc > 0) {
     std::uniform_int_distribution<int> d20(1, 20);
     const int save_bonus = SaveBonus(*token, Ability::kDexterity);
-    const int save = d20(rng_) + save_bonus;
+    const int save =
+        InspiredRoll(
+            id, [&d20, this]() -> int { return d20(rng_); }, &events) +
+        save_bonus;
     const bool success = save >= hazard->save_dc;
     if (success && hazard->half_on_success) {
       damage /= 2;
@@ -281,7 +406,6 @@ auto GameServer::TriggerHazards(TokenId id, std::uint8_t trigger,
     DamageAndLog(id, damage, false, hazard->type, actor, events);
   }
 }
-
 
 auto GameServer::HandleAttack(const AttackToken& command,
                               const std::string& actor, bool can_control_all)
@@ -309,6 +433,20 @@ auto GameServer::HandleAttack(const AttackToken& command,
   const bool own_turn =
       !encounter_active || state_.ActiveTokenId() == attacker->id;
   const bool is_reaction = encounter_active && !own_turn;
+  // Провокация (2024): цель вышла из соседней клетки, а у атакующего есть
+  // свободная реакция. Удар идёт по клетке, из которой цель вышла.
+  std::optional<PendingOpportunity> opportunity;
+  if (is_reaction && !AreAdjacent(attacker->cell, target->cell)) {
+    const auto it = std::ranges::find_if(
+        pending_opportunities_, [&](const PendingOpportunity& entry) -> bool {
+          return entry.reactor == attacker->id && entry.mover == target->id;
+        });
+    if (it != pending_opportunities_.end()) {
+      opportunity = *it;
+    }
+  }
+  const Cell target_cell =
+      opportunity.has_value() ? opportunity->from : target->cell;
   // Взятый DM-ом персонаж бьёт по правилам игрока; остальные мастерские токены
   // DM — без счёта действий и реакций.
   const bool player_rules = FollowsPlayerRules(*attacker, can_control_all);
@@ -325,7 +463,8 @@ auto GameServer::HandleAttack(const AttackToken& command,
       if (attacker->reaction_used) {
         return CommandOutcome{.reject_reason = "реакция уже потрачена"};
       }
-      if (!AreAdjacent(attacker->cell, target->cell)) {
+      if (!AreAdjacent(attacker->cell, target->cell) &&
+          !opportunity.has_value()) {
         return CommandOutcome{.reject_reason =
                                   "реакция — только по соседней цели"};
       }
@@ -355,13 +494,17 @@ auto GameServer::HandleAttack(const AttackToken& command,
                               "нельзя одновременно преимущество и помеху"};
   }
   const int distance_cells =
-      std::max(std::abs(attacker->cell.x - target->cell.x),
-               std::abs(attacker->cell.y - target->cell.y));
+      std::max(std::abs(attacker->cell.x - target_cell.x),
+               std::abs(attacker->cell.y - target_cell.y));
   // Оружие токена: Reach даёт вторую клетку, дальняя атака ограничена длинной
   // дистанцией, помеха — за обычной (SRD 5.2.1). Старый ручной лист живёт на
   // attack_range, пока профилей нет.
   const AttackProfile* weapon = ActiveAttackProfile(*attacker);
   const int normal_range = AttackNormalRangeCells(*attacker);
+  if (command.knockout && normal_range > 0) {
+    return CommandOutcome{.reject_reason =
+                              "нокаут — только удар в ближнем бою"};
+  }
   if (!IsAttackInReach(*attacker, distance_cells)) {
     std::string reason = normal_range > 0 ? "цель за пределами дистанции"
                                           : "цель дальше 1 клетки";
@@ -403,7 +546,7 @@ auto GameServer::HandleAttack(const AttackToken& command,
   // Скрытный атакующий невидим для цели, скрытную цель не видно атакующему;
   // «Помощь» союзнику даёт преимущество на эту атаку.
   const bool sees_target =
-      CanSeeForAttack(state_.Map(), light_, *attacker, target->cell) &&
+      CanSeeForAttack(state_.Map(), light_, *attacker, target_cell) &&
       !target->hidden;
   const bool target_sees_attacker =
       CanSeeForAttack(state_.Map(), light_, *target, attacker->cell) &&
@@ -434,6 +577,12 @@ auto GameServer::HandleAttack(const AttackToken& command,
     underwater_miss = true;
   } else if (submerged && normal_range > 0) {
     disadvantage = true;
+  } else if (submerged && weapon != nullptr &&
+             !IsUnderwaterMeleeWeapon(weapon->name)) {
+    // Ближний бой под водой (2024): помеха любым оружием, кроме кинжала,
+    // копья, короткого меча, дротика и трезубца. Ручной лист без профиля —
+    // как раньше (упрощение).
+    disadvantage = true;
   }
   if (advantage && disadvantage) {
     advantage = false;
@@ -462,7 +611,7 @@ auto GameServer::HandleAttack(const AttackToken& command,
     }
   }
   const CoverLevel cover =
-      CoverBetween(state_.Map(), attacker->cell, target->cell, creatures);
+      CoverBetween(state_.Map(), attacker->cell, target_cell, creatures);
   if (cover == CoverLevel::kFull) {
     return CommandOutcome{.reject_reason = "цель за полным укрытием"};
   }
@@ -481,7 +630,10 @@ auto GameServer::HandleAttack(const AttackToken& command,
       .advantage = advantage,
       .disadvantage = disadvantage,
   };
-  const DiceRollResult roll = RollDiceExpression(attack, rng_);
+  CommandOutcome outcome;
+  outcome.accepted = true;
+  const DiceRollResult roll =
+      InspiredRollDice(attacker->id, attack, &outcome.events);
   const AttackCheck check =
       CheckAttack(roll.chosen, effective_bonus, effective_ac);
   const bool critical =
@@ -509,8 +661,6 @@ auto GameServer::HandleAttack(const AttackToken& command,
     text << " (укрытие +" << cover_bonus << ")";
   }
 
-  CommandOutcome outcome;
-  outcome.accepted = true;
   // Даже промах — это шум: цель, которая ещё не в бою, вступает в него.
   (void)JoinEncounterIfNeeded(command.target, outcome.events);
   int applied_damage = 0;
@@ -567,6 +717,13 @@ auto GameServer::HandleAttack(const AttackToken& command,
     // действие (лёгкое оружие) или реакцию.
     std::optional<Token> spent;
     if (is_reaction) {
+      if (opportunity.has_value()) {
+        std::erase_if(pending_opportunities_,
+                      [&](const PendingOpportunity& entry) -> bool {
+                        return entry.reactor == attacker->id &&
+                               entry.mover == target->id;
+                      });
+      }
       spent = state_.SpendReaction(attacker->id);
     } else if (uses_bonus_action) {
       spent = state_.SpendBonusAction(attacker->id);
@@ -584,11 +741,10 @@ auto GameServer::HandleAttack(const AttackToken& command,
   }
   if (applied_damage > 0) {
     DamageAndLog(target_id, applied_damage, critical, damage_type, actor,
-                 outcome.events);
+                 outcome.events, command.knockout);
   }
   return outcome;
 }
-
 
 auto GameServer::HandleUseTurnAction(const UseTurnAction& command,
                                      const std::string& actor,
@@ -663,7 +819,8 @@ auto GameServer::HandleUseTurnAction(const UseTurnAction& command,
           .modifier = bonus,
           .advantage = helped_before,
           .disadvantage = SkillCheckDisadvantage(*acted, Skill::kStealth)};
-      const DiceRollResult roll = RollDiceExpression(check, rng_);
+      const DiceRollResult roll =
+          InspiredRollDice(command.id, check, &outcome.events);
       (void)state_.ClearTokenHelped(command.id);
       const bool success = roll.total >= dc;
       (void)state_.SetTokenHidden(command.id, success ? roll.total : 0);
@@ -680,7 +837,8 @@ auto GameServer::HandleUseTurnAction(const UseTurnAction& command,
                                  .sides = 20,
                                  .modifier = bonus,
                                  .advantage = helped_before};
-      const DiceRollResult roll = RollDiceExpression(check, rng_);
+      const DiceRollResult roll =
+          InspiredRollDice(command.id, check, &outcome.events);
       (void)state_.ClearTokenHelped(command.id);
       std::ostringstream line;
       line << " — Восприятие " << FormatD20Roll(bonus, roll) << " против КС "
@@ -707,7 +865,8 @@ auto GameServer::HandleUseTurnAction(const UseTurnAction& command,
                                  .sides = 20,
                                  .modifier = bonus,
                                  .advantage = helped_before};
-      const DiceRollResult roll = RollDiceExpression(check, rng_);
+      const DiceRollResult roll =
+          InspiredRollDice(command.id, check, &outcome.events);
       (void)state_.ClearTokenHelped(command.id);
       effect = " — Расследование " + FormatD20Roll(bonus, roll) +
                " против КС " + std::to_string(dc) + ": " +

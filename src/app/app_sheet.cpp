@@ -601,7 +601,8 @@ auto App::ReadSheetValues(SheetValues& values) -> bool {
   return false;
 }
 
-auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
+auto App::AttackTarget(bool advantage, bool disadvantage, bool knockout)
+    -> void {
   const Token* attacker = FindSelectedToken();
   if (attacker == nullptr) {
     view_.AddLocalLine(std::string(strings::kSelectToken));
@@ -609,6 +610,11 @@ auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
   }
   if (advantage && disadvantage) {
     view_.AddLocalLine(std::string(strings::kAttackModes));
+    return;
+  }
+  // Нокаут 2024 — только удар в ближнем бою: дальнобойный профиль не годится.
+  if (knockout && AttackNormalRangeCells(*attacker) > 0) {
+    view_.AddLocalLine(std::string(strings::kKnockoutMeleeOnly));
     return;
   }
   const Cell cell = CellFromPixel(mouse_x_, mouse_y_);
@@ -621,15 +627,6 @@ auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
     view_.AddLocalLine(std::string(strings::kAttackSelf));
     return;
   }
-  // Клиент проверяет досягаемость сам, чтобы не гонять команду впустую;
-  // сервер проверяет ещё раз. Правило одно: профиль оружия (Reach, дистанции)
-  // или ручная дальность старого листа.
-  const int distance_cells = std::max(std::abs(attacker->cell.x - cell.x),
-                                      std::abs(attacker->cell.y - cell.y));
-  if (!IsAttackInReach(*attacker, distance_cells)) {
-    view_.AddLocalLine(std::string(strings::kAttackOutOfReach));
-    return;
-  }
   // Клиент и взятый DM-ом персонаж в чужой ход отправляют атаку как реакцию:
   // сервер проверит запас реакции и соседнюю цель. Мастерские токены DM
   // (монстры, NPC, свободные персонажи) ход не соблюдают.
@@ -637,12 +634,42 @@ auto App::AttackTarget(bool advantage, bool disadvantage) -> void {
   const bool own_turn = !encounter.active ||
                         (encounter.turn_index < encounter.order.size() &&
                          encounter.order[encounter.turn_index] == attacker->id);
-  const bool reaction = FollowsPlayerRules(*attacker, IsDm()) && !own_turn;
+  const bool opponent_turn = encounter.active && !own_turn;
+  const bool reaction = FollowsPlayerRules(*attacker, IsDm()) && opponent_turn;
+  // Клиент проверяет досягаемость сам, чтобы не гонять команду впустую;
+  // сервер проверяет ещё раз. Правило одно: профиль оружия (Reach, дистанции)
+  // или ручная дальность старого листа. В чужой ход дистанцию решает сервер:
+  // атака по возможности бьёт по оставленной клетке, и мастерский токен DM
+  // (монстр, NPC, свободный персонаж) тоже бьёт реакцией.
+  const int distance_cells = std::max(std::abs(attacker->cell.x - cell.x),
+                                      std::abs(attacker->cell.y - cell.y));
+  if (!opponent_turn && !IsAttackInReach(*attacker, distance_cells)) {
+    view_.AddLocalLine(std::string(strings::kAttackOutOfReach));
+    return;
+  }
   SendCommand(AttackToken{.attacker = attacker->id,
                           .target = target_id,
                           .advantage = advantage,
                           .disadvantage = disadvantage,
-                          .reaction = reaction});
+                          .reaction = reaction,
+                          .knockout = knockout});
+}
+
+auto App::UseInspiration() -> void {
+  const Token* token = FindSelectedToken();
+  if (token == nullptr) {
+    view_.AddLocalLine(std::string(strings::kSelectToken));
+    return;
+  }
+  if (!token->heroic_inspiration) {
+    view_.AddLocalLine(std::string(strings::kNoInspiration));
+    return;
+  }
+  if (token->inspiration_armed) {
+    view_.AddLocalLine(std::string(strings::kInspirationArmed));
+    return;
+  }
+  SendCommand(SpendInspiration{.id = token->id});
 }
 
 auto App::CycleAttackProfile(int delta) -> void {

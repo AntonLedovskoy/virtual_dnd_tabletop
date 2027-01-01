@@ -1,5 +1,3 @@
-#include "core/game_state.h"
-
 #include <algorithm>
 #include <iterator>
 #include <random>
@@ -9,6 +7,7 @@
 
 #include "core/abilities.h"
 #include "core/conditions.h"
+#include "core/game_state.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/movement.h"
@@ -22,7 +21,6 @@ namespace dnd {
 #include "core/state_common.h"
 
 GameState::GameState(GridMap map) : map_(std::move(map)) {}
-
 
 GameState::GameState(GameSnapshot snapshot)
     : map_(std::move(snapshot.map)),
@@ -57,7 +55,6 @@ GameState::GameState(GameSnapshot snapshot)
   }
 }
 
-
 auto GameState::Snapshot() const -> GameSnapshot {
   return GameSnapshot{
       .map = map_,
@@ -73,7 +70,6 @@ auto GameState::Snapshot() const -> GameSnapshot {
   };
 }
 
-
 auto GameState::TokenCopy(TokenId id) const -> std::optional<Token> {
   const Token* token = FindToken(id);
   if (token == nullptr) {
@@ -81,7 +77,6 @@ auto GameState::TokenCopy(TokenId id) const -> std::optional<Token> {
   }
   return *token;
 }
-
 
 auto GameState::AddToken(std::string name, Cell cell, std::string owner,
                          TokenKind kind, int max_hp, std::uint32_t color,
@@ -126,7 +121,6 @@ auto GameState::AddToken(std::string name, Cell cell, std::string owner,
   return id;
 }
 
-
 auto GameState::FindToken(TokenId id) -> Token* {
   for (auto& token : tokens_) {
     if (token.id == id) {
@@ -135,7 +129,6 @@ auto GameState::FindToken(TokenId id) -> Token* {
   }
   return nullptr;
 }
-
 
 auto GameState::FindToken(TokenId id) const -> const Token* {
   for (const auto& token : tokens_) {
@@ -146,11 +139,10 @@ auto GameState::FindToken(TokenId id) const -> const Token* {
   return nullptr;
 }
 
-
 auto GameState::RemoveToken(TokenId id) -> bool {
-  const auto it =
-      std::find_if(tokens_.begin(), tokens_.end(),  // NOLINT(modernize-use-ranges)
-                   [id](const Token& token) -> bool { return token.id == id; });
+  const auto it = std::find_if(
+      tokens_.begin(), tokens_.end(),  // NOLINT(modernize-use-ranges)
+      [id](const Token& token) -> bool { return token.id == id; });
   if (it == tokens_.end()) {
     return false;
   }
@@ -166,7 +158,6 @@ auto GameState::RemoveToken(TokenId id) -> bool {
   return true;
 }
 
-
 auto GameState::SetTokenHp(TokenId id, int hp) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -176,9 +167,8 @@ auto GameState::SetTokenHp(TokenId id, int hp) -> std::optional<Token> {
   return *token;
 }
 
-
-auto GameState::DamageToken(TokenId id, int amount, bool critical)
-    -> std::optional<Token> {
+auto GameState::DamageToken(TokenId id, int amount, bool critical,
+                            bool knockout) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
     return std::nullopt;
@@ -189,6 +179,16 @@ auto GameState::DamageToken(TokenId id, int amount, bool critical)
   const int absorbed = std::min(token->temp_hp, remaining);
   token->temp_hp -= absorbed;
   remaining -= absorbed;
+  // Нокаут 2024: удар, срезающий HP до нуля, оставляет цель живой на 1 HP
+  // без сознания и стабильной; избыток урона не убивает.
+  if (knockout && !dead && token->hp > 0 && remaining >= token->hp) {
+    token->hp = 1;
+    token->death_save_successes = 3;
+    token->death_save_failures = 0;
+    AddUnconscious(*token);
+    AddConditionIfMissing(*token, Condition{std::string(kStable)});
+    return *token;
+  }
   // Остаток урона, который уходит ниже нуля. Не меньше максимума HP —
   // мгновенная смерть, даже если персонаж ещё стоял.
   const int overflow = std::max(0, remaining - token->hp);
@@ -216,7 +216,6 @@ auto GameState::DamageToken(TokenId id, int amount, bool critical)
   return *token;
 }
 
-
 auto GameState::HealToken(TokenId id, int amount) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr) {
@@ -231,7 +230,6 @@ auto GameState::HealToken(TokenId id, int amount) -> std::optional<Token> {
   }
   return *token;
 }
-
 
 auto GameState::DeathSave(TokenId id, int roll, int penalty, int stable_seconds)
     -> std::optional<Token> {
@@ -271,7 +269,6 @@ auto GameState::DeathSave(TokenId id, int roll, int penalty, int stable_seconds)
   }
   return *token;
 }
-
 
 auto GameState::StabilizeToken(TokenId id, int seconds)
     -> std::optional<Token> {

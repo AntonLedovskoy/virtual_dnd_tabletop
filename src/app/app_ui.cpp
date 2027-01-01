@@ -242,6 +242,9 @@ auto App::BottomHintText() const -> std::string {
   context.in_combat = view_.EncounterState().active;
   context.log_scrolled = log_scroll_.Offset() > 0;
   context.prone = selected != nullptr && IsProne(*selected);
+  context.has_inspiration = selected != nullptr &&
+                            selected->heroic_inspiration &&
+                            !selected->inspiration_armed;
   // Открытый режим важнее выделения: пока он включён, остальные клавиши
   // молчат, поэтому и подсказка показывает только его.
   if (aoe_mode_) {

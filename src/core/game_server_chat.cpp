@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,16 +13,16 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
-
-#include "core/server_text.h"
 
 namespace dnd {
 
@@ -74,7 +73,6 @@ auto GameServer::HandleSay(const Say& command, const std::string& actor)
   return outcome;
 }
 
-
 auto GameServer::HandleRoll(const RollDice& command, const std::string& actor)
     -> CommandOutcome {
   if (command.count < 1 || command.count > kMaxDiceCount ||
@@ -105,7 +103,6 @@ auto GameServer::HandleRoll(const RollDice& command, const std::string& actor)
   });
   return outcome;
 }
-
 
 auto GameServer::HandleRollExpression(const RollExpression& command,
                                       const std::string& actor)
@@ -140,7 +137,6 @@ auto GameServer::HandleRollExpression(const RollExpression& command,
   return outcome;
 }
 
-
 auto GameServer::HandleSkillCheck(const SkillCheck& command,
                                   bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
@@ -164,10 +160,10 @@ auto GameServer::HandleSkillCheck(const SkillCheck& command,
       .modifier = bonus,
       .advantage = helped,
       .disadvantage = SkillCheckDisadvantage(*token, command.skill)};
-  const DiceRollResult roll = RollDiceExpression(expression, rng_);
-
   CommandOutcome outcome;
   outcome.accepted = true;
+  const DiceRollResult roll =
+      InspiredRollDice(command.id, expression, &outcome.events);
   if (helped) {
     if (const std::optional<Token> cleared =
             state_.ClearTokenHelped(command.id);
@@ -190,7 +186,6 @@ auto GameServer::HandleSkillCheck(const SkillCheck& command,
   return outcome;
 }
 
-
 auto GameServer::HandleSetAoe(const SetAoe& command, bool can_control_all)
     -> CommandOutcome {
   if (!can_control_all) {
@@ -205,7 +200,6 @@ auto GameServer::HandleSetAoe(const SetAoe& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandlePing(const PingAt& command, const std::string& actor)
     -> CommandOutcome {
   if (!state_.Map().Contains(command.cell)) {
@@ -217,7 +211,6 @@ auto GameServer::HandlePing(const PingAt& command, const std::string& actor)
       PingMarker{.cell = command.cell, .author = AuthorName(actor)});
   return outcome;
 }
-
 
 auto GameServer::HandleSetMapBackground(const SetMapBackground& command,
                                         bool can_control_all)
@@ -234,7 +227,6 @@ auto GameServer::HandleSetMapBackground(const SetMapBackground& command,
       MapBackgroundUpdated{.background = state_.Background()});
   return outcome;
 }
-
 
 auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
     -> CommandOutcome {

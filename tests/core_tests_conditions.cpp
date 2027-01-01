@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestStableRecovery() -> void {
@@ -140,7 +140,6 @@ auto TestStableRecovery() -> void {
          "damage ends stability and adds a death save failure");
 }
 
-
 auto TestAutoDeathSave() -> void {
   const dnd::GameSnapshot snapshot{
       .map = dnd::GridMap(6, 6),
@@ -179,7 +178,6 @@ auto TestAutoDeathSave() -> void {
   Expect(stabilizer.HandleCommand(dnd::Stabilize{.id = 1}, "", true).accepted,
          "the DM stabilization command is accepted");
 }
-
 
 auto TestUnconsciousProne() -> void {
   const dnd::GridMap map(5, 5);
@@ -239,7 +237,6 @@ auto TestUnconsciousProne() -> void {
          "loading an old save adds prone to an unconscious character");
 }
 
-
 auto TestAoeDamage() -> void {
   const dnd::GridMap map(8, 8);
   const dnd::GameSnapshot snapshot{
@@ -295,7 +292,6 @@ auto TestAoeDamage() -> void {
   Expect(TokenOf(server.State(), 3).hp == 50,
          "tokens outside the template are untouched");
 }
-
 
 auto TestDeathSaves() -> void {
   const dnd::GridMap map(8, 8);
@@ -394,7 +390,6 @@ auto TestDeathSaves() -> void {
              !HasCondition(*survived, dnd::kDead),
          "damage below max hp only drops a standing character");
 }
-
 
 auto TestConditionDurationAndInitiative() -> void {
   const dnd::GridMap map(8, 8);
@@ -517,7 +512,6 @@ auto TestConditionDurationAndInitiative() -> void {
          "hours are used for long durations");
 }
 
-
 auto TestConditionSaves() -> void {
   const dnd::GridMap map(8, 8);
   const dnd::GameSnapshot snapshot{
@@ -613,7 +607,6 @@ auto TestConditionSaves() -> void {
            .accepted,
       "a save DC above 30 is rejected");
 }
-
 
 auto TestConditionPaletteAndExhaustion() -> void {
   const auto& palette = dnd::DefaultConditions();
@@ -768,7 +761,6 @@ auto TestConditionPaletteAndExhaustion() -> void {
   Expect(natural.has_value() && natural->hp == 1,
          "a natural 20 on a death save still revives");
 }
-
 
 auto TestConditionAttackModifiers() -> void {
   dnd::Token attacker;
@@ -951,7 +943,6 @@ auto TestConditionAttackModifiers() -> void {
          "a grappled character cannot move");
 }
 
-
 auto TestCharmAndFear() -> void {
   // 2024: очарованный не атакует очаровавшего, испуганный не приближается к
   // источнику страха. Источник живёт в Condition::source_id.
@@ -1085,7 +1076,6 @@ auto TestCharmAndFear() -> void {
          "a frightened creature may move away from the source");
 }
 
-
 auto TestConcealmentAttacks() -> void {
   dnd::GridMap map(6, 1);
   map.SetProps(CellAt(1, 0),
@@ -1212,6 +1202,114 @@ auto TestConcealmentAttacks() -> void {
          "mutual blindness in the smoke cancels out");
 }
 
+auto TestHeroicInspiration() -> void {
+  const dnd::GridMap map(6, 4);
+  const dnd::GameSnapshot snapshot{
+      .map = map,
+      .tokens =
+          {
+              dnd::Token{.id = 1,
+                         .name = "hero",
+                         .owner = "alice",
+                         .hp = 20,
+                         .max_hp = 20,
+                         .ac = 10,
+                         .kind = dnd::TokenKind::kPlayer,
+                         .cell = CellAt(0, 0)},
+              dnd::Token{.id = 2,
+                         .name = "target",
+                         .owner = "dm",
+                         .hp = 100,
+                         .max_hp = 100,
+                         .ac = 10,
+                         .kind = dnd::TokenKind::kMonster,
+                         .cell = CellAt(1, 0)},
+          },
+      .next_token_id = 3,
+  };
+
+  // Состояние: одно вдохновение на персонажа, снятие гасит и флаг броска.
+  dnd::GameState state(snapshot);
+  Expect(state.SetTokenInspiration(1, true).has_value() &&
+             TokenOf(state, 1).heroic_inspiration,
+         "the DM grants heroic inspiration");
+  const std::optional<dnd::Token> spent = state.SpendTokenInspiration(1);
+  Expect(spent.has_value() && !spent->heroic_inspiration &&
+             spent->inspiration_armed,
+         "spending arms the next d20 roll");
+  Expect(!state.SpendTokenInspiration(1).has_value(),
+         "an armed inspiration cannot be spent twice");
+  (void)state.SetTokenInspiration(1, false);
+  Expect(!TokenOf(state, 1).heroic_inspiration &&
+             !TokenOf(state, 1).inspiration_armed,
+         "removing inspiration clears the armed flag too");
+  Expect(!state.SpendTokenInspiration(1).has_value(),
+         "there is nothing to spend without inspiration");
+
+  // Команды: выдаёт только DM, тратит владелец или DM.
+  dnd::GameServer server(snapshot, 6, 17);
+  Expect(!server
+              .HandleCommand(dnd::SetInspiration{.id = 1, .on = true}, "alice",
+                             false)
+              .accepted,
+         "only the DM grants heroic inspiration");
+  Expect(
+      server.HandleCommand(dnd::SetInspiration{.id = 1, .on = true}, "", true)
+          .accepted,
+      "the DM grants heroic inspiration by command");
+  Expect(!server.HandleCommand(dnd::SpendInspiration{.id = 1}, "bob", false)
+              .accepted,
+         "another player cannot spend someone else's inspiration");
+  const dnd::CommandOutcome arm =
+      server.HandleCommand(dnd::SpendInspiration{.id = 1}, "alice", false);
+  Expect(arm.accepted && TokenOf(server.State(), 1).inspiration_armed &&
+             !TokenOf(server.State(), 1).heroic_inspiration,
+         "the owner spends the inspiration before the roll");
+  Expect(!server.HandleCommand(dnd::SpendInspiration{.id = 1}, "alice", false)
+              .accepted,
+         "an armed inspiration cannot be spent twice");
+
+  // Первый бросок d20 тратит вдохновение: проверка навыка съедает флаг.
+  const dnd::CommandOutcome check = server.HandleCommand(
+      dnd::SkillCheck{.id = 1, .skill = dnd::Skill::kStealth, .dc = 15}, "",
+      true);
+  Expect(check.accepted, "the inspired skill check is accepted");
+  Expect(!TokenOf(server.State(), 1).inspiration_armed &&
+             !TokenOf(server.State(), 1).heroic_inspiration,
+         "the inspired roll consumes the inspiration");
+
+  // Вдохновение перебрасывает d20 и берёт лучший результат: среднее такого
+  // броска заметно выше 10.5.
+  int total = 0;
+  constexpr int kTrials = 200;
+  for (int i = 0; i < kTrials; ++i) {
+    (void)server.HandleCommand(dnd::SetInspiration{.id = 1, .on = true}, "",
+                               true);
+    (void)server.HandleCommand(dnd::SpendInspiration{.id = 1}, "alice", false);
+    const dnd::CommandOutcome roll = server.HandleCommand(
+        dnd::SkillCheck{.id = 1, .skill = dnd::Skill::kStealth, .dc = 15}, "",
+        true);
+    std::string text;
+    for (const dnd::Event& event : roll.events) {
+      if (std::holds_alternative<dnd::LogLineAdded>(event)) {
+        text = std::get<dnd::LogLineAdded>(event).line.text;
+      }
+    }
+    const std::size_t at = text.rfind(" = ");
+    total += at == std::string::npos ? 0 : std::stoi(text.substr(at + 3));
+  }
+  Expect(total > kTrials * 12,
+         "an inspired d20 roll takes the higher of two rolls");
+
+  // Атака тоже тратит вдохновение, даже если бросок промахнулся.
+  (void)server.HandleCommand(dnd::SetInspiration{.id = 1, .on = true}, "",
+                             true);
+  (void)server.HandleCommand(dnd::SpendInspiration{.id = 1}, "alice", false);
+  (void)server.HandleCommand(dnd::AttackToken{.attacker = 1, .target = 2},
+                             "alice", false);
+  Expect(!TokenOf(server.State(), 1).inspiration_armed,
+         "an attack roll consumes the armed inspiration");
+}
 
 auto TestInitiativeConditions() -> void {
   dnd::Token token;
@@ -1257,4 +1355,5 @@ auto RunConditionsTests() -> void {
   TestCharmAndFear();
   TestConcealmentAttacks();
   TestInitiativeConditions();
+  TestHeroicInspiration();
 }

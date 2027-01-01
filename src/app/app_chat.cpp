@@ -148,6 +148,8 @@ auto ChatNoticeText(ChatNotice notice) -> std::string_view {
       return strings::kXpDmOnly;
     case ChatNotice::kCheckDmOnly:
       return strings::kCheckDmOnly;
+    case ChatNotice::kInspirationDmOnly:
+      return strings::kInspirationDmOnly;
   }
   return {};
 }

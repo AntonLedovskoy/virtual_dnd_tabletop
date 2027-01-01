@@ -1135,7 +1135,8 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
       break;
     case SDLK_A:
       AttackTarget((key.mod & SDL_KMOD_SHIFT) != 0,
-                   (key.mod & SDL_KMOD_CTRL) != 0);
+                   (key.mod & SDL_KMOD_CTRL) != 0,
+                   (key.mod & SDL_KMOD_ALT) != 0);
       break;
     case SDLK_U:
       OpenSpellbook();
@@ -1145,6 +1146,9 @@ auto App::HandleKeyDown(const SDL_KeyboardEvent& key) -> void {
       break;
     case SDLK_S:
       RollSave();
+      break;
+    case SDLK_H:
+      UseInspiration();
       break;
     case SDLK_I:
       RollInitiative();

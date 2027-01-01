@@ -34,6 +34,7 @@ enum class Hint : std::uint8_t {
   kAttack,
   kWeapon,
   kSave,
+  kInspiration,
   kInitiative,
   kSheet,
   kConditions,
@@ -82,6 +83,8 @@ struct HintContext {
   bool log_scrolled = false;
   // Выбранный токен «сбит с ног»: показываем, как ползти.
   bool prone = false;
+  // У выбранного токена есть непотраченное «Вдохновение героя».
+  bool has_inspiration = false;
 };
 
 // Действия нижней подсказки в порядке показа: сначала общие клавиши, затем

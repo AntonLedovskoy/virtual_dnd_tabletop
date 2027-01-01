@@ -12,7 +12,7 @@ namespace {
 // Имена команд по алфавиту (так же идут строки подсказки). Разбор берёт их
 // отсюда же через ChatCommandName, поэтому новое имя не может появиться
 // только в подсказке или только в разборе.
-constexpr std::array<ChatCommandInfo, 29> kChatCommands{{
+constexpr std::array<ChatCommandInfo, 30> kChatCommands{{
     {"/aoe", ChatCommandKind::kAoe, true, true},
     {"/armor", ChatCommandKind::kArmor, false, true},
     {"/cast", ChatCommandKind::kCast, false, true},
@@ -23,6 +23,7 @@ constexpr std::array<ChatCommandInfo, 29> kChatCommands{{
     {"/equip", ChatCommandKind::kEquip, false, true},
     {"/fall", ChatCommandKind::kFall, true, true},
     {"/heal", ChatCommandKind::kHeal, false, true},
+    {"/inspiration", ChatCommandKind::kInspiration, true, false},
     {"/kick", ChatCommandKind::kKick, true, true},
     {"/light", ChatCommandKind::kLight, false, true},
     {"/longrest", ChatCommandKind::kRest, true, false, true},

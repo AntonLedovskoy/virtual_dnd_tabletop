@@ -43,6 +43,7 @@ enum class ChatNotice : std::uint8_t {
   kRevealOffMap,
   kXpDmOnly,
   kCheckDmOnly,
+  kInspirationDmOnly,
 };
 
 // Что известно приложению о столе в момент команды: роль, выбранный токен

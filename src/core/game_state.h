@@ -63,8 +63,10 @@ class GameState {
   // critical — критическое попадание: по лежачему оно даёт два провала
   // спасброска от смерти вместо одного. Урон, чей остаток после падения до
   // нуля не меньше максимума HP, убивает сразу (SRD 5.2.1, Instant Death).
-  [[nodiscard]] auto DamageToken(TokenId id, int amount, bool critical = false)
-      -> std::optional<Token>;
+  // knockout — нокаут 2024: удар, срезающий целью HP до нуля, оставляет её
+  // на 1 HP без сознания и стабильной; мгновенная смерть не срабатывает.
+  [[nodiscard]] auto DamageToken(TokenId id, int amount, bool critical = false,
+                                 bool knockout = false) -> std::optional<Token>;
   // Лечение не поднимает выше максимума; при HP > 0 снимает «без сознания».
   [[nodiscard]] auto HealToken(TokenId id, int amount) -> std::optional<Token>;
   // Бросок спасброска от смерти при hp == 0; roll — уже выпавший d20.
@@ -186,6 +188,16 @@ class GameState {
       -> std::optional<Token>;
   // «Помощь» израсходована: снимает преимущество следующей атаки/проверки.
   [[nodiscard]] auto ClearTokenHelped(TokenId id) -> std::optional<Token>;
+  // «Вдохновение героя»: DM выдаёт или снимает его токену; снятие гасит и
+  // потраченное заранее вдохновение.
+  [[nodiscard]] auto SetTokenInspiration(TokenId id, bool on)
+      -> std::optional<Token>;
+  // Владелец тратит вдохновение заранее: следующий бросок d20 токена идёт
+  // дважды с лучшим результатом. Уже потраченное не тратится повторно.
+  [[nodiscard]] auto SpendTokenInspiration(TokenId id) -> std::optional<Token>;
+  // Сервер снимает флаг после броска; nullopt — флаг уже выключен.
+  [[nodiscard]] auto SetTokenInspirationArmed(TokenId id, bool armed)
+      -> std::optional<Token>;
 
   // Боевой порядок.
   [[nodiscard]] auto EncounterState() const -> const Encounter& {

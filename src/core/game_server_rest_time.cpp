@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,16 +13,16 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
-
-#include "core/server_text.h"
 
 namespace dnd {
 
@@ -89,7 +88,6 @@ auto GameServer::HandleHeal(const HealToken& command, const std::string& actor,
   });
   return outcome;
 }
-
 
 auto GameServer::HandleRest(const RestParty& command, bool can_control_all)
     -> CommandOutcome {
@@ -179,7 +177,6 @@ auto GameServer::HandleRest(const RestParty& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandleFall(const FallToken& command, bool can_control_all)
     -> CommandOutcome {
   if (!can_control_all) {
@@ -232,7 +229,6 @@ auto GameServer::HandleFall(const FallToken& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandleAdvanceTime(const AdvanceTime& command,
                                    bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
@@ -258,7 +254,6 @@ auto GameServer::HandleAdvanceTime(const AdvanceTime& command,
   });
   return outcome;
 }
-
 
 auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
     -> CommandOutcome {
@@ -307,7 +302,10 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
     const int cover_bonus =
         CoverBonus(CoverBetween(state_.Map(), aoe.origin, token.cell));
     const int save_bonus = SaveBonus(token, Ability::kDexterity) + cover_bonus;
-    const int roll = d20(rng_) + save_bonus;
+    const int roll = InspiredRoll(
+                         token.id, [&d20, this]() -> int { return d20(rng_); },
+                         &outcome.events) +
+                     save_bonus;
     const bool success = roll >= command.save_dc;
     const DamageProfile profile = EffectiveDamageProfile(token);
     // Сопротивление, уязвимость и иммунитет применяются после половинного
@@ -347,7 +345,6 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandleDeathSave(const DeathSave& command,
                                  const std::string& actor, bool can_control_all)
     -> CommandOutcome {
@@ -379,7 +376,6 @@ auto GameServer::HandleDeathSave(const DeathSave& command,
   return outcome;
 }
 
-
 auto GameServer::RollDeathSave(TokenId id, std::string_view author,
                                bool automatic, std::vector<Event>& events)
     -> std::optional<Token> {
@@ -389,7 +385,8 @@ auto GameServer::RollDeathSave(TokenId id, std::string_view author,
     return std::nullopt;
   }
   std::uniform_int_distribution<int> d20(1, 20);
-  const int roll = d20(rng_);
+  const int roll =
+      InspiredRoll(id, [&d20, this]() -> int { return d20(rng_); }, &events);
   const int penalty = ExhaustionPenalty(*token);
   const int stable_seconds = RollStableSeconds();
   std::optional<Token> updated =
@@ -434,12 +431,10 @@ auto GameServer::RollDeathSave(TokenId id, std::string_view author,
   return updated;
 }
 
-
 auto GameServer::RollStableSeconds() -> int {
   std::uniform_int_distribution<int> d4(1, 4);
   return d4(rng_) * kSecondsPerHour;
 }
-
 
 auto GameServer::HandleStabilize(const Stabilize& command, bool can_control_all)
     -> CommandOutcome {

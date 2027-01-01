@@ -182,12 +182,15 @@ struct SetTokenLight {
 // попадание с удвоенными костями, 1 — промах. advantage/disadvantage
 // соответствуют броскам с преимуществом и помехой. reaction — атака по
 // возможности вне своего хода: тратит реакцию и бьёт только соседнюю цель.
+// knockout — нокаут 2024: попадание в ближнем бою оставляет цель на 1 HP без
+// сознания и стабильной вместо смертельного урона.
 struct AttackToken {
   TokenId attacker = 0;
   TokenId target = 0;
   bool advantage = false;
   bool disadvantage = false;
   bool reaction = false;
+  bool knockout = false;
 };
 
 // Действие хода по правилам 2024. Экономику ведёт сервер: действие и
@@ -393,6 +396,20 @@ struct CastSpell {
   Cell cell{};
 };
 
+// Только DM: выдать или снять «Вдохновение героя» (2024). В игре оно
+// тратится заранее: владелец включает его, и следующий бросок d20 токена
+// идёт дважды с лучшим результатом.
+struct SetInspiration {
+  TokenId id = 0;
+  bool on = true;
+};
+
+// Владелец или DM: потратить «Вдохновение героя» — следующий бросок d20
+// токена идёт дважды и берётся лучший результат.
+struct SpendInspiration {
+  TokenId id = 0;
+};
+
 using Command = std::variant<
     MoveToken, Say, RollDice, RollExpression, AddToken, RemoveToken, SetTokenHp,
     SetInitiative, ClaimToken, ReleaseToken, SetTokenOwner, RenameToken,
@@ -402,6 +419,6 @@ using Command = std::variant<
     AoeDamage, DeathSave, Stabilize, PingAt, SetMapBackground, SetTokenPortrait,
     RevealArea, HideArea, ClearRevealed, AwardXp, UseTurnAction, SetTokenLight,
     SkillCheck, EquipWeapon, SetArmor, SetShield, SelectAttack, AddSpell,
-    CastSpell>;
+    CastSpell, SetInspiration, SpendInspiration>;
 
 }  // namespace dnd

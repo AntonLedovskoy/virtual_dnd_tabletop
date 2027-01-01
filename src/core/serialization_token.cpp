@@ -1,4 +1,3 @@
-#include "core/serialization.h"
 #include <algorithm>
 #include <string>
 #include <type_traits>
@@ -9,10 +8,10 @@
 #include "core/levels.h"
 #include "core/map_background.h"
 #include "core/movement.h"
+#include "core/serialization.h"
+#include "core/serialization_internal.h"
 #include "core/skills.h"
 #include "core/spell.h"
-
-#include "core/serialization_internal.h"
 
 namespace dnd {
 
@@ -47,7 +46,6 @@ auto WriteSpellProfile(ByteWriter& writer, const SpellProfile& profile,
   writer.U8(static_cast<std::uint8_t>(profile.effect_obscurement));
   writer.String(profile.notes);
 }
-
 
 auto ReadSpellProfile(ByteReader& reader, SpellProfile& profile,
                       const SnapshotFormat& format) -> bool {
@@ -279,8 +277,12 @@ auto WriteToken(ByteWriter& writer, const Token& token,
     }
     writer.U8(static_cast<std::uint8_t>(token.casting_ability));
   }
+  // «Вдохновение героя» — сохранение 39.
+  if (format.has_inspiration) {
+    writer.U8(token.heroic_inspiration ? 1 : 0);
+    writer.U8(token.inspiration_armed ? 1 : 0);
+  }
 }
-
 
 auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
     -> bool {
@@ -368,6 +370,8 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
   std::array<int, kMaxSpellSlots> slots_max{};
   std::array<int, kMaxSpellSlots> slots_used{};
   auto casting_ability = static_cast<std::uint8_t>(Ability::kIntelligence);
+  std::uint8_t heroic_inspiration = 0;
+  std::uint8_t inspiration_armed = 0;
   if (!reader.U32(id) || !reader.String(name, kMaxNameLength) ||
       !reader.String(owner, kMaxNameLength) || !reader.I32(hp) ||
       !reader.I32(max_hp) || !reader.I32(temp_hp) || !reader.I32(initiative) ||
@@ -559,9 +563,9 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       !IsValidSaveMask(save_proficiency)) {
     return false;
   }
-  if (!std::is_sorted(hazards_done.begin(),  // NOLINT(modernize-use-ranges)
-                      hazards_done.end()) ||  // NOLINT(modernize-use-ranges)
-      std::adjacent_find(hazards_done.begin(),  // NOLINT(modernize-use-ranges)
+  if (!std::is_sorted(hazards_done.begin(),      // NOLINT(modernize-use-ranges)
+                      hazards_done.end()) ||     // NOLINT(modernize-use-ranges)
+      std::adjacent_find(hazards_done.begin(),   // NOLINT(modernize-use-ranges)
                          hazards_done.end()) !=  // NOLINT(modernize-use-ranges)
           hazards_done.end()) {
     return false;
@@ -601,6 +605,12 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
     spells.clear();
     slots_max.fill(0);
     slots_used.fill(0);
+  }
+  // «Вдохновение героя» — сохранение 39.
+  if (format.has_inspiration &&
+      (!reader.U8(heroic_inspiration) || !reader.U8(inspiration_armed) ||
+       heroic_inspiration > 1 || inspiration_armed > 1)) {
+    return false;
   }
   token = Token{
       .id = id,
@@ -682,6 +692,8 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       .casting_ability = static_cast<Ability>(casting_ability),
       .slots_max = slots_max,
       .slots_used = slots_used,
+      .heroic_inspiration = heroic_inspiration != 0,
+      .inspiration_armed = inspiration_armed != 0,
   };
   return true;
 }

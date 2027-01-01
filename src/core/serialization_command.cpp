@@ -1,4 +1,3 @@
-#include "core/serialization.h"
 #include <algorithm>
 #include <string>
 #include <type_traits>
@@ -9,10 +8,10 @@
 #include "core/levels.h"
 #include "core/map_background.h"
 #include "core/movement.h"
+#include "core/serialization.h"
+#include "core/serialization_internal.h"
 #include "core/skills.h"
 #include "core/spell.h"
-
-#include "core/serialization_internal.h"
 
 namespace dnd {
 
@@ -109,6 +108,9 @@ constexpr std::uint8_t kCommandAddSpell = 45;
 
 constexpr std::uint8_t kCommandCastSpell = 46;
 
+constexpr std::uint8_t kCommandSetInspiration = 47;
+
+constexpr std::uint8_t kCommandSpendInspiration = 48;
 
 auto DecodeSetAoeCommand(ByteReader& reader) -> std::optional<Command> {
   AoeTemplate aoe;
@@ -118,7 +120,6 @@ auto DecodeSetAoeCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{SetAoe{.aoe = aoe}};
 }
 
-
 auto DecodeSetMapBackgroundCommand(ByteReader& reader)
     -> std::optional<Command> {
   MapBackground background;
@@ -127,7 +128,6 @@ auto DecodeSetMapBackgroundCommand(ByteReader& reader)
   }
   return Command{SetMapBackground{.background = std::move(background)}};
 }
-
 
 auto DecodeDamageCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -144,7 +144,6 @@ auto DecodeDamageCommand(ByteReader& reader) -> std::optional<Command> {
                   .damage_type = static_cast<DamageType>(damage_type)}};
 }
 
-
 auto DecodeHealCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::int32_t amount = 0;
@@ -153,7 +152,6 @@ auto DecodeHealCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{HealToken{.id = id, .amount = amount}};
 }
-
 
 auto DecodeRestCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint8_t long_rest = 0;
@@ -165,7 +163,6 @@ auto DecodeRestCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{RestParty{.long_rest = long_rest != 0, .hit_dice = hit_dice}};
 }
 
-
 auto DecodeFallCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::int32_t feet = 0;
@@ -176,7 +173,6 @@ auto DecodeFallCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{FallToken{.id = id, .feet = feet}};
 }
 
-
 auto DecodeAdvanceTimeCommand(ByteReader& reader) -> std::optional<Command> {
   std::int32_t seconds = 0;
   if (!reader.I32(seconds) || !reader.Done() || seconds <= 0 ||
@@ -185,7 +181,6 @@ auto DecodeAdvanceTimeCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{AdvanceTime{.seconds = seconds}};
 }
-
 
 auto DecodeAoeDamageCommand(ByteReader& reader) -> std::optional<Command> {
   std::string expression;
@@ -203,7 +198,6 @@ auto DecodeAoeDamageCommand(ByteReader& reader) -> std::optional<Command> {
                 .damage_type = static_cast<DamageType>(damage_type)}};
 }
 
-
 auto DecodeDeathSaveCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   if (!reader.U32(id) || !reader.Done()) {
@@ -211,7 +205,6 @@ auto DecodeDeathSaveCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{DeathSave{.id = id}};
 }
-
 
 auto DecodeStabilizeCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -221,22 +214,39 @@ auto DecodeStabilizeCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{Stabilize{.id = id}};
 }
 
-
 auto DecodeAttackCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t attacker = 0;
   std::uint32_t target = 0;
   std::uint8_t flags = 0;
   if (!reader.U32(attacker) || !reader.U32(target) || !reader.U8(flags) ||
-      (flags & ~0x7U) != 0 || (flags & 0x3U) == 0x3U || !reader.Done()) {
+      (flags & ~0xFU) != 0 || (flags & 0x3U) == 0x3U || !reader.Done()) {
     return std::nullopt;
   }
   return Command{AttackToken{.attacker = attacker,
                              .target = target,
                              .advantage = (flags & 0x1U) != 0,
                              .disadvantage = (flags & 0x2U) != 0,
-                             .reaction = (flags & 0x4U) != 0}};
+                             .reaction = (flags & 0x4U) != 0,
+                             .knockout = (flags & 0x8U) != 0}};
 }
 
+auto DecodeSetInspirationCommand(ByteReader& reader) -> std::optional<Command> {
+  std::uint32_t id = 0;
+  std::uint8_t on = 0;
+  if (!reader.U32(id) || !reader.U8(on) || on > 1 || !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{SetInspiration{.id = id, .on = on != 0}};
+}
+
+auto DecodeSpendInspirationCommand(ByteReader& reader)
+    -> std::optional<Command> {
+  std::uint32_t id = 0;
+  if (!reader.U32(id) || !reader.Done()) {
+    return std::nullopt;
+  }
+  return Command{SpendInspiration{.id = id}};
+}
 
 auto DecodeUseTurnActionCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -254,7 +264,6 @@ auto DecodeUseTurnActionCommand(ByteReader& reader) -> std::optional<Command> {
                                .dc = dc}};
 }
 
-
 auto DecodeSkillCheckCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::uint8_t skill = 0;
@@ -267,7 +276,6 @@ auto DecodeSkillCheckCommand(ByteReader& reader) -> std::optional<Command> {
       SkillCheck{.id = id, .skill = static_cast<Skill>(skill), .dc = dc}};
 }
 
-
 auto DecodeEquipWeaponCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::string item_id;
@@ -277,7 +285,6 @@ auto DecodeEquipWeaponCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{EquipWeapon{.id = id, .item_id = std::move(item_id)}};
 }
-
 
 auto DecodeSetArmorCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -291,7 +298,6 @@ auto DecodeSetArmorCommand(ByteReader& reader) -> std::optional<Command> {
       SetArmor{.id = id, .item_id = std::move(item_id), .shield = shield != 0}};
 }
 
-
 auto DecodeSetShieldCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::uint8_t on = 0;
@@ -300,7 +306,6 @@ auto DecodeSetShieldCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{SetShield{.id = id, .on = on != 0}};
 }
-
 
 auto DecodeSelectAttackCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -312,7 +317,6 @@ auto DecodeSelectAttackCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{SelectAttack{.id = id, .index = index}};
 }
 
-
 auto DecodeAddSpellCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::string spell_id;
@@ -322,7 +326,6 @@ auto DecodeAddSpellCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{AddSpell{.id = id, .spell_id = std::move(spell_id)}};
 }
-
 
 auto DecodeCastSpellCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t token = 0;
@@ -347,7 +350,6 @@ auto DecodeCastSpellCommand(ByteReader& reader) -> std::optional<Command> {
                            .cell = Cell{.x = x, .y = y}}};
 }
 
-
 auto DecodePingCommand(ByteReader& reader) -> std::optional<Command> {
   std::int32_t x = 0;
   std::int32_t y = 0;
@@ -357,14 +359,12 @@ auto DecodePingCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{PingAt{.cell = Cell{.x = x, .y = y}}};
 }
 
-
 auto DecodeStartEncounterCommand(ByteReader& reader) -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
   return Command{StartEncounter{}};
 }
-
 
 auto DecodeEndEncounterCommand(ByteReader& reader) -> std::optional<Command> {
   if (!reader.Done()) {
@@ -373,14 +373,12 @@ auto DecodeEndEncounterCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{EndEncounter{}};
 }
 
-
 auto DecodeNextTurnCommand(ByteReader& reader) -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
   return Command{NextTurn{}};
 }
-
 
 auto DecodeSetEncounterCompositionCommand(ByteReader& reader)
     -> std::optional<Command> {
@@ -391,7 +389,6 @@ auto DecodeSetEncounterCompositionCommand(ByteReader& reader)
   }
   return Command{SetEncounterComposition{.id = id, .joined = joined != 0}};
 }
-
 
 auto DecodeMoveCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -407,7 +404,6 @@ auto DecodeMoveCommand(ByteReader& reader) -> std::optional<Command> {
                            .jump = (flags & 0x2U) != 0}};
 }
 
-
 auto DecodeSayCommand(ByteReader& reader) -> std::optional<Command> {
   std::string text;
   if (!reader.String(text, kMaxChatText) || !reader.Done()) {
@@ -415,7 +411,6 @@ auto DecodeSayCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{Say{.text = std::move(text)}};
 }
-
 
 auto DecodeRollCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t count = 0;
@@ -429,7 +424,6 @@ auto DecodeRollCommand(ByteReader& reader) -> std::optional<Command> {
   }};
 }
 
-
 auto DecodeRollExpressionCommand(ByteReader& reader) -> std::optional<Command> {
   std::string expression;
   std::string label;
@@ -440,7 +434,6 @@ auto DecodeRollExpressionCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{RollExpression{.expression = std::move(expression),
                                 .label = std::move(label)}};
 }
-
 
 auto DecodeAddCommand(ByteReader& reader) -> std::optional<Command> {
   std::string name;
@@ -506,7 +499,6 @@ auto DecodeAddCommand(ByteReader& reader) -> std::optional<Command> {
   }};
 }
 
-
 auto DecodeRemoveCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   if (!reader.U32(id) || !reader.Done()) {
@@ -514,7 +506,6 @@ auto DecodeRemoveCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{RemoveToken{.id = id}};
 }
-
 
 auto DecodeSetHpCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -525,7 +516,6 @@ auto DecodeSetHpCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{SetTokenHp{.id = id, .hp = hp}};
 }
 
-
 auto DecodeSetInitiativeCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::int32_t value = 0;
@@ -535,7 +525,6 @@ auto DecodeSetInitiativeCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{SetInitiative{.id = id, .value = value}};
 }
 
-
 auto DecodeClaimTokenCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   if (!reader.U32(id) || !reader.Done()) {
@@ -544,7 +533,6 @@ auto DecodeClaimTokenCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{ClaimToken{.id = id}};
 }
 
-
 auto DecodeReleaseTokenCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   if (!reader.U32(id) || !reader.Done()) {
@@ -552,7 +540,6 @@ auto DecodeReleaseTokenCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{ReleaseToken{.id = id}};
 }
-
 
 auto DecodeSetTokenOwnerCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
@@ -564,7 +551,6 @@ auto DecodeSetTokenOwnerCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{SetTokenOwner{.id = id, .owner = std::move(owner)}};
 }
 
-
 auto DecodeRenameTokenCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::string name;
@@ -575,7 +561,6 @@ auto DecodeRenameTokenCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{RenameToken{.id = id, .name = std::move(name)}};
 }
 
-
 auto DecodeSetTokenMaxHpCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::int32_t max_hp = 0;
@@ -585,7 +570,6 @@ auto DecodeSetTokenMaxHpCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{SetTokenMaxHp{.id = id, .max_hp = max_hp}};
 }
 
-
 auto DecodeSetTokenColorCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::uint32_t color = 0;
@@ -594,7 +578,6 @@ auto DecodeSetTokenColorCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{SetTokenColor{.id = id, .color = color}};
 }
-
 
 auto DecodeSetTokenPortraitCommand(ByteReader& reader)
     -> std::optional<Command> {
@@ -607,7 +590,6 @@ auto DecodeSetTokenPortraitCommand(ByteReader& reader)
   return Command{SetTokenPortrait{.id = id, .portrait = std::move(portrait)}};
 }
 
-
 auto DecodeRevealAreaCommand(ByteReader& reader) -> std::optional<Command> {
   Cell cell;
   std::uint32_t radius = 0;
@@ -618,14 +600,12 @@ auto DecodeRevealAreaCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{RevealArea{.cell = cell, .radius = static_cast<int>(radius)}};
 }
 
-
 auto DecodeClearRevealedCommand(ByteReader& reader) -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
   return Command{ClearRevealed{}};
 }
-
 
 auto DecodeHideAreaCommand(ByteReader& reader) -> std::optional<Command> {
   Cell cell;
@@ -637,7 +617,6 @@ auto DecodeHideAreaCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{HideArea{.cell = cell, .radius = static_cast<int>(radius)}};
 }
 
-
 auto DecodeAwardXpCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::int32_t amount = 0;
@@ -648,7 +627,6 @@ auto DecodeAwardXpCommand(ByteReader& reader) -> std::optional<Command> {
   }
   return Command{AwardXp{.id = id, .amount = amount, .party = party != 0}};
 }
-
 
 auto DecodeUpdateTokenSheetCommand(ByteReader& reader)
     -> std::optional<Command> {
@@ -748,7 +726,6 @@ auto DecodeUpdateTokenSheetCommand(ByteReader& reader)
                        .save_proficiency = save_proficiency}};
 }
 
-
 auto DecodeSetTokenLightCommand(ByteReader& reader) -> std::optional<Command> {
   std::uint32_t id = 0;
   std::int32_t bright = 0;
@@ -761,7 +738,6 @@ auto DecodeSetTokenLightCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{
       SetTokenLight{.id = id, .bright_cells = bright, .dim_cells = dim}};
 }
-
 
 auto DecodeUpdateTokenCombatCommand(ByteReader& reader)
     -> std::optional<Command> {
@@ -987,6 +963,9 @@ auto EncodeCommand(const Command& command) -> std::vector<std::uint8_t> {
           if (cmd.reaction) {
             flags |= 0x4U;
           }
+          if (cmd.knockout) {
+            flags |= 0x8U;
+          }
           writer.U8(flags);
         } else if constexpr (std::is_same_v<T, UseTurnAction>) {
           writer.U8(kCommandUseTurnAction);
@@ -1057,12 +1036,18 @@ auto EncodeCommand(const Command& command) -> std::vector<std::uint8_t> {
           writer.U32(cmd.target);
           writer.I32(cmd.cell.x);
           writer.I32(cmd.cell.y);
+        } else if constexpr (std::is_same_v<T, SetInspiration>) {
+          writer.U8(kCommandSetInspiration);
+          writer.U32(cmd.id);
+          writer.U8(cmd.on ? 1 : 0);
+        } else if constexpr (std::is_same_v<T, SpendInspiration>) {
+          writer.U8(kCommandSpendInspiration);
+          writer.U32(cmd.id);
         }
       },
       command);
   return writer.Data();
 }
-
 
 auto DecodeCommand(const std::uint8_t* data, std::size_t size)
     -> std::optional<Command> {
@@ -1164,6 +1149,10 @@ auto DecodeCommand(const std::uint8_t* data, std::size_t size)
       return DecodeAddSpellCommand(reader);
     case kCommandCastSpell:
       return DecodeCastSpellCommand(reader);
+    case kCommandSetInspiration:
+      return DecodeSetInspirationCommand(reader);
+    case kCommandSpendInspiration:
+      return DecodeSpendInspirationCommand(reader);
     default:
       return std::nullopt;
   }

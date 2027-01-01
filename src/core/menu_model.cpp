@@ -87,10 +87,8 @@ auto MenuFieldEdit(MenuState& menu, MenuField field) -> TextFieldState* {
 
 auto MenuFieldEdit(const MenuState& menu, MenuField field)
     -> const TextFieldState* {
-  // Читающая версия повторяет те же правила, что и редактирующая.
-  if (menu.tab == MenuTab::kEditor) {
-    return nullptr;
-  }
+  // Вкладка «Карта» полей не рисует и не редактирует их, но редактор по Enter
+  // отдаёт игру и читает порт и пароль хоста из тех же полей меню.
   switch (field) {
     case MenuField::kAddress:
       return menu.tab == MenuTab::kJoin ? &menu.address : nullptr;

@@ -452,6 +452,13 @@ auto TestMenuModel() -> void {
   menu.active_field = dnd::MenuField::kPort;
   Expect(dnd::ActiveMenuEdit(menu) == nullptr,
          "the editor tab does not edit text");
+  // Редактор отдаёт игру по Enter и берёт порт с паролем из полей меню.
+  Expect(
+      dnd::MenuFieldText(menu, dnd::MenuField::kPort) == menu.port.edit.Text(),
+      "the editor host reads the shared port field");
+  Expect(dnd::MenuFieldText(menu, dnd::MenuField::kPassword) ==
+             menu.password.edit.Text(),
+         "the editor host reads the shared password field");
 
   std::uint16_t port = 0;
   Expect(dnd::ParsePort("7777", port) && port == 7777, "a plain port parses");
@@ -567,6 +574,13 @@ auto TestUiHint() -> void {
   own.prone = true;
   Expect(has(dnd::BottomHints(own), dnd::Hint::kCrawl),
          "a prone token offers crawling");
+  Expect(!has(own_hints, dnd::Hint::kInspiration),
+         "a token without inspiration offers no H hint");
+  own.prone = false;
+  own.has_inspiration = true;
+  Expect(has(dnd::BottomHints(own), dnd::Hint::kInspiration),
+         "heroic inspiration adds the H hint");
+  own.has_inspiration = false;
   Expect(
       !has(own_hints, dnd::Hint::kClaim) && !has(own_hints, dnd::Hint::kColor),
       "an owned character offers neither claim nor colour");

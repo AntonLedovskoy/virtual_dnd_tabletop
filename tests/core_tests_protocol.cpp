@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestCommandEventSerialization() -> void {
@@ -222,6 +222,44 @@ auto TestCommandEventSerialization() -> void {
   const std::vector<std::uint8_t> both_modes{32, 1, 0, 0, 0, 2, 0, 0, 0, 3};
   Expect(!dnd::DecodeCommand(both_modes.data(), both_modes.size()).has_value(),
          "advantage and disadvantage together are rejected by the decoder");
+
+  const dnd::Command knockout_command{
+      dnd::AttackToken{.attacker = 4, .target = 7, .knockout = true}};
+  const std::vector<std::uint8_t> knockout_bytes =
+      dnd::EncodeCommand(knockout_command);
+  const std::optional<dnd::Command> knockout_decoded =
+      dnd::DecodeCommand(knockout_bytes.data(), knockout_bytes.size());
+  Expect(knockout_decoded.has_value() &&
+             std::holds_alternative<dnd::AttackToken>(*knockout_decoded) &&
+             std::get<dnd::AttackToken>(*knockout_decoded).knockout &&
+             !std::get<dnd::AttackToken>(*knockout_decoded).reaction,
+         "a knockout flag survives serialization");
+
+  const dnd::Command set_inspiration{dnd::SetInspiration{.id = 9, .on = false}};
+  const std::vector<std::uint8_t> set_inspiration_bytes =
+      dnd::EncodeCommand(set_inspiration);
+  const std::optional<dnd::Command> set_inspiration_decoded =
+      dnd::DecodeCommand(set_inspiration_bytes.data(),
+                         set_inspiration_bytes.size());
+  Expect(set_inspiration_decoded.has_value() &&
+             std::holds_alternative<dnd::SetInspiration>(
+                 *set_inspiration_decoded) &&
+             std::get<dnd::SetInspiration>(*set_inspiration_decoded).id == 9 &&
+             !std::get<dnd::SetInspiration>(*set_inspiration_decoded).on,
+         "the inspiration grant survives serialization");
+
+  const dnd::Command spend_inspiration{dnd::SpendInspiration{.id = 9}};
+  const std::vector<std::uint8_t> spend_inspiration_bytes =
+      dnd::EncodeCommand(spend_inspiration);
+  const std::optional<dnd::Command> spend_inspiration_decoded =
+      dnd::DecodeCommand(spend_inspiration_bytes.data(),
+                         spend_inspiration_bytes.size());
+  Expect(
+      spend_inspiration_decoded.has_value() &&
+          std::holds_alternative<dnd::SpendInspiration>(
+              *spend_inspiration_decoded) &&
+          std::get<dnd::SpendInspiration>(*spend_inspiration_decoded).id == 9,
+      "the inspiration spend survives serialization");
 
   const dnd::Command turn_action{
       dnd::UseTurnAction{.id = 5, .kind = dnd::TurnActionKind::kDodge}};
@@ -759,6 +797,4 @@ auto TestCommandEventSerialization() -> void {
 
 }  // namespace
 
-auto RunProtocolTests() -> void {
-  TestCommandEventSerialization();
-}
+auto RunProtocolTests() -> void { TestCommandEventSerialization(); }

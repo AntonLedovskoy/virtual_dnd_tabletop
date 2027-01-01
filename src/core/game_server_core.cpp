@@ -83,6 +83,7 @@ auto GameServer::Reset(GameSnapshot snapshot) -> void {
   state_ = GameState(std::move(snapshot));
   // Мир заменён: старые слепки вида описывают другую карту и токены.
   sent_views_.clear();
+  pending_opportunities_.clear();
   RestoreFog(records);
   RecomputeFog();
 }
@@ -182,6 +183,10 @@ auto GameServer::HandleCommand(const Command& command, const std::string& actor,
           return HandleAddSpell(cmd, actor, can_control_all);
         } else if constexpr (std::is_same_v<T, CastSpell>) {
           return HandleCastSpell(cmd, actor, can_control_all);
+        } else if constexpr (std::is_same_v<T, SetInspiration>) {
+          return HandleSetInspiration(cmd, can_control_all);
+        } else if constexpr (std::is_same_v<T, SpendInspiration>) {
+          return HandleSpendInspiration(cmd, actor, can_control_all);
         } else {
           return HandleNextTurn(can_control_all);
         }
