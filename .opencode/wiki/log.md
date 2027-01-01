@@ -4,6 +4,21 @@ tags: [wiki]
 lastReviewed: 2027-01-01
 ---
 
+## [2027-01-01] fix | Клик мимо подсказки команд и мимо поля ввода работают как Esc
+
+- `render/ui_chat.cpp`/`ui_renderer.h`: `ChatSuggestPanelBounds` отдаёт прямоугольник панели подсказки из той же `ComputeChatSuggestLayout`, что рисует панель и ищет строку.
+- `app/app_chat.cpp`/`app.h`: `HandleChatMouseDown(x, y)` — при открытой подсказке клик по строке подставляет команду (`HandleChatSuggestClick`), клик внутри панели мимо строк ничего не меняет, клик мимо панели закрывает подсказку (`chat_suggest_.Close()`, как Esc, строка ввода остаётся активной); при закрытой подсказке клик мимо `ChatInputBounds` закрывает чат с `chat_history_.Reset()` (как Esc), клик по полю оставляет ввод активным.
+- `app/app_events.cpp`: ветка `MOUSE_BUTTON_DOWN` при активном чате зовёт `HandleChatMouseDown` вместо `HandleChatSuggestClick`.
+- Проверка: `.\build.bat` — ок, `ctest --test-dir .build/debug --output-on-failure` — 2/2. Живой GUI (хост, копия `.exe`, снимки `h0`–`h4`, `i1`): по `/` список открыт; клик по строке-подсказке клавиш внутри панели список не закрыл; клик по карте закрыл только список, поле с `/` осталось активным; клик по полю при закрытом списке чат не закрыл; клик по карте закрыл чат; клик по строке списка подставил команду (`/armor`) и закрыл список.
+- Документы: `AGENTS.md` (клик в чате как Esc), `README.md` (строка `Enter` в таблице клавиш); [[entities/app]], [[entities/render]], [[index]]. Версии форматов и протокола не тронуты.
+
+## [2027-01-01] fix | Подсказка команд: один выбор и синхронизация после колеса
+
+- В подсказке команд чата был второй селектор — `chat_suggest_hover_` с тихой подсветкой `DrawChatSuggestPanel(..., hovered)` отдельно от `ChatSuggest::Selected()`. Он удалён: строка под курсором теперь становится тем же выбором через `ChatSuggest::Select` (`App::SelectChatSuggestUnderCursor`, `src/app/app_chat.cpp`), одна подсветка в `render/ui_chat.cpp` (`DrawChatSuggestPanel` без параметра `hovered`, `render/ui_renderer.h`, `app/app_lifecycle.cpp`). `ChatSuggest::Select` двигают мышь (движение), стрелки и клик.
+- Колесо при неподвижном курсоре: после `ChatSuggest::Scroll` App зовёт `SelectChatSuggestUnderCursor()` — окно сдвинулось, строка под прежней точкой курсора становится выбранной (`ChatSuggestRowAt` по `mouse_x_`/`mouse_y_`). Ветки `ApplyScrollbarOffset`/`RefreshChatSuggest` больше не сбрасывают hover (его нет).
+- Проверка: `.\build.bat` — ок, `ctest --test-dir .build/debug --output-on-failure` — 2/2. Живой GUI (хост, копия `.exe` в `%TEMP%\opencode\chat_suggest\fix`, снимки `f1`–`f4`): `/` — выбрана `/aoe`; курсор на строке `/claim` — выбрана только она (одна подсветка); колесо вниз при неподвижном курсоре — список сдвинулся на `/armor…`, выбор встал на строку под курсором `/damage`; `↓` перевёл тот же выбор на `/deathsave`.
+- Документы: `AGENTS.md` (один выбор, `SelectChatSuggestUnderCursor`), `README.md` (выбор в подсказке один, колесо под неподвижным курсором); [[concepts/ui-input-widgets]] (фаза 10), [[entities/app]], [[entities/render]], [[index]]. Версии форматов и протокола не тронуты.
+
 ## [2027-01-01] ingest | Диалог партии в меню и постоянная высота панели чата; вопрос о полосе в HP-баре
 
 - Чат: `ComputeLogPanelMetrics` (`src/render/ui_log.cpp`) меряет подсказку и при `typing` (не меньше одной строки) — раньше `typing` форсировал одну строку, и при двухстрочной подсказке панель лога сжималась, лог прыгал. `ChatFieldRect`/`ChatInputTop`/`ChatInputBounds` (`ui_renderer.h`) принимают ту же подсказку, что `DrawLogPanel`; `App` (`app_chat.cpp`, `app_lifecycle.cpp`) передаёт `BottomHintText()`.

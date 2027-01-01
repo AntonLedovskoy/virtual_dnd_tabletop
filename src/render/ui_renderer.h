@@ -92,18 +92,24 @@ auto ChatSuggestRowAt(SDL_Renderer* renderer, TextRenderer* text,
                       std::size_t first_row, float field_top, float px,
                       float py) -> std::optional<std::size_t>;
 
+// Прямоугольник панели подсказки команд: общий с отрисовкой, чтобы клик
+// мимо панели не спутать с кликом по строке. Пустой прямоугольник — панели
+// нет (список пуст, строки ввода нет или размеров окна ещё нет).
+auto ChatSuggestPanelBounds(SDL_Renderer* renderer, TextRenderer* text,
+                            const std::vector<ChatSuggestEntry>& entries,
+                            std::size_t first_row, float field_top)
+    -> SDL_FRect;
+
 // Список автодополнения команд прямо над полем ввода чата: field_top — верх
 // рамки поля (ChatInputTop), entries — уже отфильтрованные видимые команды,
-// selected — выбранная строка, first_row — первая строка окна (не больше
-// kChatSuggestVisibleRows строк), hovered — строка под курсором (своя, более
-// тихая подсветка; выбранная строка ярче). scrollbar, если задан, получает
-// геометрию нарисованной полосы прокрутки: длинный список листается,
-// короткий — нет.
+// selected — выбранная строка (одна на все способы ввода), first_row — первая
+// строка окна (не больше kChatSuggestVisibleRows строк). scrollbar, если
+// задан, получает геометрию нарисованной полосы прокрутки: длинный список
+// листается, короткий — нет.
 auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
                           const std::vector<ChatSuggestEntry>& entries,
                           std::size_t selected, std::size_t first_row,
                           float field_top,
-                          std::optional<std::size_t> hovered = std::nullopt,
                           ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Модальный журнал стола: строки session.log всех сессий, найденные по

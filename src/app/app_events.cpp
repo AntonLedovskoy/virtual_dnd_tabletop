@@ -364,7 +364,6 @@ auto App::ApplyScrollbarOffset(ScrollbarTarget target, std::size_t offset)
       break;
     case ScrollbarTarget::kChatSuggest:
       chat_suggest_.SetFirstRow(offset);
-      chat_suggest_hover_.reset();
       break;
     case ScrollbarTarget::kNone:
       break;
@@ -915,10 +914,11 @@ auto App::HandleEvent(SDL_Event event) -> void {
       if (!in_game_) {
         HandleMenuMouseDown(event.button);
       } else if (chat_.Active()) {
-        // Клик по подсказке команд выбирает строку и подставляет её в поле;
-        // мимо подсказки клик в чате ничего не делает.
+        // ЛКМ в чате: строка подсказки подставляется в поле, клик мимо
+        // открытой подсказки закрывает её, а при закрытой подсказке клик
+        // мимо поля ввода закрывает чат — как Esc.
         if (event.button.button == SDL_BUTTON_LEFT) {
-          HandleChatSuggestClick(event.button.x, event.button.y);
+          HandleChatMouseDown(event.button.x, event.button.y);
         }
       } else {
         if (event.button.button == SDL_BUTTON_MIDDLE) {
@@ -957,13 +957,12 @@ auto App::HandleEvent(SDL_Event event) -> void {
           HandleMouseMotion(event.motion);
         }
       } else {
-        // Пока чат активен, мир мышь не трогает, но наведение на строку
-        // ввода подстраивает hover общего виджета поля, а наведение на
-        // строку подсказки команд — её подсветку.
+        // Пока чат активен, мир мышь не трогает, но строка подсказки под
+        // курсором становится выбранной — тем же выбором, что двигают
+        // стрелки.
         mouse_x_ = event.motion.x;
         mouse_y_ = event.motion.y;
-        UpdateChatSuggestHover(static_cast<float>(event.motion.x),
-                               static_cast<float>(event.motion.y));
+        SelectChatSuggestUnderCursor();
       }
       break;
     case SDL_EVENT_MOUSE_WHEEL:
@@ -971,9 +970,11 @@ auto App::HandleEvent(SDL_Event event) -> void {
         HandleWheel(event.wheel);
       } else if (in_game_ && chat_.Active() && chat_suggest_.Open() &&
                  event.wheel.y != 0.0F) {
-        // Колесо листает только подсказку команд, когда она открыта.
+        // Колесо листает только подсказку команд, когда она открыта. Окно
+        // сдвинулось — под неподвижным курсором теперь другая строка, и
+        // выбор встаёт на неё.
         chat_suggest_.Scroll(event.wheel.y > 0.0F ? -1 : 1);
-        chat_suggest_hover_.reset();
+        SelectChatSuggestUnderCursor();
       }
       break;
     case SDL_EVENT_KEY_DOWN:

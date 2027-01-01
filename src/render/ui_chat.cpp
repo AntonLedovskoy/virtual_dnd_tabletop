@@ -112,11 +112,28 @@ auto ChatSuggestRowAt(SDL_Renderer* renderer, TextRenderer* text,
   return layout.first + row;
 }
 
+auto ChatSuggestPanelBounds(SDL_Renderer* renderer, TextRenderer* text,
+                            const std::vector<ChatSuggestEntry>& entries,
+                            std::size_t first_row, float field_top)
+    -> SDL_FRect {
+  const ChatSuggestLayout layout =
+      ComputeChatSuggestLayout(renderer, text, entries, first_row, field_top);
+  if (!layout.valid) {
+    return SDL_FRect{};
+  }
+  return SDL_FRect{
+      .x = layout.x,
+      .y = layout.y,
+      .w = layout.width,
+      .h = layout.height,
+  };
+}
+
 auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
                           const std::vector<ChatSuggestEntry>& entries,
                           std::size_t selected, std::size_t first_row,
-                          float field_top, std::optional<std::size_t> hovered,
-                          ScrollbarMetrics* scrollbar) -> void {
+                          float field_top, ScrollbarMetrics* scrollbar)
+    -> void {
   if (scrollbar != nullptr) {
     *scrollbar = ScrollbarMetrics{};
   }
@@ -147,25 +164,17 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (scrollbar != nullptr) {
     *scrollbar = scroll_bar;
   }
-  // Подсветка строки: выбранная (клавиши или клик) ярче, строка под курсором
-  // — тихая плашка, чтобы курсор не спорил с выбором.
+  // Одна подсветка на список: выбранная строка. Мышь, клавиши и колесо
+  // двигают её же, своего наведения у панели нет.
   constexpr SDL_Color selected_row{
       .r = 0x2a,
       .g = 0x36,
       .b = 0x4c,
       .a = 0xc0,
   };
-  constexpr SDL_Color hovered_row{
-      .r = 0x1c,
-      .g = 0x25,
-      .b = 0x34,
-      .a = 0x90,
-  };
-  const bool has_hover = hovered.has_value() && hovered != selected;
   for (std::size_t i = first; i < first + visible; ++i) {
     const bool is_selected = i == selected;
-    const bool is_hovered = has_hover && i == *hovered;
-    if (is_selected || is_hovered) {
+    if (is_selected) {
       const SDL_FRect bar{
           x + 4.0F,
           cursor_y - 1.0F,
@@ -173,8 +182,7 @@ auto DrawChatSuggestPanel(SDL_Renderer* renderer, TextRenderer* text,
           text->LineHeight() + 2.0F,
       };
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-      FillRoundedRect(renderer, bar, kChipRadius,
-                      is_selected ? selected_row : hovered_row);
+      FillRoundedRect(renderer, bar, kChipRadius, selected_row);
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
     const float name_width = text->Measure(entries[i].name).width;

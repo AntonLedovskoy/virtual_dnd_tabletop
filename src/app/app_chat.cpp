@@ -173,21 +173,23 @@ auto App::HandleChatHistoryKey(const SDL_KeyboardEvent& key) -> bool {
 
 auto App::RefreshChatSuggest() -> void {
   chat_suggest_.Update(chat_.Text(), IsDm());
-  // Список совпадений сменился: старая строка под курсором уже не та,
-  // следующее движение мыши поставит новую.
-  chat_suggest_hover_.reset();
 }
 
-auto App::UpdateChatSuggestHover(float x, float y) -> void {
+auto App::SelectChatSuggestUnderCursor() -> void {
   if (!chat_.Active() || !chat_suggest_.Open() || renderer_ == nullptr ||
       text_ == nullptr) {
-    chat_suggest_hover_.reset();
     return;
   }
   const std::vector<ChatSuggestEntry> entries = ChatSuggestView();
-  chat_suggest_hover_ = ChatSuggestRowAt(
+  const std::optional<std::size_t> row = ChatSuggestRowAt(
       renderer_, text_.get(), entries, chat_suggest_.FirstRow(),
-      ChatInputTop(renderer_, text_.get(), BottomHintText()), x, y);
+      ChatInputTop(renderer_, text_.get(), BottomHintText()), mouse_x_,
+      mouse_y_);
+  // Курсор мимо строк (подсказка, рамка, поле) выбор не сбрасывает: он
+  // остаётся там, куда его довели мышь, стрелки или колесо.
+  if (row.has_value()) {
+    chat_suggest_.Select(*row);
+  }
 }
 
 auto App::ChatSuggestView() const -> std::vector<ChatSuggestEntry> {
@@ -230,6 +232,31 @@ auto App::HandleChatSuggestClick(float x, float y) -> bool {
     return false;
   }
   return AcceptChatSuggest();
+}
+
+auto App::HandleChatMouseDown(float x, float y) -> void {
+  if (chat_suggest_.Open()) {
+    if (HandleChatSuggestClick(x, y)) {
+      return;
+    }
+    // Строка не попалась: клик мимо панели подсказки закрывает список, как
+    // Esc, и оставляет строку ввода активной. Клик внутри панели (подсказка
+    // клавиш, поля вокруг строк) ничего не меняет.
+    const SDL_FRect panel = ChatSuggestPanelBounds(
+        renderer_, text_.get(), ChatSuggestView(), chat_suggest_.FirstRow(),
+        ChatInputTop(renderer_, text_.get(), BottomHintText()));
+    if (!PointInside(panel, x, y)) {
+      chat_suggest_.Close();
+    }
+    return;
+  }
+  // Подсказка закрыта: клик мимо поля ввода закрывает чат, как Esc.
+  const SDL_FRect field =
+      ChatInputBounds(renderer_, text_.get(), BottomHintText());
+  if (!PointInside(field, x, y)) {
+    chat_.Close();
+    chat_history_.Reset();
+  }
 }
 
 auto App::HandleChatSuggestKey(const SDL_KeyboardEvent& key) -> bool {
