@@ -194,6 +194,7 @@ src/core/chat_suggest.cpp
   src/core/status_message.cpp
   src/core/text_edit.cpp
   src/core/text_field.cpp
+  src/core/token_bar.cpp
   src/core/ui_hint.cpp
   src/core/ui_scale.cpp
   src/core/update.cpp
@@ -396,6 +397,7 @@ add_executable(dnd_core_tests
   tests/core_tests_campaign.cpp
   tests/core_tests_chat.cpp
   tests/core_tests_button.cpp
+  tests/core_tests_token_bar.cpp
   tests/core_tests_protocol.cpp
   tests/core_tests_crypto.cpp
   tests/core_tests_ui_model.cpp

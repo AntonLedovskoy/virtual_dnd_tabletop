@@ -1,6 +1,7 @@
 #include "render/shape_renderer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -14,8 +15,21 @@ namespace dnd {
 namespace {
 
 // Виды запекаемых фигур: заливка, рамка и тень различаются генерацией
-// альфы, геометрия 9-grid у них общая.
-enum class ShapeKind : std::uint8_t { kFill = 0, kBorder = 1, kShadow = 2 };
+// альфы, геометрия 9-grid у них общая. Круги — те же три вида, но тайл
+// рисуется один в один (9-grid круг растянуть нельзя).
+enum class ShapeKind : std::uint8_t {
+  kFill = 0,
+  kBorder = 1,
+  kShadow = 2,
+  kCircleFill = 3,
+  kCircleBorder = 4,
+  kCircleShadow = 5,
+};
+
+auto IsCircleShape(ShapeKind kind) -> bool {
+  return kind == ShapeKind::kCircleFill || kind == ShapeKind::kCircleBorder ||
+         kind == ShapeKind::kCircleShadow;
+}
 
 // Полупрозрачная кромка шириной в один пиксель текстуры: этого хватает,
 // чтобы скругление не выглядело ступеньками.
@@ -46,7 +60,10 @@ struct ShapeTexture {
 // Поле вокруг фигуры внутри текстуры: у тени это размах размытия, у заливки
 // и рамки ноль.
 auto ShapePad(const ShapeSpec& spec) -> int {
-  return spec.kind == static_cast<int>(ShapeKind::kShadow) ? spec.border : 0;
+  const auto kind = static_cast<ShapeKind>(spec.kind);
+  return kind == ShapeKind::kShadow || kind == ShapeKind::kCircleShadow
+             ? spec.border
+             : 0;
 }
 
 // Знаковое расстояние до скруглённого прямоугольника: < 0 внутри.
@@ -73,8 +90,21 @@ auto ToAlpha(float coverage) -> std::uint8_t {
       std::lround(std::clamp(coverage, 0.0F, 1.0F) * 255.0F));
 }
 
-// Сторона текстуры: две угловые доли и прямая полоса между ними.
+// Сторона текстуры: две угловые доли и прямая полоса между ними. Кругу
+// прямая полоса не нужна: квадрат под диаметр с запасом в пиксель на
+// сглаженную кромку.
 auto TextureSide(const ShapeSpec& spec) -> int {
+  switch (static_cast<ShapeKind>(spec.kind)) {
+    case ShapeKind::kCircleFill:
+    case ShapeKind::kCircleBorder:
+      return (2 * spec.radius) + 2;
+    case ShapeKind::kCircleShadow:
+      return 2 * (spec.radius + ShapePad(spec));
+    case ShapeKind::kFill:
+    case ShapeKind::kBorder:
+    case ShapeKind::kShadow:
+      break;
+  }
   return (2 * (spec.radius + ShapePad(spec))) + kCenterBand;
 }
 
@@ -114,6 +144,25 @@ auto PixelAlpha(const ShapeSpec& spec, float x, float y, int side) -> float {
           static_cast<float>(spec.radius));
       return ShadowAlpha(distance, spec.border);
     }
+    case ShapeKind::kCircleFill:
+    case ShapeKind::kCircleBorder:
+    case ShapeKind::kCircleShadow: {
+      // Расстояние до центра квада: круг не зависит от сторон и не режется
+      // полем, как скругление с 9-grid.
+      const auto radius = static_cast<float>(spec.radius);
+      const float distance = std::hypot(x - (width / 2.0F), y - (width / 2.0F));
+      if (static_cast<ShapeKind>(spec.kind) == ShapeKind::kCircleFill) {
+        return Coverage(distance - radius);
+      }
+      if (static_cast<ShapeKind>(spec.kind) == ShapeKind::kCircleBorder) {
+        const float outer = Coverage(distance - radius);
+        const float inner_radius =
+            std::max(0.0F, radius - static_cast<float>(spec.border));
+        const float inner = Coverage(distance - inner_radius);
+        return std::max(0.0F, outer - inner);
+      }
+      return ShadowAlpha(distance - radius, spec.border);
+    }
   }
   return 0.0F;
 }
@@ -143,7 +192,10 @@ auto BuildTexture(SDL_Renderer* renderer, const ShapeSpec& spec)
   }
   ShapeTexture shape;
   // Угловая доля — радиус плюс поле: сама дуга растяжению не подлежит.
-  shape.slice = spec.radius + ShapePad(spec);
+  // Круги рисуются один в один, доля им не нужна.
+  shape.slice = IsCircleShape(static_cast<ShapeKind>(spec.kind))
+                    ? 0
+                    : spec.radius + ShapePad(spec);
   shape.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
                                     SDL_TEXTUREACCESS_STATIC, side, side);
   if (shape.texture == nullptr) {
@@ -159,7 +211,9 @@ auto BuildTexture(SDL_Renderer* renderer, const ShapeSpec& spec)
 }
 
 // Кэш текстур на рендерер. Ключ — вид фигуры и две геометрические величины:
-// записей десятки, каждая в пару сотен пикселей по стороне.
+// записей десятки, каждая в пару сотен пикселей по стороне. Круги ключуются
+// целым радиусом: при зуме он меняется, поэтому кэш ограничен — переполнение
+// просто чистит его и печёт тайлы заново.
 class ShapeCache {
  public:
   auto Get(SDL_Renderer* renderer, const ShapeSpec& spec)
@@ -173,6 +227,10 @@ class ShapeCache {
     const auto found = textures_.find(key);
     if (found != textures_.end()) {
       return found->second;
+    }
+    if (textures_.size() >= kMaxTextures) {
+      Release();
+      renderer_ = renderer;
     }
     return textures_.emplace(key, BuildTexture(renderer, spec)).first->second;
   }
@@ -190,6 +248,10 @@ class ShapeCache {
  private:
   using Key = std::tuple<int, int, int>;
 
+  // Потолок записей: десятки фигур интерфейса плюс несколько радиусов
+  // токенов при зуме.
+  static constexpr std::size_t kMaxTextures = 256;
+
   SDL_Renderer* renderer_ = nullptr;
   std::map<Key, ShapeTexture> textures_;
 };
@@ -203,11 +265,11 @@ auto FillSharp(SDL_Renderer* renderer, const SDL_FRect& rect, SDL_Color color)
   SDL_RenderFillRect(renderer, &rect);
 }
 
-// Радиус, который влезает в прямоугольник: иначе 9-grid не оставит места
-// центральной доле и растянет угол.
+// Радиус, который влезает в прямоугольник: половина меньшей стороны — это
+// капсула (полоска здоровья, бегунок). Центральная доля 9-grid тогда нулевой
+// толщины и просто не рисуется: края капсулы собираются из угловых долей.
 auto FitCorner(const SDL_FRect& rect, float radius) -> int {
-  const float limit =
-      (std::min(rect.w, rect.h) / 2.0F) - static_cast<float>(kEdgeSoftness * 2);
+  const float limit = std::min(rect.w, rect.h) / 2.0F;
   if (limit < 1.0F) {
     return 0;
   }
@@ -227,11 +289,160 @@ auto DrawShape(SDL_Renderer* renderer, const ShapeTexture& shape,
                                 slice, slice, 1.0F, &rect);
 }
 
+// Круглый тайл рисуется один в один: 9-grid растянул бы дугу в овал.
+// side — сторона текстуры (2·r + 2 у заливки и кольца, 2·(r + размах) у тени).
+auto DrawCircleTile(SDL_Renderer* renderer, const ShapeTexture& shape,
+                    SDL_FPoint center, float side, SDL_Color color) -> bool {
+  if (shape.texture == nullptr) {
+    return false;
+  }
+  const SDL_FRect dst{center.x - (side / 2.0F), center.y - (side / 2.0F), side,
+                      side};
+  SDL_SetTextureColorMod(shape.texture, color.r, color.g, color.b);
+  SDL_SetTextureAlphaMod(shape.texture, color.a);
+  return SDL_RenderTexture(renderer, shape.texture, nullptr, &dst);
+}
+
+// Страховка для круга, когда нет ни шейдера, ни запечённой текстуры: веер
+// из 48 треугольников (SDL не рисует круги сам).
+constexpr int kFanSegments = 48;
+
+constexpr float kFullTurn = 6.28318530718F;
+
+auto ToFColor(SDL_Color color) -> SDL_FColor {
+  return SDL_FColor{
+      .r = static_cast<float>(color.r) / 255.0F,
+      .g = static_cast<float>(color.g) / 255.0F,
+      .b = static_cast<float>(color.b) / 255.0F,
+      .a = static_cast<float>(color.a) / 255.0F,
+  };
+}
+
+auto BuildFan(SDL_FPoint center, float radius, SDL_Color color,
+              std::array<SDL_Vertex, kFanSegments + 1>& vertices) -> void {
+  const SDL_FColor vertex_color = ToFColor(color);
+  vertices[0] = SDL_Vertex{.position = center,
+                           .color = vertex_color,
+                           .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F}};
+  for (int i = 0; i < kFanSegments; ++i) {
+    const float angle =
+        kFullTurn * static_cast<float>(i) / static_cast<float>(kFanSegments);
+    const float cosine = std::cos(angle);
+    const float sine = std::sin(angle);
+    vertices[static_cast<std::size_t>(i) + 1] =
+        SDL_Vertex{.position = SDL_FPoint{.x = center.x + (radius * cosine),
+                                          .y = center.y + (radius * sine)},
+                   .color = vertex_color,
+                   .tex_coord = SDL_FPoint{.x = 0.5F + (cosine * 0.5F),
+                                           .y = 0.5F + (sine * 0.5F)}};
+  }
+}
+
+auto FanIndices() -> const std::array<int, kFanSegments * 3>& {
+  static const std::array<int, kFanSegments * 3> indices =
+      []() -> std::array<int, kFanSegments * 3> {
+    std::array<int, kFanSegments * 3> built{};
+    for (int i = 0; i < kFanSegments; ++i) {
+      const auto base = static_cast<std::size_t>(i) * 3;
+      built[base] = 0;
+      built[base + 1] = i + 1;
+      built[base + 2] = ((i + 1) % kFanSegments) + 1;
+    }
+    return built;
+  }();
+  return indices;
+}
+
+auto DrawCircleFan(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                   SDL_Color color) -> void {
+  std::array<SDL_Vertex, kFanSegments + 1> vertices{};
+  BuildFan(center, radius, color, vertices);
+  const auto& indices = FanIndices();
+  SDL_RenderGeometry(renderer, nullptr, vertices.data(),
+                     static_cast<int>(vertices.size()), indices.data(),
+                     static_cast<int>(indices.size()));
+}
+
+// Кольцо веером: полоса между внешним и внутренним радиусом, по два
+// треугольника на сегмент.
+auto DrawRingFan(SDL_Renderer* renderer, SDL_FPoint center, float outer,
+                 float inner, SDL_Color color) -> void {
+  constexpr int kMaxVertices = (kFanSegments + 1) * 2;
+  std::array<SDL_Vertex, kMaxVertices> vertices{};
+  std::array<int, kFanSegments * 6> indices{};
+  const SDL_FColor vertex_color = ToFColor(color);
+  for (int i = 0; i <= kFanSegments; ++i) {
+    const float angle =
+        kFullTurn * static_cast<float>(i) / static_cast<float>(kFanSegments);
+    const float cosine = std::cos(angle);
+    const float sine = std::sin(angle);
+    const auto index = static_cast<std::size_t>(i) * 2;
+    vertices[index] =
+        SDL_Vertex{.position = SDL_FPoint{.x = center.x + (outer * cosine),
+                                          .y = center.y + (outer * sine)},
+                   .color = vertex_color,
+                   .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F}};
+    vertices[index + 1] =
+        SDL_Vertex{.position = SDL_FPoint{.x = center.x + (inner * cosine),
+                                          .y = center.y + (inner * sine)},
+                   .color = vertex_color,
+                   .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F}};
+  }
+  for (int i = 0; i < kFanSegments; ++i) {
+    const auto base = static_cast<std::size_t>(i) * 6;
+    const int outer_now = i * 2;
+    const int inner_now = (i * 2) + 1;
+    const int outer_next = ((i + 1) % kFanSegments) * 2;
+    const int inner_next = (((i + 1) % kFanSegments) * 2) + 1;
+    indices[base] = outer_now;
+    indices[base + 1] = inner_now;
+    indices[base + 2] = outer_next;
+    indices[base + 3] = inner_now;
+    indices[base + 4] = inner_next;
+    indices[base + 5] = outer_next;
+  }
+  SDL_RenderGeometry(renderer, nullptr, vertices.data(), kMaxVertices,
+                     indices.data(), kFanSegments * 6);
+}
+
+auto DrawTexturedFan(SDL_Renderer* renderer, SDL_Texture* texture,
+                     SDL_FPoint center, float radius) -> void {
+  constexpr SDL_Color white{
+      .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+  std::array<SDL_Vertex, kFanSegments + 1> vertices{};
+  BuildFan(center, radius, white, vertices);
+  const auto& indices = FanIndices();
+  SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+  SDL_RenderGeometry(renderer, texture, vertices.data(),
+                     static_cast<int>(vertices.size()), indices.data(),
+                     static_cast<int>(indices.size()));
+}
+
+// Радиус тайла — целое число логических пикселей: при зуме он меняется
+// каждый кадр, поэтому кэш ключуется целым и не растёт на доли пикселя.
+auto CircleRadius(float radius) -> int {
+  return std::max(1, static_cast<int>(std::lround(radius)));
+}
+
+// Квад шейдерного круга: на пиксель шире диаметра с каждой стороны. Иначе
+// квад обрезал бы внешнюю половину сглаженной кромки, и край круга вышел бы
+// ступенькой.
+auto CircleShaderRect(SDL_FPoint center, float radius) -> SDL_FRect {
+  const float outer = radius + 1.0F;
+  return SDL_FRect{center.x - outer, center.y - outer, outer * 2.0F,
+                   outer * 2.0F};
+}
+
 }  // namespace
 
 auto FillRoundedRect(SDL_Renderer* renderer, const SDL_FRect& rect,
                      float radius, SDL_Color color) -> void {
   if (renderer == nullptr || rect.w <= 0.0F || rect.h <= 0.0F) {
+    return;
+  }
+  if (radius <= 0.0F) {
+    // Нулевой радиус — честный прямоугольник, без скругления углов.
+    FillSharp(renderer, rect, color);
     return;
   }
   const int corner = FitCorner(rect, radius);
@@ -259,7 +470,7 @@ auto StrokeRoundedRect(SDL_Renderer* renderer, const SDL_FRect& rect,
   if (renderer == nullptr || rect.w <= 0.0F || rect.h <= 0.0F) {
     return;
   }
-  const int corner = FitCorner(rect, radius);
+  const int corner = radius <= 0.0F ? 0 : FitCorner(rect, radius);
   if (corner == 0) {
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
@@ -282,6 +493,100 @@ auto StrokeRoundedRect(SDL_Renderer* renderer, const SDL_FRect& rect,
     SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
     SDL_RenderRect(renderer, &rect);
   }
+}
+
+auto FillCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                SDL_Color color) -> void {
+  if (renderer == nullptr || radius <= 0.0F) {
+    return;
+  }
+  if (g_use_shader &&
+      DrawShapeShader(renderer, CircleShaderRect(center, radius),
+                      ShapeMode::kCircle, radius, 0.0F, 0.0F, color)) {
+    return;
+  }
+  const int pixels = CircleRadius(radius);
+  const ShapeSpec spec{
+      .kind = static_cast<int>(ShapeKind::kCircleFill),
+      .radius = pixels,
+      .border = 0,
+  };
+  const float side = static_cast<float>((2 * pixels) + 2);
+  if (!DrawCircleTile(renderer, g_shape_cache.Get(renderer, spec), center, side,
+                      color)) {
+    DrawCircleFan(renderer, center, radius, color);
+  }
+}
+
+auto StrokeCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                  float border, SDL_Color color) -> void {
+  if (renderer == nullptr || radius <= 0.0F || border <= 0.0F) {
+    return;
+  }
+  if (g_use_shader &&
+      DrawShapeShader(renderer, CircleShaderRect(center, radius),
+                      ShapeMode::kCircleBorder, radius, border, 0.0F, color)) {
+    return;
+  }
+  const int pixels = CircleRadius(radius);
+  const int thickness =
+      std::clamp(static_cast<int>(std::lround(border)), 1, pixels);
+  const ShapeSpec spec{
+      .kind = static_cast<int>(ShapeKind::kCircleBorder),
+      .radius = pixels,
+      .border = thickness,
+  };
+  const float side = static_cast<float>((2 * pixels) + 2);
+  if (!DrawCircleTile(renderer, g_shape_cache.Get(renderer, spec), center, side,
+                      color)) {
+    DrawRingFan(renderer, center, radius, std::max(0.0F, radius - border),
+                color);
+  }
+}
+
+auto FillCircleShadow(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                      float spread, SDL_Color color) -> void {
+  if (renderer == nullptr || radius <= 0.0F || spread <= 0.0F) {
+    return;
+  }
+  const auto spread_px = static_cast<float>(
+      std::clamp(static_cast<int>(std::lround(spread)), 1, 64));
+  const float outer = radius + spread_px;
+  if (g_use_shader &&
+      DrawShapeShader(renderer,
+                      SDL_FRect{center.x - outer, center.y - outer,
+                                outer * 2.0F, outer * 2.0F},
+                      ShapeMode::kCircleShadow, radius, 0.0F, spread_px,
+                      color)) {
+    return;
+  }
+  const int pixels = CircleRadius(radius);
+  const ShapeSpec spec{
+      .kind = static_cast<int>(ShapeKind::kCircleShadow),
+      .radius = pixels,
+      .border = static_cast<int>(spread_px),
+  };
+  const float side = static_cast<float>(2 * (pixels + spec.border));
+  (void)DrawCircleTile(renderer, g_shape_cache.Get(renderer, spec), center,
+                       side, color);
+}
+
+auto FillCircleTexture(SDL_Renderer* renderer, SDL_Texture* texture,
+                       SDL_FPoint center, float radius) -> void {
+  if (renderer == nullptr || texture == nullptr || radius <= 0.0F) {
+    return;
+  }
+  constexpr SDL_Color white{
+      .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+  // Портреты грузятся с блендингом NONE; и шейдерный путь, и веер берут
+  // режим смешивания из текстуры.
+  SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+  if (g_use_shader && DrawShapeShaderTexture(
+                          renderer, texture, CircleShaderRect(center, radius),
+                          ShapeMode::kCircle, radius, 0.0F, 0.0F, white)) {
+    return;
+  }
+  DrawTexturedFan(renderer, texture, center, radius);
 }
 
 auto FillRoundedRectWithBorder(SDL_Renderer* renderer, const SDL_FRect& rect,

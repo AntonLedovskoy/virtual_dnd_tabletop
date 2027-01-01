@@ -33,11 +33,21 @@ layout(location = 0) out vec4 o_color;
 
 const float kModeBorder = 1.0;
 const float kModeShadow = 2.0;
+// Круги (11.14): та же тройка вид фигур, но расстояние считается до центра
+// квада, поэтому круг не режется полем квада и не зависит от 9-grid.
+const float kModeCircle = 3.0;
+const float kModeCircleRing = 4.0;
+const float kModeCircleShadow = 5.0;
 
 // Знаковое расстояние до скруглённого прямоугольника: < 0 внутри.
 float SdRoundBox(vec2 p, vec2 half_size, float radius) {
   vec2 q = abs(p) - half_size + vec2(radius);
   return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+// Знаковое расстояние до круга радиуса radius: < 0 внутри.
+float SdCircle(vec2 p, float radius) {
+  return length(p) - radius;
 }
 
 void main() {
@@ -49,19 +59,24 @@ void main() {
 
   // Локальные координаты пикселя внутри квада: uv идёт 0..1 по обеим осям.
   vec2 p = (v_uv - vec2(0.5)) * size;
-  float distance = SdRoundBox(p, (size * 0.5) - inset, radius);
+  bool circle = mode > 2.5;
+  float distance = circle
+      ? SdCircle(p, radius)
+      : SdRoundBox(p, (size * 0.5) - inset, radius);
   // Ширина сглаживания — производная расстояния: ровно один логический
   // пиксель на любом размере и любом масштабе.
   float feather = max(fwidth(distance), 0.0001);
 
+  bool fill = mode < 0.5 || (mode > 2.5 && mode < 3.5);
+  bool ring = (mode > 0.5 && mode < 1.5) || (mode > 3.5 && mode < 4.5);
   float coverage;
-  if (mode < 0.5) {
+  if (fill) {
     coverage = clamp(0.5 - (distance / feather), 0.0, 1.0);
-  } else if (mode < 1.5) {
+  } else if (ring) {
     // Кольцо постоянной толщины вокруг того же контура.
-    float ring = abs(distance + (border * 0.5)) - (border * 0.5);
-    float ring_feather = max(fwidth(ring), 0.0001);
-    coverage = clamp(0.5 - (ring / ring_feather), 0.0, 1.0);
+    float ring_d = abs(distance + (border * 0.5)) - (border * 0.5);
+    float ring_feather = max(fwidth(ring_d), 0.0001);
+    coverage = clamp(0.5 - (ring_d / ring_feather), 0.0, 1.0);
   } else {
     // Тень: плавный спад наружу на размах поля, квадрат даёт мягкий край.
     float spread = max(inset, 0.0001);

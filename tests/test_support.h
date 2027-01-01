@@ -192,3 +192,4 @@ auto RunUiModelTests() -> void;
 auto RunAppLogicTests() -> void;
 auto RunTextEditTests() -> void;
 auto RunButtonTests() -> void;
+auto RunTokenBarTests() -> void;

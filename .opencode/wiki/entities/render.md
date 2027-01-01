@@ -2,7 +2,7 @@
 title: Слой отрисовки (render)
 tags: [render, sdl, ttf, ui]
 sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h, src/render/ui_chat.cpp, src/render/ui_scrollbar.cpp, src/render/ui_sheet.cpp, src/core/sheet_layout.h]
-lastReviewed: 2026-12-31
+lastReviewed: 2027-01-01
 ---
 
 # Слой отрисовки (render)
@@ -12,10 +12,10 @@ lastReviewed: 2026-12-31
 ## Состав (фаза 4 декомпозиции)
 
 - UI: 10 TU — `ui_log`, `ui_initiative`, `ui_tokens`, `ui_sheet`, `ui_bestiary`, `ui_conditions`, `ui_scenes`, `ui_overlay` (было 2042 строки `ui_renderer.cpp`), `ui_chat` (`DrawChatSuggestPanel` — список автодополнения команд прямо над полем ввода, верх поля — `ChatInputTop` из `ui_log.cpp`, §11.12; `ChatSuggestEntry` объявлен в `ui_renderer.h`; с §11.15 отдаёт `ScrollbarMetrics*` и при длинном списке расширяет панель на `kScrollbarWidth + 4`, рисуя `DrawScrollbar`; с §11.17 раскладка панели — `ComputeChatSuggestLayout`, строка под курсором — `ChatSuggestRowAt`, параметр `hovered` даёт тихую подсветку наведения отдельно от выбранной строки), `ui_scrollbar` (`DrawScrollbar` — дорожка и бегунок полосы прокрутки на `FillRoundedRect`, §11.13).
-- Доска: `grid_board` (доска/рельеф/свойства клетки) + `grid_tokens` (токены/линейка/aoe/пинги/свет/туман) — было 785 строк `grid_renderer.cpp`.
+- Доска: `grid_board` (доска/рельеф/свойства клетки) + `grid_tokens` (токены/линейка/aoe/пинги/свет/туман) — было 785 строк `grid_renderer.cpp`. С §11.14 токены и полоска HP рисуются SDF-фигурами (`FillCircle`/`FillCircleTexture`, капсулы `FillRoundedRect`), правила полоски — в `core/token_bar`.
 - `ui_common.h`/`grid_common.h` — inline внутренние функции и `k*`-константы, нужные ≥2 TU; без `namespace dnd` (TU оборачивает include).
 - `menu_renderer`, `editor_renderer`, `text_renderer` — доменные файлы, разрез не требовался (фаза 5).
-- `shape_renderer` + `shape_shader` — скругления всех панелей и полей: запечённые SDF-тайлы по умолчанию, фрагментный SDF-шейдер под `--gpu-ui`; шейдер собирается в SPIR-V на этапе сборки (`src/render/shaders/`, `tools/embed_binary.cmake`). Детали — [[concepts/sdf-rounded-shapes]].
+- `shape_renderer` + `shape_shader` — скругления всех панелей и полей и круги стола (токены, кольца, круглый портрет): запечённые SDF-тайлы по умолчанию, фрагментный SDF-шейдер под `--gpu-ui`; шейдер собирается в SPIR-V на этапе сборки (`src/render/shaders/`, `tools/embed_binary.cmake`). Детали — [[concepts/sdf-rounded-shapes]].
 - `text_field` — виджет однострочного поля (`DrawTextField`, `TextFieldCache`, `TextFieldTextRect`, `CaretByteAt`): рамка через `DrawPanelBox`, в фокусе — своя рамка в 2 px (`StrokeRoundedRect`), под курсором (`TextFieldView::hovered`) — рамка и подпись цветом `border_hovered`, клип на текст, плашка выделения, мигающая каретка, placeholder, маска пароля по code point и композиция IME (`TextFieldView::composition` — у каретки с подчёркиванием, кроме пароля). Состояние поля (`TextFieldState`) живёт в `core/text_field`, кэш метрик — в `App`. Детали — [[concepts/ui-input-widgets]].
 - `button` — `DrawButton(renderer, text, rect, label, ButtonVisual, selected, focused)` на `shape_renderer` (`kButtonRadius`): заливки по виду (idle/hover/pressed/disabled/активная вкладка), «продавленная» подпись, кольцо фокуса. `ButtonBoxFor(visual, selected)` — единственная палитра кнопок, её же берут плашки строк кампании/партии (`DrawRowHighlight` в `menu_renderer`). Вид (`ButtonVisual`) приходит из машины `core/button`. Детали — [[concepts/ui-input-widgets]].
 - `menu_renderer` держит ещё и геометрию меню: `ComputeMenuLayout` + `MenuHitTest` (попадание) + `MenuWidget`/`kMenuWidgetCount` — ввод не дублирует координаты; там же `MenuWidgetOfFocus` (виджет, который держит фокус цепочки) и `ActionLabel` (подпись кнопки действия по вкладке). Кэши полей меню (`MenuFieldCaches`) живут в `App`.

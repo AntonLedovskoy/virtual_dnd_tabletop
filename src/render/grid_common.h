@@ -104,6 +104,14 @@ constexpr SDL_Color kHpWounded{
 
 constexpr SDL_Color kHpCritical{
     .r = 0xd8, .g = 0x50, .b = 0x50, .a = SDL_ALPHA_OPAQUE};
+// Сегмент временных HP справа от текущих — холодный светло-синий.
+constexpr SDL_Color kHpTemp{
+    .r = 0x5a, .g = 0xb0, .b = 0xe0, .a = SDL_ALPHA_OPAQUE};
+// Зарубка на середине полоски: граница «окровавлен». Яркая — когда токен
+// уже окровавлен.
+constexpr SDL_Color kHpMark{.r = 0xe0, .g = 0xe0, .b = 0xea, .a = 0x60};
+
+constexpr SDL_Color kHpMarkActive{.r = 0xff, .g = 0xf0, .b = 0xb0, .a = 0xd0};
 
 constexpr SDL_Color kTokenOutline{.r = 0x10, .g = 0x10, .b = 0x14, .a = 0xaa};
 

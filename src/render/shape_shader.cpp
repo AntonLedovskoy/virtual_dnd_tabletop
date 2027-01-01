@@ -135,12 +135,17 @@ auto ReleaseShapeShader() -> void {
 #endif
 }
 
-auto DrawShapeShader(SDL_Renderer* renderer, const SDL_FRect& rect,
-                     ShapeMode mode, float radius, float border, float inset,
-                     SDL_Color color) -> bool {
 #if DND_HAVE_SHAPE_SHADER
-  if (g_state == nullptr || renderer != g_renderer || rect.w <= 0.0F ||
-      rect.h <= 0.0F) {
+namespace {
+
+// Общая часть обоих публичных вызовов: текстура подменяется, остальное —
+// юниформы фигуры.
+auto DrawShapeShaderInternal(SDL_Renderer* renderer, SDL_Texture* texture,
+                             const SDL_FRect& rect, ShapeMode mode,
+                             float radius, float border, float inset,
+                             SDL_Color color) -> bool {
+  if (g_state == nullptr || renderer != g_renderer || texture == nullptr ||
+      rect.w <= 0.0F || rect.h <= 0.0F) {
     return false;
   }
   ShapeUniforms uniforms{};
@@ -162,7 +167,7 @@ auto DrawShapeShader(SDL_Renderer* renderer, const SDL_FRect& rect,
   const bool uniforms_ok = SDL_SetGPURenderStateFragmentUniforms(
       g_state, 0, &uniforms, sizeof(uniforms));
   const bool drawn =
-      uniforms_ok && SDL_RenderTexture(renderer, g_white, nullptr, &rect);
+      uniforms_ok && SDL_RenderTexture(renderer, texture, nullptr, &rect);
   SDL_SetGPURenderState(renderer, nullptr);
   // Одна строка в лог за запуск: по ней видно, что кадр действительно прошёл
   // через шейдер, а не через запечённые тайлы. Дальше молчим, чтобы не
@@ -173,8 +178,39 @@ auto DrawShapeShader(SDL_Renderer* renderer, const SDL_FRect& rect,
     SDL_Log("SDF shader: first widget drawn through the fragment shader");
   }
   return drawn;
+}
+
+}  // namespace
+#endif
+
+auto DrawShapeShader(SDL_Renderer* renderer, const SDL_FRect& rect,
+                     ShapeMode mode, float radius, float border, float inset,
+                     SDL_Color color) -> bool {
+#if DND_HAVE_SHAPE_SHADER
+  return DrawShapeShaderInternal(renderer, g_white, rect, mode, radius, border,
+                                 inset, color);
 #else
   (void)renderer;
+  (void)rect;
+  (void)mode;
+  (void)radius;
+  (void)border;
+  (void)inset;
+  (void)color;
+  return false;
+#endif
+}
+
+auto DrawShapeShaderTexture(SDL_Renderer* renderer, SDL_Texture* texture,
+                            const SDL_FRect& rect, ShapeMode mode, float radius,
+                            float border, float inset, SDL_Color color)
+    -> bool {
+#if DND_HAVE_SHAPE_SHADER
+  return DrawShapeShaderInternal(renderer, texture, rect, mode, radius, border,
+                                 inset, color);
+#else
+  (void)renderer;
+  (void)texture;
   (void)rect;
   (void)mode;
   (void)radius;

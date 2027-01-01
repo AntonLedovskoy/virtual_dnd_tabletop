@@ -355,3 +355,18 @@ lastReviewed: 2027-01-01
 - В листе появился hover: `DrawSheetPanel` получает `std::optional<SheetField> hovered`, `HandleSheetMouseMotion` ищет поле через `SheetFieldAt` и ставит I-beam только над редактируемым полем. Поля журнала, условий, сцен и редактора получают `Focus`/`Blur`; в `Iterate` курсор вычисляется по hover, а не сбрасывается в `false`.
 - Живая проверка: рамка «Скорость» в листе светлеет до `#5A5A72` и возвращается к `#3A3A48`; подсказка чата при прокрутке держит x 22..460; рамки фокуса видны в полях `T` (условия), `F3`, `R` (сцена), `M` (фон). `ctest` 2/2.
 - Документация: `PLAN.md` §11.16, `AGENTS.md` (виджет поля, ширина подсказки), `README.md`, `concepts/ui-input-widgets` (раздел §11.16 и строка фазы 9).
+
+## [2027-01-01] ingest | §11.14: SDF-токены, кольца и полоски здоровья
+
+- `render/shape_renderer`: `FillCircle`/`StrokeCircle`/`FillCircleShadow`/`FillCircleTexture` с тем же отступлением шейдер → запечённый тайл → веер 48 треугольников. `FitCorner` зажат на `min(w, h)/2` (капсула: центральная доля 9-grid нулевой толщины не рисуется), радиус `<= 0` — прямоугольник; тайл круга рисуется 1:1 (`DrawCircleTile`) и ключуется целым радиусом (`CircleRadius`), кэш ограничен `kMaxTextures = 256`.
+- Шейдер `rounded_rect.frag`: режимы `kCircle = 3`, `kCircleBorder = 4`, `kCircleShadow = 5` (`SdCircle` до центра квада, квад расширен на 1 px); `DrawShapeShaderTexture` рисует текстуру с круглой маской-альфой — так сделан круглый портрет, без шейдера остаётся текстурный веер.
+- `grid_tokens.cpp`: `DrawTokens` кладёт кольца и заливку слоями `FillCircle`, портрет — `FillCircleTexture`; `DrawTokenHpBar` — капсулы `FillRoundedRect` (фон, доля, сегмент временных HP справа, зарубка на 0,5; цвета `kHpTemp`/`kHpMark`/`kHpMarkActive`). Геометрия полоски прежняя (отступ 3 px, высота 4 px).
+- `core/token_bar`: `HpBarState{visible, ratio, temp_ratio, color, bloodied}` + `ComputeHpBar`; временные HP не больше остатка полоски, пороги 0,5/0,25 в целых числах, `bloodied` через `IsBloodied`; `max_hp == 0` — полоски нет. Тесты: `TestHpBarRatios`/`TestHpBarColors`/`TestHpBarTempHp`/`TestHpBarAlignment`.
+- Замечено по пикселям: фон полоски (`kHpBarBack`, `a = 0xcc`) теперь смешивается с токеном под ним (`#423c3a` поверх `#c8aa8c`) — раньше `SDL_RenderFillRect` рисовал при `BLENDMODE_NONE` непрозрачно; поведение соответствует альфе цвета, а не регрессия.
+- Живая проверка: d3d11-тайлы и `--gpu-ui`-шейдер (лог `SDF shader enabled on 'gpu'`), полоски — зелёная 70 %, с временными HP (6 при 7/10 и 2 при 7/10), жёлтая 40 %, красная 20 %, 0 HP, полная; кольца выбора (`#f4df8c`) и активного хода (`#6ca8ff`), портрет `test_portrait.png`, зум колесом, масштаб 125/150/200 % на увеличенном окне, клиент на отдельной копии exe. `ctest` 2/2.
+- Документация: `PLAN.md` §11.14 (готово) + журнал решений, `AGENTS.md`, `concepts/sdf-rounded-shapes`, `index.md`. Форматы и протокол не менялись.
+
+## [2027-01-01] lint | wiki_lint после коммита 11.14
+
+- wiki_lint: 0 мёртвых sourceRefs, 0 сирот, 0 висячих ссылок, 0 страниц без каталога и без frontmatter; 3 страницы помечены устаревшими (concepts/file-decomposition, entities/render, entities/tests) — их sourceRefs изменились коммитами 11.x.
+- Обновлено: lastReviewed 2027-01-01 у трёх страниц, в entities/render описание shape_renderer/grid_tokens (круги и капсулы HP, core/token_bar), в entities/tests — 24 TU и core_tests_token_bar.cpp.

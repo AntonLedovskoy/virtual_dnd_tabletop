@@ -2,7 +2,7 @@
 title: Декомпозиция файлов проекта
 tags: [refactor, build, plan]
 sourceRefs: [PLAN.md, AGENTS.md, src/app/app.h, src/core/game_server.h, src/core/serialization.h, tests/core_tests.cpp, CMakeLists.txt]
-lastReviewed: 2026-12-31
+lastReviewed: 2027-01-01
 ---
 
 # Декомпозиция файлов

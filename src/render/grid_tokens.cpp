@@ -1,5 +1,3 @@
-#include "render/grid_renderer.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -10,11 +8,75 @@
 
 #include "core/client_view.h"
 #include "core/token.h"
+#include "core/token_bar.h"
+#include "render/grid_renderer.h"
+#include "render/shape_renderer.h"
 #include "render/text_renderer.h"
 
 namespace dnd {
 
 #include "render/grid_common.h"
+
+namespace {
+
+auto HpBarColorOf(HpBarColor kind) -> SDL_Color {
+  switch (kind) {
+    case HpBarColor::kHealthy:
+      return kHpHealthy;
+    case HpBarColor::kWounded:
+      return kHpWounded;
+    case HpBarColor::kCritical:
+      return kHpCritical;
+  }
+  return kHpHealthy;
+}
+
+// Полоска HP под токеном: капсула фона, доля текущих HP, сегмент временных
+// HP справа и зарубка на середине (граница «окровавлен»). Геометрия прежняя:
+// отступ 3 px от края токена, высота 4 px. Доли и пороги считает
+// core/token_bar, отрисовка их не пересчитывает.
+auto DrawTokenHpBar(SDL_Renderer* renderer, const SDL_FRect& token_rect,
+                    const Token& token) -> void {
+  const HpBarState bar = ComputeHpBar(token);
+  if (!bar.visible) {
+    return;
+  }
+  const SDL_FRect back{
+      .x = token_rect.x + 3.0F,
+      .y = (token_rect.y + token_rect.h) - 7.0F,
+      .w = token_rect.w - 6.0F,
+      .h = 4.0F,
+  };
+  const float pill = back.h / 2.0F;
+  FillRoundedRect(renderer, back, pill, kHpBarBack);
+  if (bar.ratio > 0.0F) {
+    const SDL_FRect fill{
+        .x = back.x,
+        .y = back.y,
+        .w = back.w * bar.ratio,
+        .h = back.h,
+    };
+    FillRoundedRect(renderer, fill, pill, HpBarColorOf(bar.color));
+  }
+  if (bar.temp_ratio > 0.0F) {
+    const SDL_FRect temp{
+        .x = back.x + (back.w * bar.ratio),
+        .y = back.y,
+        .w = back.w * bar.temp_ratio,
+        .h = back.h,
+    };
+    FillRoundedRect(renderer, temp, pill, kHpTemp);
+  }
+  const SDL_FRect mark{
+      .x = back.x + (back.w * kHpWoundedThreshold) - 0.5F,
+      .y = back.y,
+      .w = 1.0F,
+      .h = back.h,
+  };
+  FillRoundedRect(renderer, mark, 0.0F, bar.bloodied ? kHpMarkActive : kHpMark);
+}
+
+}  // namespace
 
 auto DrawTokens(SDL_Renderer* renderer, const std::vector<Token>& tokens,
                 float cell_size, float offset_x, float offset_y,
@@ -32,53 +94,25 @@ auto DrawTokens(SDL_Renderer* renderer, const std::vector<Token>& tokens,
     const bool selected = token.id == selected_id;
     const bool active = active_id != 0 && token.id == active_id;
     if (active) {
-      DrawCircle(renderer, center, radius + 4.0F, kTurnOutline);
+      FillCircle(renderer, center, radius + 4.0F, kTurnOutline);
     }
     if (selected) {
-      DrawCircle(renderer, center, radius + 2.0F, kSelectedOutline);
+      FillCircle(renderer, center, radius + 2.0F, kSelectedOutline);
     }
-    DrawCircle(renderer, center, radius + 1.0F, kTokenOutline);
-    DrawCircle(renderer, center, radius, TokenColor(token));
+    FillCircle(renderer, center, radius + 1.0F, kTokenOutline);
+    FillCircle(renderer, center, radius, TokenColor(token));
     if (art != nullptr && index < art->size() &&
         (*art)[index].portrait != nullptr) {
-      DrawTexturedCircle(renderer, (*art)[index].portrait, center, radius);
+      FillCircleTexture(renderer, (*art)[index].portrait, center, radius);
     }
 
-    if (token.max_hp > 0) {
-      const float ratio = std::clamp(
-          static_cast<float>(token.hp) / static_cast<float>(token.max_hp), 0.0F,
-          1.0F);
-      const SDL_FRect bar_back{
-          .x = rect.x + 3.0F,
-          .y = (rect.y + rect.h) - 7.0F,
-          .w = rect.w - 6.0F,
-          .h = 4.0F,
-      };
-      SetDrawColor(renderer, kHpBarBack);
-      SDL_RenderFillRect(renderer, &bar_back);
-
-      SDL_Color hp_color = kHpHealthy;
-      if (ratio <= 0.25F) {
-        hp_color = kHpCritical;
-      } else if (ratio <= 0.5F) {
-        hp_color = kHpWounded;
-      }
-      const SDL_FRect bar{
-          .x = bar_back.x,
-          .y = bar_back.y,
-          .w = bar_back.w * ratio,
-          .h = bar_back.h,
-      };
-      SetDrawColor(renderer, hp_color);
-      SDL_RenderFillRect(renderer, &bar);
-    }
+    DrawTokenHpBar(renderer, rect, token);
 
     if (text != nullptr) {
       text->DrawCentered(token.name, rect, kLabel);
     }
   }
 }
-
 
 auto DrawMovementRange(SDL_Renderer* renderer, const std::vector<Cell>& cells,
                        float cell_size, float offset_x, float offset_y)
@@ -93,7 +127,6 @@ auto DrawMovementRange(SDL_Renderer* renderer, const std::vector<Cell>& cells,
   }
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
-
 
 auto DrawRuler(SDL_Renderer* renderer, Cell from, Cell to, float cell_size,
                float offset_x, float offset_y) -> void {
@@ -114,7 +147,6 @@ auto DrawRuler(SDL_Renderer* renderer, Cell from, Cell to, float cell_size,
   SDL_RenderFillRect(renderer, &end_dot);
 }
 
-
 auto DrawAoe(SDL_Renderer* renderer, const std::vector<Cell>& cells,
              float cell_size, float offset_x, float offset_y) -> void {
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -127,7 +159,6 @@ auto DrawAoe(SDL_Renderer* renderer, const std::vector<Cell>& cells,
   }
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
-
 
 auto DrawPings(SDL_Renderer* renderer, const std::vector<MapPing>& pings,
                std::uint32_t now, float cell_size, float offset_x,
@@ -167,7 +198,6 @@ auto DrawPings(SDL_Renderer* renderer, const std::vector<MapPing>& pings,
   }
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
-
 
 auto DrawLight(SDL_Renderer* renderer, const GridMap& map,
                const LightView& view, float cell_size, float offset_x,
@@ -226,7 +256,6 @@ auto DrawLight(SDL_Renderer* renderer, const GridMap& map,
   }
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 }
-
 
 auto DrawFog(SDL_Renderer* renderer, const FogOfWar& fog, float cell_size,
              float offset_x, float offset_y) -> void {

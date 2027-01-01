@@ -8,9 +8,14 @@ sourceRefs:
   - src/render/shape_shader.cpp
   - src/render/shaders/rounded_rect.frag
   - src/render/ui_common.h
+  - src/render/grid_tokens.cpp
+  - src/render/grid_common.h
+  - src/core/token_bar.h
+  - src/core/token_bar.cpp
+  - tests/core_tests_token_bar.cpp
   - tools/embed_binary.cmake
   - CMakeLists.txt
-lastReviewed: 2026-12-31
+lastReviewed: 2027-01-01
 ---
 
 # SDF-скругления виджетов
@@ -36,13 +41,18 @@ lastReviewed: 2026-12-31
 | `StrokeRoundedRect(rect, radius, border, color)` | рамка по внутреннему краю контура |
 | `FillRoundedRectWithBorder(...)` | заливка + рамка (частый случай панели) |
 | `FillRoundedShadow(rect, radius, spread, color)` | тень: фигура расширяется на `spread` |
+| `FillCircle(center, radius, color)` | круг: токен, кольцо, точка |
+| `StrokeCircle(center, radius, border, color)` | кольцо заданной толщины (API, в игре пока не зовётся) |
+| `FillCircleShadow(center, radius, spread, color)` | мягкая тень под кругом |
+| `FillCircleTexture(texture, center, radius)` | круглый портрет: текстура, обрезанная кругом |
 | `DrawPanelBox(text, renderer, rect, style)` | замена пары `SDL_RenderFillRect` + `SDL_RenderRect` |
 | `SetShapeShaderEnabled(bool)` / `ShapeShaderEnabled()` | переключение шейдерного пути |
 | `ReleaseShapeTextures()` | освобождение кэша и состояния, звать до `SDL_DestroyRenderer` |
 
-Радиус задаётся в логических пикселях и ограничен половиной меньшей стороны
-(иначе 9-grid не остаётся места под центр). При радиусе 0 — честный
-прямоугольник.
+Радиус задаётся в логических пикселях и зажимается половиной меньшей стороны
+(`FitCorner`): при радиусе в половину стороны получается капсула (полоска HP,
+бегунок 8 px) — центральная доля 9-grid нулевой толщины просто не рисуется.
+При радиусе 0 — честный прямоугольник.
 
 ## Путь 1: запечённый SDF-тайл (по умолчанию)
 
@@ -93,14 +103,39 @@ lastReviewed: 2026-12-31
 См. [[wiki/concepts/ui-input-widgets]] — план переделки ввода и виджетов, где
 этот модуль служит фундаментом для кнопок и полей.
 
-## План: SDF-токены и полоски здоровья (PLAN §11.14)
+## Круги стола и полоски HP (PLAN §11.14, готово)
 
-На столе ещё нет SDF: токен — круг из веера 48 треугольников
-(`DrawCircle`/`DrawTexturedCircle`, `grid_common.h`), полоска HP в
-`DrawTokens` (`grid_tokens.cpp`) — два `SDL_RenderFillRect` без скругления и
-без временных HP. План §11.14: круг (заливка, кольцо, тень) в
-`shape_renderer` с тем же отступлением шейдер → тайл → веер; портрет либо
-новый шейдер с маской-кругом, либо остаётся веером; кэш тайлов квантует
-радиус (зум меняет его каждый кадр); полоска HP — `FillRoundedRect` с
-сегментом временных HP, а доля/пороги (0,5 и 0,25) уходят в `core/token_bar`
-под `core_tests`. Источник: `PLAN.md` §11.14.
+Токены рисуются теми же SDF-фигурами, что и виджеты: `DrawTokens`
+(`grid_tokens.cpp`) кладёт слоями `FillCircle` — кольцо хода (`radius + 4`),
+выбранный токен (`+2`), тёмный контур (`+1`) и заливка (`radius`); портрет —
+`FillCircleTexture`.
+
+- **Тайл круга — 1:1**: `DrawCircleTile` рисует квадрат `SDL_RenderTexture`
+  без 9-grid, иначе дуга растянулась бы в овал. Ключ кэша — целый радиус
+  (`CircleRadius`), кэш ограничен `kMaxTextures = 256` (переполнение чистит
+  его): зум меняет радиус каждый кадр, без квантования и потолка кэш рос бы
+  бесконечно.
+- **Шейдер**: режимы `kCircle = 3`, `kCircleBorder = 4`, `kCircleShadow = 5`
+  считают `SdCircle` до центра квада; квад расширен на 1 px
+  (`CircleShaderRect`), чтобы сглаживание не срезалось краем.
+- **Портрет**: на шейдере `DrawShapeShaderTexture` подменяет белую 1×1 на
+  текстуру, круг умножает её альфу — край сглажен; без шейдера остаётся
+  текстурный веер (`DrawTexturedFan`). Своего шейдера не заводили.
+- **Страховка**: без шейдера и без текстуры круг рисует веер из 48
+  треугольников (`DrawCircleFan`/`DrawRingFan` — те же вершины, что раньше
+  были в `grid_common.h`).
+- **Полоска HP**: `DrawTokenHpBar` — капсулы `FillRoundedRect` с радиусом в
+  половину высоты (высота 4 px, отступ 3 px от края токена): фон, доля HP,
+  сегмент временных HP справа и зарубка на границе 0,5. Фон полупрозрачный
+  (`a = 0xcc`) и ложится поверх токена — `FillRoundedRect` включает
+  `SDL_BLENDMODE_BLEND`, поэтому в пикселях получается смесь с цветом токена.
+- **Правила в ядре**: `core/token_bar` (`ComputeHpBar`, `HpBarState`) —
+  `ratio` (кламп `hp/max_hp`), `temp_ratio` (не больше `max_hp − hp`),
+  пороги 0,5/0,25 (`kHpWoundedThreshold`/`kHpCriticalThreshold`), `bloodied`
+  из `IsBloodied`; `max_hp == 0` — полоски нет. Покрыто
+  `tests/core_tests_token_bar.cpp`.
+
+Проверено на живом GUI: d3d11-тайлы (лог: `has no GPU device, keeping baked
+tiles`) и `--gpu-ui` (шейдер), 100/125/200 % и зум, кольца выбора и хода,
+портрет, состояния полоски (зелёный, жёлтый, красный, временные HP, 0 HP).
+Форматы и протокол не менялись. Источник: `PLAN.md` §11.14.

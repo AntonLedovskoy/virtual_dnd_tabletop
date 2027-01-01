@@ -25,6 +25,27 @@ inline constexpr float kShadowSpread = 8.0F;
 auto FillRoundedRect(SDL_Renderer* renderer, const SDL_FRect& rect,
                      float radius, SDL_Color color) -> void;
 
+// Круги стола (токены, полоски, метки): та же семья, что и скругления, с тем
+// же отступлением шейдер → запечённый тайл → веер треугольников. Радиус и
+// центр — в логических пикселях.
+
+// Заливка круга.
+auto FillCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                SDL_Color color) -> void;
+
+// Кольцо заданной толщины внутри внешнего радиуса (выделение, активный ход).
+auto StrokeCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                  float border, SDL_Color color) -> void;
+
+// Мягкая тень под кругом: выходит за радиус на spread.
+auto FillCircleShadow(SDL_Renderer* renderer, SDL_FPoint center, float radius,
+                      float spread, SDL_Color color) -> void;
+
+// Круглый портрет: текстура, обрезанная кругом радиуса. На шейдере круг —
+// маска-альфа для текстуры, без шейдера — веер треугольников с текстурой.
+auto FillCircleTexture(SDL_Renderer* renderer, SDL_Texture* texture,
+                       SDL_FPoint center, float radius) -> void;
+
 // Рамка внутри прямоугольника: кольцо между внешним и внутренним контуром,
 // background не трогает.
 auto StrokeRoundedRect(SDL_Renderer* renderer, const SDL_FRect& rect,
