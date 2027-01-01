@@ -8,6 +8,7 @@
 
 #include "core/button.h"
 #include "core/menu_model.h"
+#include "core/party_dialog.h"
 #include "render/text_field.h"
 
 namespace dnd {
@@ -56,14 +57,24 @@ struct MenuLayout {
   SDL_FRect mismatch_panel;
   SDL_FRect mismatch_action;
   SDL_FRect mismatch_close;
+  // Модальный диалог партии от другой версии кампании: панель и две кнопки.
+  SDL_FRect party_dialog_panel;
+  SDL_FRect party_accept_button;
+  SDL_FRect party_new_button;
 };
 
 // Какой виджет меню под точкой (пиксельные координаты события, та же
-// геометрия, что у DrawMenu). Видимость баннера обновления и диалога версий
-// проверяет вызывающий (они модальные): прямоугольники в раскладке есть
-// всегда, но попадание в них живо только когда виджет на экране.
+// геометрия, что у DrawMenu). Видимость баннера обновления, диалога версий и
+// диалога партии проверяет вызывающий (они модальные): прямоугольники в
+// раскладке есть всегда, но попадание в них живо только когда виджет на
+// экране.
 [[nodiscard]] auto MenuHitTest(const MenuLayout& layout, float x, float y,
                                MenuTab tab) -> MenuWidget;
+
+// Кнопка диалога партии под точкой; kNone — мимо обеих кнопок. Геометрия та
+// же, что у DrawMenu.
+[[nodiscard]] auto MenuPartyDialogHitTest(const MenuLayout& layout, float x,
+                                          float y) -> PartyDialogButton;
 
 // Баннер обновления над вкладками. Пока он виден, подзаголовок меню уступает
 // место версии и кнопкам: места в шапке ровно на одну строку.
@@ -115,11 +126,13 @@ auto MenuFieldRect(const MenuLayout& layout, MenuField field) -> SDL_FRect;
 // по смене фокуса. У полей фокус живёт в самом поле (`TextFieldState::focused`)
 // и виден по его двухпиксельной рамке, поэтому индекс фокуса сюда не
 // передаётся. hovered_field — поле под курсором: рамка и подпись светлее
-// покоя, фокус при этом остаётся ярче.
+// покоя, фокус при этом остаётся ярче. party_dialog — открытый диалог партии
+// (nullptr — закрыт): его кнопки рисуются по своим машинам диалога.
 auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
               MenuFieldCaches& caches, MenuField hovered_field, double now,
               const std::vector<std::string>& local_addresses,
               const MenuUpdate& update, const MenuMismatch& mismatch,
+              const PartyDialogState* party_dialog,
               const std::array<ButtonState, kMenuWidgetCount>& buttons) -> void;
 
 // Виджет, который сейчас держит фокус цепочки (вкладка или кнопка действия).

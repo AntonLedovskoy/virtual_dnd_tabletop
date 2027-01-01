@@ -775,12 +775,18 @@ auto App::Iterate() -> void {
         SummarizeParty(overlay_, party_exists_, party_mismatch_);
     menu_.party_state = party.state;
     menu_.party_scenes = party.changed_scenes;
+    // Диалог партии живёт только пока партия чужой версии: если состояние
+    // сбросилось (приняли, начали новую, сменили кампанию), он закрывается.
+    if (party_dialog_open_ && !party_mismatch_) {
+      ClosePartyDialog();
+    }
     // Вид кнопок и кольцо фокуса берутся из машин: синхронизация перед
     // отрисовкой подхватывает busy, ход загрузки обновления и диалог версий.
     SyncMenuButtons();
-    DrawMenu(renderer_, text_.get(), menu_, menu_field_caches_,
-             menu_hovered_field_, NowSeconds(), local_addresses_,
-             MenuUpdateState(), MenuMismatchState(), menu_buttons_);
+    DrawMenu(
+        renderer_, text_.get(), menu_, menu_field_caches_, menu_hovered_field_,
+        NowSeconds(), local_addresses_, MenuUpdateState(), MenuMismatchState(),
+        party_dialog_open_ ? &party_dialog_state_ : nullptr, menu_buttons_);
     SDL_RenderPresent(renderer_);
     return;
   }
@@ -816,8 +822,9 @@ auto App::Iterate() -> void {
     over_field = sheet_state_.hovered_field_.has_value() &&
                  SheetFieldEditable(*sheet_state_.hovered_field_);
   } else if (chat_.Active()) {
-    over_field = PointInside(ChatInputBounds(renderer_, text_.get()), mouse_x_,
-                             mouse_y_);
+    over_field =
+        PointInside(ChatInputBounds(renderer_, text_.get(), BottomHintText()),
+                    mouse_x_, mouse_y_);
   }
   UpdateTextCursor(over_field);
   ClearBoard(renderer_);
@@ -948,17 +955,19 @@ auto App::Iterate() -> void {
     DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,
                       camera_.y);
   }
+  const std::string bottom_hint = BottomHintText();
   const bool chat_hovered =
       chat_.Active() &&
-      PointInside(ChatInputBounds(renderer_, text_.get()), mouse_x_, mouse_y_);
-  log_top_ = DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
-                          &chat_.Field(), chat_field_cache_, NowSeconds(),
-                          BottomHintText(), log_scroll_.Offset(), chat_hovered,
-                          &log_scrollbar_);
+      PointInside(ChatInputBounds(renderer_, text_.get(), bottom_hint),
+                  mouse_x_, mouse_y_);
+  log_top_ =
+      DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
+                   &chat_.Field(), chat_field_cache_, NowSeconds(), bottom_hint,
+                   log_scroll_.Offset(), chat_hovered, &log_scrollbar_);
   if (chat_.Active() && chat_suggest_.Open()) {
     DrawChatSuggestPanel(renderer_, text_.get(), ChatSuggestView(),
                          chat_suggest_.Selected(), chat_suggest_.FirstRow(),
-                         ChatInputTop(renderer_, text_.get()),
+                         ChatInputTop(renderer_, text_.get(), bottom_hint),
                          chat_suggest_hover_, &chat_suggest_scrollbar_);
   }
   DrawActiveSheet();

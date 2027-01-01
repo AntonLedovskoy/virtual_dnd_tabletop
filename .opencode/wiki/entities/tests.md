@@ -1,7 +1,7 @@
 ---
 title: Тесты (core_tests, net_tests)
 tags: [tests, ctest, gate]
-sourceRefs: [tests/core_tests.cpp, tests/test_support.h, tests/core_tests_app_logic.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_token_bar.cpp, tests/core_tests_server_golden.cpp, tests/net_tests.cpp, CMakeLists.txt]
+sourceRefs: [tests/core_tests.cpp, tests/test_support.h, tests/core_tests_app_logic.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_token_bar.cpp, tests/core_tests_button.cpp, tests/core_tests_server_golden.cpp, tests/net_tests.cpp, CMakeLists.txt]
 lastReviewed: 2027-01-01
 ---
 
@@ -18,7 +18,7 @@ lastReviewed: 2027-01-01
 - `core_tests_server_golden.cpp` — golden-sha256 `HandleCommand`/`EncodeSnapshot`, заморожены до разреза сервера (фаза 2).
 - `core_tests_app_logic.cpp` (фаза 7b) — чистая логика App: `ui_scale`, `editor_inspector`, `conditions_draft`, `sheet_update` (`AcceptSheetCandidate`, `ToggleSheetFlag`, валидатор `TextEdit` с вставкой в середину и отказом без шага undo), `chat_route`, `number_input`.
 - `core_tests_text_edit.cpp` (фаза 1 UI) — границы и слова UTF-8, набор текста, каретка, выделение, `Ctrl+Backspace`/`Ctrl+Delete`, лимит байтов, валидатор и `DeleteRange` (`RunTextEditTests`).
-- `core_tests_button.cpp` — машина кнопок (`TestButtonMachine`) и диалог выхода (`TestExitDialog`: фокус на «Выйти в меню» при открытии, `Tab` по кругу, захват/отпускание ЛКМ, отмена по `Esc`/потере фокуса, hover).
+- `core_tests_button.cpp` — машина кнопок (`TestButtonMachine`), диалог выхода (`TestExitDialog`: фокус на «Выйти в меню» при открытии, `Tab` по кругу, захват/отпускание ЛКМ, отмена по `Esc`/потере фокуса, hover) и диалог партии (`TestPartyDialog`: фокус на «Принять», `Tab` по кругу, захват/отпускание, отмена закрытием, hover; 01.01.2027).
 
 ## net_tests
 

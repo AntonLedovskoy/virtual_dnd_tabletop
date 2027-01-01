@@ -207,7 +207,17 @@ inline constexpr std::string_view kPartyMismatch = "от другой верси
 inline constexpr std::string_view kPartyHint =
     "N — новая партия | R — сбросить сцену к кампании";
 inline constexpr std::string_view kPartyMismatchHint =
-    "A — принять партию | N — новая партия";
+    "клик по строке — принять партию или начать новую";
+// Диалог партии от другой версии кампании в меню хоста.
+inline constexpr std::string_view kPartyDialogTitle =
+    "Партия от другой версии кампании";
+inline constexpr std::string_view kPartyDialogBody =
+    "Примите партию, чтобы продолжить её в текущей кампании, или начните "
+    "новую — прогресс партии пропадёт.";
+inline constexpr std::string_view kPartyDialogAccept = "Принять";
+inline constexpr std::string_view kPartyDialogNew = "Начать новую";
+inline constexpr std::string_view kPartyDialogHint =
+    "Tab — кнопка | Enter — выбрать | Esc — закрыть";
 inline constexpr std::string_view kNewPartyConfirm =
     "N ещё раз — новая партия; текущая партия пропадёт";
 inline constexpr std::string_view kNewPartyStarted = "Начата новая партия";
@@ -222,7 +232,7 @@ inline constexpr std::string_view kPartySaveFailed =
 inline constexpr std::string_view kPartyReadFailed =
     "Не удалось прочитать партию ";
 inline constexpr std::string_view kPartyMismatchBlocked =
-    "Партия от другой версии кампании: A — принять, N — новая";
+    "Партия от другой версии кампании: выберите в диалоге по строке партии";
 inline constexpr std::string_view kPartyMissing = "Сохранённой партии ещё нет";
 inline constexpr std::string_view kPartyLoaded = "Партия загружена";
 inline constexpr std::string_view kPartyRolledBack =
@@ -230,7 +240,7 @@ inline constexpr std::string_view kPartyRolledBack =
 inline constexpr std::string_view kPartyMismatchInGame =
     "Партия от другой версии кампании";
 inline constexpr std::string_view kPartyNeedsDecision =
-    "Сначала примите партию (A) или начните новую (N)";
+    "Сначала выберите партию: A — принять, N — новая";
 inline constexpr std::string_view kNoAddress = "IP не определён";
 // Подсказка должна помещаться в одну строку панели меню шириной 560 px:
 // перенос на вторую строку выталкивал статус за нижнюю границу панели.

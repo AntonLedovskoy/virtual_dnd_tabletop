@@ -1,5 +1,6 @@
 #include "core/button.h"
 #include "core/exit_dialog.h"
+#include "core/party_dialog.h"
 #include "test_support.h"
 
 namespace {
@@ -196,9 +197,85 @@ auto TestExitDialog() -> void {
          "pressing outside the buttons does not capture");
 }
 
+auto TestPartyDialog() -> void {
+  // Диалог партии открывается с фокусом на «Принять»: Enter без смены фокуса
+  // продолжает чужую партию.
+  dnd::PartyDialogState dialog;
+  Expect(dialog.Focused() == dnd::PartyDialogButton::kAccept,
+         "the party dialog focuses accept on open");
+  Expect(dialog.Button(dnd::PartyDialogButton::kAccept).Focused(),
+         "the accept button draws the focus ring");
+  Expect(!dialog.Button(dnd::PartyDialogButton::kNewParty).Focused(),
+         "the new party button has no focus ring");
+
+  // Tab/Shift+Tab ходят по кругу между двумя кнопками.
+  dialog.CycleFocus();
+  Expect(dialog.Focused() == dnd::PartyDialogButton::kNewParty,
+         "Tab moves focus to the new party button");
+  Expect(dialog.Button(dnd::PartyDialogButton::kNewParty).Focused() &&
+             !dialog.Button(dnd::PartyDialogButton::kAccept).Focused(),
+         "the focus ring follows the focus");
+  dialog.CycleFocus();
+  Expect(dialog.Focused() == dnd::PartyDialogButton::kAccept,
+         "the focus returns to accept");
+
+  // Повторное открытие сбрасывает фокус на «Принять».
+  dialog.CycleFocus();
+  dialog.Open();
+  Expect(dialog.Focused() == dnd::PartyDialogButton::kAccept,
+         "reopening resets the focus to accept");
+
+  // Клик по кнопке: нажатие внутри и отпускание там же дают клик.
+  dialog.SetFocus(dnd::PartyDialogButton::kNewParty);
+  Expect(dialog.Press(dnd::PartyDialogButton::kNewParty),
+         "pressing the new party button captures the gesture");
+  Expect(dialog.Button(dnd::PartyDialogButton::kNewParty).Visual() ==
+             dnd::ButtonVisual::kPressed,
+         "the pressed button looks pressed");
+  Expect(dialog.Release(dnd::PartyDialogButton::kNewParty),
+         "releasing inside the new party button clicks it");
+  Expect(dialog.Button(dnd::PartyDialogButton::kNewParty).Focused(),
+         "clicking a button keeps focus on it");
+
+  // Отпускание мимо захваченной кнопки клика не даёт, как и повторное.
+  Expect(dialog.Press(dnd::PartyDialogButton::kAccept),
+         "pressing accept captures the gesture");
+  Expect(!dialog.Release(dnd::PartyDialogButton::kNewParty),
+         "releasing outside the captured button cancels the click");
+  Expect(!dialog.Release(dnd::PartyDialogButton::kAccept),
+         "a cancelled press does not click on the next release");
+
+  // Закрытие снимает захват: клика не будет.
+  Expect(dialog.Press(dnd::PartyDialogButton::kAccept),
+         "pressing accept again captures the gesture");
+  dialog.Cancel();
+  Expect(!dialog.Release(dnd::PartyDialogButton::kAccept),
+         "closing the dialog cancels the click");
+
+  // Наведение: подсветка только у кнопки под курсором, kNone гасит обе.
+  dialog.Hover(dnd::PartyDialogButton::kNewParty);
+  Expect(dialog.Button(dnd::PartyDialogButton::kNewParty).Visual() ==
+                 dnd::ButtonVisual::kHover &&
+             dialog.Button(dnd::PartyDialogButton::kAccept).Visual() ==
+                 dnd::ButtonVisual::kIdle,
+         "hover lights only the button under the cursor");
+  dialog.Hover(dnd::PartyDialogButton::kNone);
+  Expect(dialog.Button(dnd::PartyDialogButton::kNewParty).Visual() ==
+             dnd::ButtonVisual::kIdle,
+         "leaving both buttons clears the hover");
+
+  // Нажатие мимо кнопок и фокус на kNone ничего не делают.
+  dialog.SetFocus(dnd::PartyDialogButton::kNone);
+  Expect(dialog.Focused() == dnd::PartyDialogButton::kNewParty,
+         "a stray focus target is ignored");
+  Expect(!dialog.Press(dnd::PartyDialogButton::kNone),
+         "pressing outside the buttons does not capture");
+}
+
 }  // namespace
 
 auto RunButtonTests() -> void {
   TestButtonMachine();
   TestExitDialog();
+  TestPartyDialog();
 }

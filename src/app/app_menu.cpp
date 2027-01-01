@@ -317,8 +317,8 @@ auto App::HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
 }
 
 auto App::HandleMenuTextInput(const char* text) -> void {
-  if (update_state_.mismatch_.has_value()) {
-    return;  // под диалогом версий поля меню не редактируются
+  if (update_state_.mismatch_.has_value() || party_dialog_open_) {
+    return;  // под диалогом поля меню не редактируются
   }
   if (text == nullptr) {
     return;
@@ -339,6 +339,11 @@ auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
     } else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
       HandleMismatchAction();
     }
+    return;
+  }
+  // Диалог партии тоже модальный: клавиши меню под ним не работают.
+  if (party_dialog_open_) {
+    HandlePartyDialogKeyDown(key);
     return;
   }
   // Поле в фокусе забирает клавиши правки раньше горячих клавиш меню: стрелки
@@ -514,7 +519,8 @@ auto App::PerformMenuWidget(MenuWidget widget) -> void {
       SelectCampaign(1);
       break;
     case MenuWidget::kPartyLine:
-      AcceptParty();
+      // Клик не принимает партию молча: сначала диалог с выбором.
+      OpenPartyDialog(PartyDialogButton::kAccept);
       break;
     case MenuWidget::kUpdateAction:
       HandleUpdateAction();
@@ -548,6 +554,16 @@ auto App::HandleMenuMouseDown(const SDL_MouseButtonEvent& button) -> void {
   // Включённость и фокус кнопок живут в машинах: без синхронизации серая
   // кнопка (идёт подключение, нет действия) взяла бы захват.
   SyncMenuButtons();
+  if (party_dialog_open_) {
+    // Диалог партии модальный: клики мимо его кнопок в меню не проходят.
+    const PartyDialogButton target =
+        MenuPartyDialogHitTest(layout, button.x, button.y);
+    if (target != PartyDialogButton::kNone) {
+      party_dialog_state_.SetFocus(target);
+      (void)party_dialog_state_.Press(target);
+    }
+    return;
+  }
   const MenuWidget widget = MenuHitTest(layout, button.x, button.y, menu_.tab);
   const MenuMismatch mismatch = MenuMismatchState();
   if (mismatch.visible) {
@@ -645,6 +661,14 @@ auto App::PlaceMenuCaret(MenuField field, const SDL_FRect& rect, float x,
 }
 
 auto App::HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
+  if (party_dialog_open_) {
+    // Под диалогом партии меню не подсвечивается: курсор только по кнопкам.
+    menu_hovered_field_ = MenuField::kNone;
+    UpdateTextCursor(false);
+    SetMenuHot(MenuWidget::kNone);
+    party_dialog_state_.Hover(PartyDialogButtonAt(motion.x, motion.y));
+    return;
+  }
   MenuLayout layout{};
   const bool has_layout = MenuLayoutNow(layout);
   MenuField hovered_field = MenuField::kNone;
@@ -671,6 +695,15 @@ auto App::HandleMenuMouseMotion(const SDL_MouseMotionEvent& motion) -> void {
 }
 
 auto App::HandleMenuMouseUp(const SDL_MouseButtonEvent& button) -> void {
+  if (party_dialog_open_) {
+    if (button.button == SDL_BUTTON_LEFT) {
+      const PartyDialogButton target = PartyDialogButtonAt(button.x, button.y);
+      if (party_dialog_state_.Release(target)) {
+        ActivatePartyDialog(target);
+      }
+    }
+    return;
+  }
   if (button.button == SDL_BUTTON_LEFT) {
     if (captured_widget_ != MenuWidget::kNone) {
       ReleaseMenuCapture(button.x, button.y);
@@ -985,9 +1018,64 @@ auto App::SelectPlayerToken(int row) -> void {
   }
 }
 
+auto App::OpenPartyDialog(PartyDialogButton focus) -> void {
+  if (!party_mismatch_ || in_game_) {
+    return;
+  }
+  party_dialog_open_ = true;
+  party_dialog_state_.Open();
+  party_dialog_state_.SetFocus(focus);
+  ReleaseMenuCapture();
+  BlurMenuFields();
+}
+
+auto App::ClosePartyDialog() -> void {
+  party_dialog_open_ = false;
+  party_dialog_state_.Cancel();
+}
+
+auto App::PartyDialogButtonAt(float x, float y) const -> PartyDialogButton {
+  MenuLayout layout{};
+  if (!MenuLayoutNow(layout)) {
+    return PartyDialogButton::kNone;
+  }
+  return MenuPartyDialogHitTest(layout, x, y);
+}
+
+auto App::ActivatePartyDialog(PartyDialogButton button) -> void {
+  if (button == PartyDialogButton::kAccept) {
+    ClosePartyDialog();
+    AcceptParty();
+  } else if (button == PartyDialogButton::kNewParty) {
+    ClosePartyDialog();
+    StartNewParty();
+  }
+}
+
+auto App::HandlePartyDialogKeyDown(const SDL_KeyboardEvent& key) -> void {
+  if (key.key == SDLK_TAB) {
+    // Tab и Shift+Tab ходят по кнопкам диалога, как по цепочке меню.
+    party_dialog_state_.CycleFocus();
+    return;
+  }
+  if (key.key == SDLK_ESCAPE) {
+    ClosePartyDialog();
+    return;
+  }
+  if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER ||
+      key.key == SDLK_SPACE) {
+    ActivatePartyDialog(party_dialog_state_.Focused());
+  }
+}
+
 auto App::HandleMenuCommand(MenuCommand command) -> void {
   switch (command) {
     case MenuCommand::kNewParty: {
+      // Чужая партия: сначала диалог с выбором, а не подтверждение N.
+      if (party_mismatch_) {
+        OpenPartyDialog(PartyDialogButton::kNewParty);
+        break;
+      }
       const auto now = std::chrono::steady_clock::now();
       if (new_party_confirm_.Request(1, now)) {
         StartNewParty();
@@ -1000,7 +1088,11 @@ auto App::HandleMenuCommand(MenuCommand command) -> void {
       ResetActiveSceneToCampaign();
       break;
     case MenuCommand::kAcceptParty:
-      AcceptParty();
+      if (party_mismatch_) {
+        OpenPartyDialog(PartyDialogButton::kAccept);
+      } else {
+        AcceptParty();
+      }
       break;
     case MenuCommand::kNone:
       break;

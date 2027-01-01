@@ -52,10 +52,12 @@ auto ComputeLogPanelMetrics(int window_width, int window_height,
       static_cast<float>(window_width - (2 * kPadding)) - 160.0F;
   layout.line_height =
       text != nullptr ? static_cast<int>(text->LineHeight()) : 16;
-  // При вводе на месте подсказки стоит строка чата: место под неё всё равно
-  // нужно, поэтому по умолчанию считаем одну строку.
+  // Место под строку ввода и подсказку считается одинаково: число строк
+  // берётся из подсказки и при активной строке ввода (не меньше одной).
+  // Иначе открытие чата сжимало панель, когда подсказка переносится на
+  // вторую строку, и лог прыгал вниз.
   int hint_line_count = 1;
-  if (!typing && text != nullptr) {
+  if (text != nullptr) {
     hint_line_count = 0;
     if (!hint.empty()) {
       const float hint_height =
@@ -65,6 +67,9 @@ auto ComputeLogPanelMetrics(int window_width, int window_height,
       hint_line_count =
           std::max(1, static_cast<int>(std::ceil(hint_height / row_height)));
     }
+  }
+  if (typing) {
+    hint_line_count = std::max(1, hint_line_count);
   }
   const int content_height =
       (kLogVisibleLines * (layout.line_height + kLineSpacing)) +
@@ -81,11 +86,11 @@ auto ComputeLogPanelMetrics(int window_width, int window_height,
 
 // Прямоугольник поля чата при активном наборе: одна геометрия для
 // отрисовки, проверки наведения и попадания мышью.
-auto ChatFieldRect(int window_width, int window_height, TextRenderer* text)
-    -> SDL_FRect {
+auto ChatFieldRect(int window_width, int window_height, TextRenderer* text,
+                   std::string_view hint) -> SDL_FRect {
   constexpr std::string_view kPrompt = "> ";
   const LogPanelMetrics layout =
-      ComputeLogPanelMetrics(window_width, window_height, text, true, {});
+      ComputeLogPanelMetrics(window_width, window_height, text, true, hint);
   const float prompt_width =
       text != nullptr ? text->Measure(kPrompt).width : 0.0F;
   const float field_width = layout.max_text_width - prompt_width + 4.0F;
@@ -118,7 +123,8 @@ auto HistorySearchRect(int window_width, int window_height, TextRenderer* text)
 
 }  // namespace
 
-auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float {
+auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text,
+                  std::string_view hint) -> float {
   int window_width = 0;
   int window_height = 0;
   if (renderer == nullptr ||
@@ -126,13 +132,14 @@ auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float {
       window_height <= 0) {
     return 0.0F;
   }
-  // При активном наборе подсказки нет — на её месте строка чата, поэтому
-  // раскладка панели от текста не зависит.
-  return ComputeLogPanelMetrics(window_width, window_height, text, true, {})
+  // Панель при наборе меряется по той же подсказке, что и в покое: размер
+  // панели от активности строки ввода не зависит.
+  return ComputeLogPanelMetrics(window_width, window_height, text, true, hint)
       .field_top;
 }
 
-auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text) -> SDL_FRect {
+auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text,
+                     std::string_view hint) -> SDL_FRect {
   int window_width = 0;
   int window_height = 0;
   if (renderer == nullptr ||
@@ -140,7 +147,7 @@ auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text) -> SDL_FRect {
       window_height <= 0) {
     return SDL_FRect{};
   }
-  return ChatFieldRect(window_width, window_height, text);
+  return ChatFieldRect(window_width, window_height, text, hint);
 }
 
 auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
@@ -236,7 +243,8 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                  prompt_width + 1.0F);
       // Поле чата рисуется общим виджетом поля ввода: фокус, наведение,
       // каретка, выделение, прокрутка и IME одинаковы во всех окнах.
-      const SDL_FRect rect = ChatFieldRect(window_width, window_height, text);
+      const SDL_FRect rect =
+          ChatFieldRect(window_width, window_height, text, hint);
       DrawFieldWidget(renderer, text, cache, rect, field, {}, now,
                       TextFieldWidgetOptions{.hovered = hovered});
     } else if (offset > 0) {

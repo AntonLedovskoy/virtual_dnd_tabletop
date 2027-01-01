@@ -1,7 +1,7 @@
 ---
 title: Интерфейс: редактируемые поля, состояния кнопок, SDF-скругления
 tags: [ui, input, render, plan, sdl3, widgets]
-sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/sheet_layout.h, src/core/sheet_layout.cpp, tests/core_tests_sheet.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/render/text_field.h, src/render/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, README.md, CMakeLists.txt]
+sourceRefs: [src/core/utf8.h, src/core/utf8.cpp, src/core/text_edit.h, src/core/text_edit.cpp, src/core/chat_history.h, src/core/chat_history.cpp, src/core/chat_suggest.h, src/core/chat_suggest.cpp, src/core/sheet_layout.h, src/core/sheet_layout.cpp, tests/core_tests_sheet.cpp, src/core/chat_command.cpp, src/core/scrollbar.h, src/core/scrollbar.cpp, src/core/navigation.h, src/core/navigation.cpp, src/core/log_scroll.h, src/core/log_scroll.cpp, src/render/ui_scrollbar.cpp, src/render/ui_chat.cpp, tests/core_tests_chat.cpp, src/core/text_field.h, src/core/text_field.cpp, src/render/text_field.h, src/render/text_field.cpp, src/core/button.h, src/core/button.cpp, tests/core_tests_ui_model.cpp, src/core/exit_dialog.h, src/core/exit_dialog.cpp, tests/core_tests_text_edit.cpp, tests/core_tests_button.cpp, tests/core_tests_app_logic.cpp, src/core/chat_input.h, src/core/menu_model.h, src/core/sheet.h, src/core/sheet.cpp, src/core/sheet_update.h, src/core/sheet_update.cpp, src/core/number_input.h, src/core/ui_hint.h, src/core/ui_hint.cpp, src/app/app_events.cpp, src/app/app_menu.cpp, src/app/app_chat.cpp, src/app/app_sheet.cpp, src/app/app_session_log.cpp, src/app/app_ui.cpp, src/app/app_editor_map.cpp, src/app/strings.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/button.h, src/render/button.cpp, src/render/menu_renderer.cpp, src/render/ui_common.h, src/render/ui_overlay.cpp, src/render/ui_log.cpp, src/render/ui_sheet.cpp, src/render/ui_scenes.cpp, src/render/editor_renderer.cpp, src/core/party_dialog.h, src/core/party_dialog.cpp, src/app/app_party.cpp, src/render/menu_renderer.h, README.md, CMakeLists.txt]
 lastReviewed: 2027-01-01
 ---
 
@@ -390,8 +390,9 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   `kEditorTab`, `kActionButton`, `kCampaignLine`, `kPartyLine`,
   `kUpdateAction`, `kUpdateDismiss`, `kMismatchAction`, `kMismatchClose`,
   `kCount`. Поля ввода в перечисление не входят — у них свой цикл попадания
-  (`MenuFieldRect`) и I-beam. Модален только диалог версий; баннер обновления
-  глушит клики лишь внутри своей полосы.
+  (`MenuFieldRect`) и I-beam. Модальны диалог версий и диалог партии
+  (`party_dialog_open_`, свои кнопки — `MenuPartyDialogHitTest` и
+  `DrawPartyDialog`); баннер обновления глушит клики лишь внутри своей полосы.
 - **Фокус.** `kHostTab`..`kEditorTab` идут в перечислении в порядке `MenuTab`,
   поэтому индекс фокуса вкладки = `static_cast<int>(widget) - 1`, кнопка
   действия — последний виджет цепочки. Нажатие мыши на вкладку/кнопку ставит
@@ -463,7 +464,9 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 
 - `kPartyLine` → `AcceptParty()`, а тот сразу выходит, пока `party_mismatch_`
   (чужая версия кампании) не выставлен. В обычной партии строка кликабельности
-  не имеет, хотя подсвечивалась.
+  не имеет, хотя подсвечивалась. С 01.01.2027 при расхождении клик открывает
+  диалог выбора (`OpenPartyDialog`), см. «Диалог партии от другой версии
+  кампании».
 - `kCampaignLine` → `SelectCampaign(1)`: при единственном файле листать некуда.
 - Прямоугольник строки партии был 44 px и накрывал подсказку «N — новая
   партия | R — сбросить…», рамка выглядела выше текста.
@@ -537,6 +540,49 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   возвращает в меню, hover и клик по «Остаться» закрывают диалог, клик по
   «Выйти в меню» — в меню.
 
+### Диалог партии от другой версии кампании (01.01.2027)
+
+Клик по строке партии при `party_mismatch_` больше не принимает партию молча
+(раньше `PerformMenuWidget(kPartyLine)` звал `AcceptParty()`, а `A`/`N` из
+меню делали то же без выбора). Теперь он открывает модальный диалог с двумя
+кнопками, по образцу диалога выхода:
+
+- **Модель** — `core/party_dialog.{h,cpp}`: `PartyDialogButton` (`kAccept`,
+  `kNewParty`, `kNone`), `PartyDialogState` с двумя `ButtonState` и фокусом.
+  `Open()` ставит фокус на «Принять» (Enter без смены фокуса продолжает
+  партию), `Cancel()` снимает захват, `CycleFocus()` — `Tab`/`Shift+Tab` по
+  кругу, `SetFocus`/`Focused`/`Hover`/`Press`/`Release`/`CancelPress`/`Button`
+  повторяют машину кнопок меню. Без SDL; `TestPartyDialog` в
+  `tests/core_tests_button.cpp`.
+- **Геометрия и отрисовка** — `ComputeMenuLayout` добавила
+  `party_dialog_panel`/`party_accept_button`/`party_new_button` (панель 560×220
+  по центру окна, ряд из двух кнопок 40 px), попадание —
+  `MenuPartyDialogHitTest` (объявлена в `menu_renderer.h`), отрисовка —
+  `DrawPartyDialog` в `menu_renderer.cpp` (заголовок, пояснение, подсказка
+  клавиш, кнопки через `DrawButton` по машинам диалога). `DrawMenu` получил
+  параметр `const PartyDialogState* party_dialog` (`nullptr` — закрыт).
+- **App** — `party_dialog_state_`/`party_dialog_open_`, `OpenPartyDialog(focus)`
+  (только при `party_mismatch_` и не в игре), `ClosePartyDialog`,
+  `ActivatePartyDialog` («Принять» → `AcceptParty()`, «Начать новую» →
+  `StartNewParty()`), `HandlePartyDialogKeyDown` (`Tab` — фокус, `Esc` —
+  закрыть, `Enter`/`KP_Enter`/`Space` — кнопка в фокусе). Пока диалог открыт,
+  клавиши и поля меню не работают (`HandleMenuKeyDown`,
+  `HandleMenuTextInput`, `ActiveTextField`), мышь обрабатывает только кнопки
+  диалога (`HandleMenuMouseDown/Motion/Up`), `WINDOW_FOCUS_LOST` снимает
+  захват (`CancelPress`). `A`/`N` в меню при расхождении открывают диалог с
+  фокусом на соответствующей кнопке; если `party_mismatch_` пропал (приняли,
+  начали новую, сменили кампанию), диалог закрывается в кадре меню.
+  `StartNewParty()`/`AcceptParty()` закрывают диалог сами.
+- Строки: `kPartyDialogTitle`, `kPartyDialogBody`, `kPartyDialogAccept`
+  («Принять»), `kPartyDialogNew` («Начать новую»), `kPartyDialogHint`;
+  `kPartyMismatchHint`/`kPartyMismatchBlocked`/`kPartyNeedsDecision` теперь
+  говорят про диалог, а не про клавиши A/N.
+- Живой GUI (01.01.2027): клик по строке партии с чужим отпечатком открывает
+  диалог с кольцом на «Принять»; `Tab` переводит кольцо на «Начать новую»;
+  клик по «Принять» закрывает диалог, статус «Партия принята», строка партии
+  снова «продолжение». Снимки: `.build/guitest/shot_dialog.png`,
+  `shot_dialog_tab.png`, `shot_accepted.png` (временная папка удалена).
+
 ## SDF-скругления: как именно
 
 Фаза 0 сделана; детали вынесены в [[wiki/concepts/sdf-rounded-shapes]].
@@ -558,7 +604,12 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 выбранная строка подсвечена плашкой `FillRoundedRect` с `kChipRadius`, внизу —
 подсказка клавиш (`kSuggestHint`). Верх рамки поля даёт `ChatInputTop` —
 та же раскладка `ComputeLogPanelMetrics`, что у `DrawLogPanel` (`field_top`),
-поэтому список стоит над полем, а не над всей панелью лога.
+поэтому список стоит над полем, а не над всей панелью лога. С 01.01.2027
+`ChatInputTop`/`ChatInputBounds`/`ChatFieldRect` принимают подсказку
+(`BottomHintText()`), как и `DrawLogPanel`, а `ComputeLogPanelMetrics` меряет
+число строк подсказки и при активном наборе (не меньше одной): панель лога не
+меняет высоту при открытии строки ввода (раньше `typing` форсировал одну
+строку, и при двухстрочной подсказке панель прыгала).
 
 - **Один список имён.** `core/chat_suggest` (без SDL): `ChatCommandInfo{name,
   kind, dm_only, has_args, alias}`, `ChatCommands()` (29 имён по алфавиту —

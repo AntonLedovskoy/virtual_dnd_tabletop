@@ -236,8 +236,8 @@ auto App::ActiveTextField() -> TextFieldState* {
   if (in_game_) {
     return chat_.Active() ? &chat_.Field() : nullptr;
   }
-  if (update_state_.mismatch_.has_value()) {
-    return nullptr;  // под диалогом версий поля меню не редактируются
+  if (update_state_.mismatch_.has_value() || party_dialog_open_) {
+    return nullptr;  // под диалогом поля меню не редактируются
   }
   return ActiveMenuEdit(menu_);
 }
@@ -989,6 +989,7 @@ auto App::HandleEvent(SDL_Event event) -> void {
       // токена и панорамирования в игре.
       if (!in_game_) {
         ReleaseMenuCapture();
+        party_dialog_state_.CancelPress();
       } else {
         editor_state_.drag_token_ = 0;
         EndEditorStroke();

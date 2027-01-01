@@ -41,3 +41,7 @@ lastReviewed: 2027-01-01
 - [x] сборка debug + ctest после разреза тестов (dnd_core_tests.exe: all core checks passed; ctest 100%)
 - [ ] tidy (`build.bat -t`) на новых test-файлах (запущен в фоне)
 - [x] размеры TU после фазы 0 (20 файлов, ~235-4155 строк; разрез по границам функций оригинала, CRLF/UTF-8 без BOM)
+
+## После фаз (не разрез)
+
+- 01.01.2027: в `dnd_core` добавлен `src/core/party_dialog.cpp` (диалог партии в меню; без SDL, `TestPartyDialog`), в `CMakeLists.txt` — тем же явным списком, что и `exit_dialog.cpp` (glob не вводился). Изменились `app.h`, `app_menu.cpp`, `app_party.cpp`, `app_events.cpp`, `app_lifecycle.cpp`, `app_chat.cpp`, `menu_renderer.{h,cpp}`, `ui_log.cpp`, `ui_renderer.h`, `strings.h`, `tests/core_tests_button.cpp`; новые размеры — в [[index]].

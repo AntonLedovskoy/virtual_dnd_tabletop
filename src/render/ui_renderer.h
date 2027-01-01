@@ -65,12 +65,17 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
 
 // Верх рамки поля ввода чата при активном наборе (нижняя панель нарисована
 // DrawLogPanel). На него опирается список автодополнения, чтобы стоять прямо
-// над полем, а не над всей панелью лога. 0 — панели нет.
-auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text) -> float;
+// над полем, а не над всей панелью лога. hint — та же подсказка, что у
+// DrawLogPanel: панель меряется по ней и при наборе, поэтому её размер не
+// зависит от активности строки ввода. 0 — панели нет.
+auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text,
+                  std::string_view hint) -> float;
 
 // Прямоугольник рамки поля ввода чата: общий для отрисовки и проверки
-// наведения мышью. Пустой прямоугольник — панели нет.
-auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text) -> SDL_FRect;
+// наведения мышью. hint — та же подсказка, что у DrawLogPanel. Пустой
+// прямоугольник — панели нет.
+auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text,
+                     std::string_view hint) -> SDL_FRect;
 
 // Строка автодополнения чата: имя команды и её короткое назначение.
 struct ChatSuggestEntry {

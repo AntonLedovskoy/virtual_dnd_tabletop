@@ -187,7 +187,7 @@ auto App::UpdateChatSuggestHover(float x, float y) -> void {
   const std::vector<ChatSuggestEntry> entries = ChatSuggestView();
   chat_suggest_hover_ = ChatSuggestRowAt(
       renderer_, text_.get(), entries, chat_suggest_.FirstRow(),
-      ChatInputTop(renderer_, text_.get()), x, y);
+      ChatInputTop(renderer_, text_.get(), BottomHintText()), x, y);
 }
 
 auto App::ChatSuggestView() const -> std::vector<ChatSuggestEntry> {
@@ -225,7 +225,7 @@ auto App::HandleChatSuggestClick(float x, float y) -> bool {
   const std::vector<ChatSuggestEntry> entries = ChatSuggestView();
   const std::optional<std::size_t> row = ChatSuggestRowAt(
       renderer_, text_.get(), entries, chat_suggest_.FirstRow(),
-      ChatInputTop(renderer_, text_.get()), x, y);
+      ChatInputTop(renderer_, text_.get(), BottomHintText()), x, y);
   if (!row.has_value() || !chat_suggest_.Select(*row)) {
     return false;
   }

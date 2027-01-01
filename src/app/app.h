@@ -340,6 +340,16 @@ class App {
   // Диалог несовпадения версий после отказа хоста: тексты и кнопки.
   [[nodiscard]] auto MenuMismatchState() const -> MenuMismatch;
   auto CloseMismatch() -> void;
+  // Диалог партии от другой версии кампании в меню хоста: открывается по
+  // клику на строку партии (или A/N) и просит выбрать «Принять» или
+  // «Начать новую». Модальный: Esc закрывает, Tab меняет кнопку, Enter/Space
+  // нажимают кнопку в фокусе.
+  auto OpenPartyDialog(PartyDialogButton focus) -> void;
+  auto ClosePartyDialog() -> void;
+  [[nodiscard]] auto PartyDialogButtonAt(float x, float y) const
+      -> PartyDialogButton;
+  auto ActivatePartyDialog(PartyDialogButton button) -> void;
+  auto HandlePartyDialogKeyDown(const SDL_KeyboardEvent& key) -> void;
   // Кнопка диалога: обновление (если помогает) или страница релизов.
   auto HandleMismatchAction() -> void;
   // Версия хоста и последний известный релиз для отказа по протоколу.
@@ -792,6 +802,9 @@ class App {
   bool party_exists_ = false;
   bool party_error_ = false;
   bool party_mismatch_ = false;
+  // Диалог выбора партии поверх меню хоста: кнопки и открыт ли он.
+  PartyDialogState party_dialog_state_;
+  bool party_dialog_open_ = false;
   // Последняя запись партии не дошла до диска: менять кампанию нельзя, пока
   // повторная запись не удастся.
   bool overlay_write_failed_ = false;

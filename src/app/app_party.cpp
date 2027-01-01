@@ -106,6 +106,7 @@ constexpr std::size_t kMaxLabelBytes = 64;
 #include "app/app_text.h"
 
 auto App::StartNewParty() -> void {
+  ClosePartyDialog();
   overlay_ = FreshOverlay(base_campaign_);
   party_error_ = false;
   party_mismatch_ = false;
@@ -135,6 +136,7 @@ auto App::AcceptParty() -> void {
   if (!party_mismatch_) {
     return;
   }
+  ClosePartyDialog();
   overlay_.campaign_fingerprint = CampaignFingerprint(base_campaign_);
   party_mismatch_ = false;
   party_error_ = false;
