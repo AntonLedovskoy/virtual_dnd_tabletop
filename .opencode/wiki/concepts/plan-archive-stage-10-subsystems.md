@@ -260,7 +260,7 @@ Loading и Two-Handed не реализуемы, а КД всегда ручно
 
 ## Связи
 
-- Открытый остаток этапа 10 (10.4–10.7) — в `PLAN.md`.
+- Открытый остаток этапа 10 (10.4–10.7) — в [списке задач](../../../TASKS.md).
 - [[wiki/concepts/plan-archive-stage-9-content]] — формат контента.
 - [[wiki/entities/game_server]] — серверные правила, `GameState`.
 - [[wiki/entities/serialization]] — версии и ветки `SnapshotFormat`.
