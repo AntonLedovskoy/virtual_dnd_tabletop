@@ -10,6 +10,7 @@
 
 #include "core/abilities.h"
 #include "core/attack.h"
+#include "core/class_rules.h"
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
@@ -223,6 +224,34 @@ auto GameServer::HandleSetMapBackground(const SetMapBackground& command,
   return outcome;
 }
 
+namespace {
+auto LogFeatures(std::ostringstream& line, const ClassProgression& profile,
+                 int level) -> void {
+  for (const auto& feature : profile.features) {
+    if (feature.level != level) {
+      continue;
+    }
+    switch (feature.effect) {
+      case ClassEffect::kAsi:
+        line << ", повышение характеристик (требуется выбор)";
+        break;
+      case ClassEffect::kEpicBoon:
+        line << ", эпический дар (требуется выбор)";
+        break;
+      case ClassEffect::kExtraAttack:
+        line << ", атак за действие: " << feature.attacks;
+        break;
+      case ClassEffect::kUnarmoredAc:
+        line << ", защита без доспехов";
+        break;
+      case ClassEffect::kSpellSlots:
+        line << ", ячейки заклинаний";
+        break;
+    }
+  }
+}
+}  // namespace
+
 auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
     -> CommandOutcome {
   if (!can_control_all) {
@@ -277,7 +306,9 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
     const int before = LevelForXp(token->xp);
     const int hp_per_level =
         HitPointsPerLevel(token->hit_die, EffectiveConModifier(*token));
-    const std::optional<Token> updated = state_.AddXp(id, command.amount);
+    const auto* entry = FindClass(*token, classes_);
+    const std::optional<Token> updated =
+        state_.AddXp(id, command.amount, entry);
     if (!updated.has_value()) {
       continue;
     }
@@ -290,7 +321,16 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
       if (ProficiencyBonus(level) > ProficiencyBonus(level - 1)) {
         line << ", бонус мастерства +" << ProficiencyBonus(level);
       }
-      if (IsAbilityScoreLevel(level)) {
+      if (entry != nullptr) {
+        const auto* child = FindSubclass(*updated, *entry);
+        if (level == entry->subclass_level && child == nullptr) {
+          line << ", подкласс (требуется выбор)";
+        }
+        LogFeatures(line, *entry, level);
+        if (child != nullptr) {
+          LogFeatures(line, *child, level);
+        }
+      } else if (IsAbilityScoreLevel(level)) {
         line << ", повышение характеристик";
       } else if (level == kEpicBoonLevel) {
         line << ", эпический дар";

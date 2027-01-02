@@ -26,21 +26,26 @@ struct ClassFeature {
   std::optional<Ability> ability = std::nullopt;
 };
 
-struct ClassTemplate {
+struct ClassProgression {
   std::string id;
   std::string name;
-  int hit_die = 0;
-  std::uint32_t saves = 0;
-  int skills = 0;
   std::optional<Ability> spellcasting;
-  int subclass_level = 0;
-  std::string armor;
-  std::string weapons;
   std::vector<ClassFeature> features;
   // Индексы — уровень класса минус один и круг заклинания минус один.
   std::array<std::array<int, kMaxSpellSlots>, kMaxLevel> slots{};
 };
 
-[[nodiscard]] auto ParseClassContent(std::string_view text, std::string& error)
+struct ClassTemplate : ClassProgression {
+  int hit_die = 0;
+  std::uint32_t saves = 0;
+  int skills = 0;
+  int subclass_level = 0;
+  std::string armor;
+  std::string weapons;
+  std::vector<ClassProgression> subclasses;
+};
+
+[[nodiscard]] auto ParseClassContent(std::string_view text, std::string& error,
+                                     std::vector<ClassTemplate> classes = {})
     -> std::optional<std::vector<ClassTemplate>>;
 }  // namespace dnd

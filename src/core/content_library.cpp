@@ -119,8 +119,8 @@ auto LoadClasses(ContentLibrary& library, const std::filesystem::path& base,
     if (spec.required) {
       AppendMergeError(library, spec, "файл не найден — встроенные классы");
     }
-  } else if (auto classes = ParseClassContent(text, error)) {
-    MergeById(library.classes, std::move(*classes));
+  } else if (auto classes = ParseClassContent(text, error, library.classes)) {
+    library.classes = std::move(*classes);
   } else {
     AppendMergeError(library, spec, error);
   }

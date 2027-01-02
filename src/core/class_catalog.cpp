@@ -14,7 +14,13 @@ constexpr std::array<std::string_view, 10> kKeys = {
     "name",           "hit_die", "saves",   "skills",   "spellcasting",
     "subclass_level", "armor",   "weapons", "features", "slots",
 };
-constexpr std::array kSchemas = {ContentSchema{"class", kKeys}};
+constexpr std::array<std::string_view, 5> kSubclassKeys = {
+    "name", "class", "features", "spellcasting", "slots",
+};
+constexpr std::array kSchemas = {
+    ContentSchema{"class", kKeys},
+    ContentSchema{"subclass", kSubclassKeys},
+};
 
 auto Number(std::string_view text, int min, int max, int& result) -> bool {
   const auto* begin = text.data();
@@ -57,7 +63,7 @@ auto ReadFeature(std::string_view word) -> std::optional<ClassFeature> {
   return std::nullopt;
 }
 
-auto ReadFeatures(const std::string& value, ClassTemplate& entry) -> bool {
+auto ReadFeatures(const std::string& value, ClassProgression& entry) -> bool {
   std::istringstream input(value);
   std::string word;
   while (input >> word) {
@@ -80,8 +86,8 @@ auto ReadFeatures(const std::string& value, ClassTemplate& entry) -> bool {
 }
 
 // Строка задаёт полную замену ячеек с указанного уровня до следующей записи.
-auto ReadSlots(const std::string& value, int first_level, ClassTemplate& entry)
-    -> bool {
+auto ReadSlots(const std::string& value, int first_level,
+               ClassProgression& entry) -> bool {
   if (value.empty() || value.back() == ';') {
     return false;
   }
@@ -118,7 +124,48 @@ auto ReadSlots(const std::string& value, int first_level, ClassTemplate& entry)
   return previous != 0;
 }
 
-auto ReadEntry(const ContentSection& section, ClassTemplate& entry,
+auto ReadEntry(const ContentSection& section, ClassProgression& entry,
+               std::string& error) -> bool {
+  const auto fail = [&](std::string_view key) -> bool {
+    const auto* field = section.Find(key);
+    error = "строка " + std::to_string(field ? field->line : section.line) +
+            ", " + section.type + " " + section.id + ": проверьте поле " +
+            std::string(key);
+    return false;
+  };
+  if (section.Find("name") == nullptr || section.Find("name")->value.empty()) {
+    return fail("name");
+  }
+  entry.id = section.id;
+  entry.name = section.Find("name")->value;
+  const auto* casting_field = section.Find("spellcasting");
+  if (casting_field != nullptr && casting_field->value != "none") {
+    entry.spellcasting = ParseAbility(casting_field->value);
+    if (!entry.spellcasting) {
+      return fail("spellcasting");
+    }
+  }
+  const auto* features = section.Find("features");
+  if (features != nullptr && !ReadFeatures(features->value, entry)) {
+    return fail("features");
+  }
+  const auto feature = std::ranges::find(
+      entry.features, ClassEffect::kSpellSlots, &ClassFeature::effect);
+  if ((feature != entry.features.end()) != entry.spellcasting.has_value()) {
+    return fail("features");
+  }
+  const auto* slots = section.Find("slots");
+  if (entry.spellcasting) {
+    if (slots == nullptr || !ReadSlots(slots->value, feature->level, entry)) {
+      return fail("slots");
+    }
+  } else if (slots != nullptr) {
+    return fail("slots");
+  }
+  return true;
+}
+
+auto ReadClass(const ContentSection& section, ClassTemplate& entry,
                std::string& error) -> bool {
   const auto fail = [&](std::string_view key) -> bool {
     const auto* field = section.Find(key);
@@ -132,8 +179,6 @@ auto ReadEntry(const ContentSection& section, ClassTemplate& entry,
       return fail(key);
     }
   }
-  entry.id = section.id;
-  entry.name = section.Find("name")->value;
   entry.armor = section.Find("armor")->value;
   entry.weapons = section.Find("weapons")->value;
   const auto die = ParseHitDie(section.Find("hit_die")->value);
@@ -163,34 +208,30 @@ auto ReadEntry(const ContentSection& section, ClassTemplate& entry,
   if (saves >> word) {
     return fail("saves");
   }
-  const auto& casting = section.Find("spellcasting")->value;
-  if (casting != "none") {
-    entry.spellcasting = ParseAbility(casting);
-    if (!entry.spellcasting) {
-      return fail("spellcasting");
+  return ReadEntry(section, entry, error);
+}
+
+auto Compatible(const ClassTemplate& parent, const ClassProgression& child)
+    -> bool {
+  for (const auto& feature : child.features) {
+    if (feature.level < parent.subclass_level) {
+      return false;
     }
-  }
-  if (!ReadFeatures(section.Find("features")->value, entry)) {
-    return fail("features");
-  }
-  const auto feature = std::ranges::find(
-      entry.features, ClassEffect::kSpellSlots, &ClassFeature::effect);
-  if ((feature != entry.features.end()) != entry.spellcasting.has_value()) {
-    return fail("features");
-  }
-  const auto* slots = section.Find("slots");
-  if (entry.spellcasting) {
-    if (slots == nullptr || !ReadSlots(slots->value, feature->level, entry)) {
-      return fail("slots");
+    for (const auto& other : parent.features) {
+      if (other.effect == feature.effect &&
+          (feature.effect != ClassEffect::kAsi ||
+           feature.level == other.level) &&
+          feature.effect != ClassEffect::kExtraAttack) {
+        return false;
+      }
     }
-  } else if (slots != nullptr) {
-    return fail("slots");
   }
   return true;
 }
 }  // namespace
 
-auto ParseClassContent(std::string_view text, std::string& error)
+auto ParseClassContent(std::string_view text, std::string& error,
+                       std::vector<ClassTemplate> classes)
     -> std::optional<std::vector<ClassTemplate>> {
   ContentFile file;
   error.clear();
@@ -201,16 +242,68 @@ auto ParseClassContent(std::string_view text, std::string& error)
     error = "Нет секций class";
     return std::nullopt;
   }
+
   std::unordered_set<std::string> ids;
-  std::vector<ClassTemplate> classes;
   for (const auto& section : file.sections) {
-    if (!ids.insert(section.id).second) {
-      error = "строка " + std::to_string(section.line) + ": повтор класса " +
-              section.id;
+    if (!ids.insert(section.type + ":" + section.id).second) {
+      error =
+          "строка " + std::to_string(section.line) + ": повтор " + section.id;
       return std::nullopt;
     }
-    if (!ReadEntry(section, classes.emplace_back(), error)) {
+    if (section.type != "class") {
+      continue;
+    }
+    ClassTemplate entry;
+    if (!ReadClass(section, entry, error)) {
       return std::nullopt;
+    }
+    const auto existing =
+        std::ranges::find(classes, entry.id, &ClassTemplate::id);
+    if (existing == classes.end()) {
+      classes.push_back(std::move(entry));
+    } else {
+      entry.subclasses = std::move(existing->subclasses);
+      *existing = std::move(entry);
+    }
+  }
+  for (const auto& section : file.sections) {
+    if (section.type != "subclass") {
+      continue;
+    }
+    const auto* ref = section.Find("class");
+    const auto parent = ref != nullptr ? std::ranges::find(classes, ref->value,
+                                                           &ClassTemplate::id)
+                                       : classes.end();
+    if (parent == classes.end()) {
+      error = "строка " +
+              std::to_string(ref != nullptr ? ref->line : section.line) +
+              ": неизвестный класс подкласса " + section.id;
+      return std::nullopt;
+    }
+    ClassProgression child;
+    if (!ReadEntry(section, child, error)) {
+      return std::nullopt;
+    }
+    for (auto& entry : classes) {
+      std::erase_if(entry.subclasses, [&](const auto& old) -> bool {
+        return old.id == child.id;
+      });
+    }
+    parent->subclasses.push_back(std::move(child));
+  }
+  std::unordered_set<std::string> names;
+  for (const auto& entry : classes) {
+    if (!names.insert(entry.name).second) {
+      error = "Повтор имени класса " + entry.name;
+      return std::nullopt;
+    }
+    std::unordered_set<std::string> children;
+    for (const auto& child : entry.subclasses) {
+      if (!children.insert(child.name).second || !Compatible(entry, child)) {
+        error = "Проверьте имя и эффекты подкласса " + child.id +
+                " для класса " + entry.id;
+        return std::nullopt;
+      }
     }
   }
   return classes;

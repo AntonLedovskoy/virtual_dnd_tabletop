@@ -53,6 +53,7 @@ class GameServer {
 
   // Заменяет мир (загрузка/сохранение) и пересчитывает видимость.
   auto Reset(GameSnapshot snapshot) -> void;
+  auto SetClassCatalog(std::vector<ClassTemplate> classes) -> void;
   // Каталог снаряжения: по id из /equip сервер находит профиль и копирует
   // его в токен. App передаёт библиотеку контента, тесты живут на встроенном
   // наборе из конструктора.
@@ -368,6 +369,7 @@ class GameServer {
   GameState state_;
   // Копия каталога контента: id команд живут только здесь, в снимок и
   // протокол попадают профили.
+  std::vector<ClassTemplate> classes_;
   std::vector<WeaponTemplate> weapons_;
   std::vector<ArmorTemplate> armors_;
   // Каталог заклинаний (встроенный набор / контент), как каталог снаряжения.

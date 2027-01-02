@@ -23,6 +23,7 @@
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "default_classes.h"
 
 namespace dnd {
 
@@ -34,8 +35,17 @@ GameServer::GameServer(const GameSnapshot& snapshot, int sight_radius,
       party_fog_(state_.Map().Width(), state_.Map().Height()),
       sight_radius_(sight_radius),
       rng_(rng_seed) {
+  std::string error;
+  if (auto classes = ParseClassContent(kDefaultClassText, error)) {
+    SetClassCatalog(std::move(*classes));
+  }
   RestoreFog(snapshot.fog);
   RecomputeFog();
+}
+
+auto GameServer::SetClassCatalog(std::vector<ClassTemplate> classes) -> void {
+  classes_ = std::move(classes);
+  state_.ApplyClasses(classes_);
 }
 
 auto GameServer::SetEquipmentCatalog(std::vector<WeaponTemplate> weapons,
@@ -49,6 +59,7 @@ auto GameServer::Reset(GameSnapshot snapshot) -> void {
   const std::vector<FogRecord> records = std::move(snapshot.fog);
   snapshot.fog.clear();
   state_ = GameState(std::move(snapshot));
+  state_.ApplyClasses(classes_);
   // Мир заменён: старые слепки вида описывают другую карту и токены.
   sent_views_.clear();
   pending_opportunities_.clear();

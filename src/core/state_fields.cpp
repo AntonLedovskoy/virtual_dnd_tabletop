@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/abilities.h"
+#include "core/class_rules.h"
 #include "core/conditions.h"
 #include "core/game_state.h"
 #include "core/hit_points.h"
@@ -144,7 +145,17 @@ auto GameState::SetTokenMaxHp(TokenId id, int max_hp) -> std::optional<Token> {
   return *token;
 }
 
-auto GameState::AddXp(TokenId id, int amount) -> std::optional<Token> {
+auto GameState::ApplyClasses(const std::vector<ClassTemplate>& classes)
+    -> void {
+  for (auto& token : tokens_) {
+    if (const auto* entry = FindClass(token, classes)) {
+      ApplyClass(token, *entry);
+    }
+  }
+}
+
+auto GameState::AddXp(TokenId id, int amount, const ClassTemplate* entry)
+    -> std::optional<Token> {
   if (amount <= 0) {
     return std::nullopt;
   }
@@ -158,7 +169,11 @@ auto GameState::AddXp(TokenId id, int amount) -> std::optional<Token> {
   // В авто-режиме максимум HP выводится из уровня, поэтому его пересчитываем;
   // ручной режим получает прирост за каждый новый уровень.
   ApplyLevelGains(*token, before, after, !token->auto_hp);
-  RecomputeAutoHp(*token);
+  if (entry != nullptr && after > before) {
+    ApplyClass(*token, *entry);
+  } else {
+    RecomputeAutoHp(*token);
+  }
   return *token;
 }
 

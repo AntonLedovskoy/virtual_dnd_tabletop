@@ -30,6 +30,7 @@
 #include "core/chat_command.h"
 #include "core/chat_input.h"
 #include "core/class_catalog.h"
+#include "core/class_rules.h"
 #include "core/client_view.h"
 #include "core/conditions.h"
 #include "core/content_library.h"
@@ -328,6 +329,11 @@ auto TestClassCatalog() -> void {
            "Ошибка класса с номером строки");
   };
   reject("barbarian", "fighter");
+  reject("class = fighter", "class = missing");
+  reject("class = fighter", "class = wizard\nfeatures = 3:unknown");
+  reject("subclass champion", "subclass evoker");
+  Expect(!dnd::ParseClassContent(text + "\nfeatures = 2:asi\n", error),
+         "Эффект до открытия подкласса запрещён");
   reject("d10", "d4");
   reject("str con", "str str");
   reject("skills = 2", "skills = 0");
@@ -338,6 +344,140 @@ auto TestClassCatalog() -> void {
   reject("1 1:2", "2 1:2");
   reject("1 1:2", "1 1:2 1:3");
   reject("1 1:2", "1 1:0");
+}
+
+auto TestLevelHpByClass() -> void {
+  std::string error;
+  const auto classes =
+      dnd::ParseClassContent(ReadContentAsset("classes.dndcontent"), error);
+  if (!classes) {
+    Expect(false, "Каталог для проверки HP");
+    return;
+  }
+  auto entry = classes->front();
+  for (const int die : {6, 8, 10, 12}) {
+    entry.hit_die = die;
+    dnd::Token hero{
+        .hp = 8,
+        .kind = dnd::TokenKind::kPlayer,
+        .class_name = entry.name,
+    };
+    hero.abilities.constitution = 14;
+    for (int level = 1; level <= 20; ++level) {
+      hero.xp = dnd::XpForLevel(level);
+      dnd::ApplyClass(hero, entry);
+      const int hp = die + 2 + (level - 1) * (die / 2 + 3);
+      Expect(hero.max_hp == hp && hero.hp == hp - 2 &&
+                 hero.save_proficiency == entry.saves,
+             "Кость класса и Телосложение сохраняют полученный урон");
+    }
+  }
+}
+
+auto TestFeatures() -> void {
+  dnd::Token hero{
+      .id = 1,
+      .name = "Герой",
+      .kind = dnd::TokenKind::kPlayer,
+      .class_name = "Волшебник",
+  };
+  hero.slots_used[0] = 1;
+  dnd::GameServer server({.tokens = {hero}}, 6);
+  Expect(server.Snapshot().tokens.front().slots_max[0] == 2,
+         "Ячейки первого уровня");
+  const auto outcome = server.HandleCommand(
+      dnd::AwardXp{.id = 1, .amount = dnd::XpForLevel(5)}, "DM", true);
+  const auto wizard = server.Snapshot().tokens.front();
+  Expect(outcome.accepted && wizard.slots_max[2] == 2 &&
+             wizard.slots_used[0] == 1 && wizard.max_hp == 22 &&
+             dnd::AsiPending(wizard) == 1,
+         "Переход сразу на пятый уровень");
+  Expect(std::ranges::any_of(
+             outcome.events,
+             [](const dnd::Event& event) -> bool {
+               const auto* change = std::get_if<dnd::TokenUpdated>(&event);
+               return change != nullptr && change->token.slots_max[2] == 2;
+             }),
+         "Событие включает новые ячейки");
+  hero.class_name = "Варвар";
+  hero.abilities.dexterity = 14;
+  hero.abilities.constitution = 16;
+  hero.shield = true;
+  server.Reset({.tokens = {hero}});
+  auto barbarian = server.Snapshot().tokens.front();
+  Expect(dnd::EffectiveArmorClass(barbarian) == 17, "Защита варвара со щитом");
+  barbarian.armor.name = "Латы";
+  barbarian.armor.ac_base = 18;
+  barbarian.armor.dex_cap = 0;
+  Expect(dnd::EffectiveArmorClass(barbarian) == 20,
+         "Доспех исключает защиту варвара");
+
+  std::string error;
+  const auto base =
+      dnd::ParseClassContent(ReadContentAsset("classes.dndcontent"), error);
+  if (!base) {
+    Expect(false, "База для подкласса");
+    return;
+  }
+  auto local = dnd::ParseClassContent(
+      "format = 1\n[subclass adept]\nclass = fighter\nname = Адепт\nfeatures = "
+      "3:spell_slots\nspellcasting = wis\nslots = 3 1:2\n",
+      error, *base);
+  if (!local) {
+    Expect(false, "Локальный подкласс ссылается на поставку");
+    return;
+  }
+  server.SetClassCatalog(std::move(*local));
+  hero.class_name = "Воин";
+  hero.subclass_name = "Адепт";
+  hero.slots_used = {};
+  server.Reset({.tokens = {hero}});
+  Expect(server.Snapshot().tokens.front().slots_max[0] == 0,
+         "Подкласс ещё закрыт");
+  const auto result = server.HandleCommand(
+      dnd::AwardXp{.id = 1, .amount = dnd::XpForLevel(6)}, "DM", true);
+  const auto fighter = server.Snapshot().tokens.front();
+  Expect(result.accepted && fighter.slots_max[0] == 2 &&
+             fighter.casting_ability == dnd::Ability::kWisdom &&
+             dnd::AttacksPerAction(fighter) == 2 &&
+             dnd::AsiPending(fighter) == 2,
+         "Эффекты класса и подкласса");
+  Expect(std::ranges::count_if(
+             result.events,
+             [](const dnd::Event& event) -> bool {
+               const auto* log = std::get_if<dnd::LogLineAdded>(&event);
+               return log != nullptr &&
+                      log->line.text.find("требуется выбор") !=
+                          std::string::npos;
+             }) == 2,
+         "Журнал напоминает о выборе на 4 и 6 уровнях");
+}
+
+constexpr std::array kAsiLevels = {6, 8, 12, 14, 16};
+constexpr std::array kAttackLevels = {5, 11, 20};
+
+auto TestAsiBudget() -> void {
+  dnd::Token hero{
+      .id = 1,
+      .kind = dnd::TokenKind::kPlayer,
+      .class_name = "Воин",
+  };
+  dnd::GameServer server({}, 6);
+  for (int level = 1; level <= 20; ++level) {
+    hero.xp = dnd::XpForLevel(level);
+    hero.asi_taken = level >= 4 ? 1 : 0;
+    server.Reset({.tokens = {hero}});
+    const auto fighter = server.Snapshot().tokens.front();
+    const auto reached = [level](int target) -> bool {
+      return level >= target;
+    };
+    Expect(dnd::AsiPending(fighter) ==
+                   std::ranges::count_if(kAsiLevels, reached) &&
+               dnd::HasEpicBoon(fighter) == (level >= 19) &&
+               dnd::AttacksPerAction(fighter) ==
+                   1 + std::ranges::count_if(kAttackLevels, reached),
+           "Рубежи воина и уже потраченное повышение");
+  }
 }
 
 auto TestContentLibrary() -> void {
@@ -477,6 +617,9 @@ auto RunContentTests() -> void {
   TestMonsterCatalog();
   TestBuiltinMatchesShipped();
   TestClassCatalog();
+  TestLevelHpByClass();
+  TestFeatures();
+  TestAsiBudget();
   TestContentLibrary();
   TestTokenFromTemplate();
 }

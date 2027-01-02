@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "core/abilities.h"
+#include "core/class_rules.h"
 #include "core/player_name.h"
 
 namespace dnd {
@@ -493,6 +494,8 @@ auto EffectiveArmorClass(const Token& token) -> int {
       dex_part = std::min(dex_part, token.armor.dex_cap);
     }
     ac = token.armor.ac_base + dex_part;
+  } else if (const auto ability = UnarmoredAbility(token)) {
+    ac += std::max(0, AbilityModifier(AbilityScore(token.abilities, *ability)));
   }
   if (token.shield) {
     ac += 2;

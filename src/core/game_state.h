@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/class_catalog.h"
 #include "core/command.h"
 #include "core/encounter.h"
 #include "core/event.h"
@@ -105,11 +106,14 @@ class GameState {
       -> std::optional<Token>;
   [[nodiscard]] auto SetTokenMaxHp(TokenId id, int max_hp)
       -> std::optional<Token>;
+  auto ApplyClasses(const std::vector<ClassTemplate>& classes) -> void;
   // Начисляет опыт, не выше kMaxXp; уровень вычисляется по опыту. В
   // авто-режиме максимум HP пересчитывается по костям, в ручном растёт по
   // кости хитов и Телосложению; на смене рубежа растут бонусы атаки и
   // спасброска.
-  [[nodiscard]] auto AddXp(TokenId id, int amount) -> std::optional<Token>;
+  [[nodiscard]] auto AddXp(TokenId id, int amount,
+                           const ClassTemplate* entry = nullptr)
+      -> std::optional<Token>;
   [[nodiscard]] auto SetTokenColor(TokenId id, std::uint32_t color)
       -> std::optional<Token>;
   // Пустой portrait снимает картинку и возвращает цвет с инициалами.

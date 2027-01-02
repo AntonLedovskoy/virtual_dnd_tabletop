@@ -142,6 +142,7 @@ src/core/chat_suggest.cpp
   src/core/editor_token.cpp
   src/core/equipment.cpp
   src/core/class_catalog.cpp
+  src/core/class_rules.cpp
   src/core/equipment_catalog.cpp
   src/core/exit_dialog.cpp
   src/core/party_dialog.cpp
