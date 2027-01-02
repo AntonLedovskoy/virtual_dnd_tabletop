@@ -16,7 +16,7 @@ lastReviewed: 2027-01-02
 - [[concepts/plan-archive-stage-7-updates]] — PLAN-архив этапа 7 (раздача, автообновление, ассеты, подмена exe) и решение 7.8 «контент и архивы»
 - [[concepts/plan-archive-stage-8-overlay]] — PLAN-архив этапа 8 (авторская кампания `*.dndcamp` и оверлей партии `*.dndoverlay`)
 - [[concepts/plan-archive-stage-9-content]] — PLAN-архив этапа 9 (библиотека контента: `content_parser`, `content_library`, бестиарий)
-- [[concepts/plan-archive-stage-10-subsystems]] — PLAN-архив этапа 10.1–10.3 (характеристики, снаряжение, заклинания и концентрация)
+- [[concepts/plan-archive-stage-10-subsystems]] — PLAN-архив этапа 10.1–10.4 (характеристики, снаряжение, заклинания, классы и развитие персонажей)
 - [[concepts/plan-archive-stage-11-ui]] — PLAN-архив этапа 11 (поля ввода, кнопки, скругления; фазы 0–5, 11.8–11.9, 11.12–11.17, приёмка и риски)
 - [[concepts/decisions-log]] — журнал решений PLAN, прежний «Порядок работ» (пункты 1–14) и архив закрытых «Ближайших шагов»
 - [[entities/app]] — `src/app/app.h` (публичный API, не тронут) + 13 TU (`app_lifecycle.cpp`, `app_events.cpp`, `app_editor.cpp`, `app_editor_map.cpp`, `app_menu.cpp`, `app_sheet.cpp`, `app_panels.cpp`, `app_chat.cpp`, `app_net.cpp`, `app_session_log.cpp`, `app_campaign_save.cpp`, `app_party.cpp`, `app_ui.cpp`) + `src/app/app_text.h` (inline свободные функции; фаза 3 декомпозиции, готово)
