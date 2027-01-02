@@ -317,6 +317,41 @@ auto TestExperience() -> void {
          "a downed character keeps zero current hit points");
 }
 
+auto TestFeatHpOnLevelUp() -> void {
+  dnd::GameSnapshot snapshot;
+  snapshot.map = dnd::GridMap(3, 3);
+  snapshot.tokens.push_back(dnd::Token{
+      .id = 1,
+      .name = "Волшебник",
+      .hp = 26,
+      .max_hp = 26,
+      .hit_die = 6,
+      .auto_hp = true,
+      .xp = dnd::XpForLevel(4),
+      .kind = dnd::TokenKind::kPlayer,
+      .feats = {{.name = "Крепкий", .hp_per_level = 2}},
+  });
+  snapshot.next_token_id = 2;
+  dnd::GameServer server(snapshot, 8, 3);
+  const auto outcome = server.HandleCommand(
+      dnd::AwardXp{.id = 1, .amount = dnd::XpForLevel(5) - dnd::XpForLevel(4)},
+      "DM", true);
+  const auto& token = TokenOf(server.State(), 1);
+  Expect(outcome.accepted && token.max_hp == 32 && token.hp == 32,
+         "Черта добавляет 2 HP при переходе на 5-й уровень");
+  Expect(dnd::CharacterHpPerLevel(token) == 6,
+         "Справка листа учитывает черту в приросте HP");
+  Expect(std::ranges::any_of(
+             outcome.events,
+             [](const dnd::Event& event) -> bool {
+               const auto* line = std::get_if<dnd::LogLineAdded>(&event);
+               return line != nullptr &&
+                      line->line.text.find("+6 к максимуму HP") !=
+                          std::string::npos;
+             }),
+         "Журнал показывает фактический прирост HP с чертой");
+}
+
 auto TestAutoHitPoints() -> void {
   // Формулы: персонаж на первом уровне берёт максимум кости, дальше —
   // среднее с округлением вверх; монстр — среднее вниз, как в SRD.
@@ -499,5 +534,6 @@ auto TestAutoHitPoints() -> void {
 auto RunLevelTests() -> void {
   TestLevels();
   TestExperience();
+  TestFeatHpOnLevelUp();
   TestAutoHitPoints();
 }

@@ -7,12 +7,29 @@
 
 namespace dnd {
 
+namespace {
+
+auto FeatHpPerLevel(const Token& token) -> int {
+  int bonus = 0;
+  for (const auto& feat : token.feats) {
+    bonus += feat.hp_per_level;
+  }
+  return bonus;
+}
+
+}  // namespace
+
 auto CharacterMaxHp(int level, int hit_die, int con_modifier) -> int {
   const int resolved_level = std::clamp(level, 1, kMaxLevel);
   const int first_level = hit_die + con_modifier;
   const int later_levels =
       (resolved_level - 1) * HitPointsPerLevel(hit_die, con_modifier);
   return std::max(1, first_level + later_levels);
+}
+
+auto CharacterHpPerLevel(const Token& token) -> int {
+  return HitPointsPerLevel(token.hit_die, EffectiveConModifier(token)) +
+         (token.auto_hp ? FeatHpPerLevel(token) : 0);
 }
 
 auto MonsterMaxHp(int hit_dice_count, int hit_die, int con_modifier) -> int {
@@ -23,13 +40,9 @@ auto MonsterMaxHp(int hit_dice_count, int hit_die, int con_modifier) -> int {
 
 auto AutoMaxHp(const Token& token) -> int {
   if (token.kind == TokenKind::kPlayer) {
-    int bonus = 0;
-    for (const auto& feat : token.feats) {
-      bonus += feat.hp_per_level;
-    }
-    return CharacterMaxHp(LevelForXp(token.xp), token.hit_die,
-                          EffectiveConModifier(token)) +
-           bonus * LevelForXp(token.xp);
+    const int level = LevelForXp(token.xp);
+    return CharacterMaxHp(level, token.hit_die, EffectiveConModifier(token)) +
+           FeatHpPerLevel(token) * level;
   }
   return MonsterMaxHp(token.hit_dice_count, token.hit_die,
                       EffectiveConModifier(token));

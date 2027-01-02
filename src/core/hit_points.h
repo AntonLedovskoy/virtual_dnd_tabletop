@@ -10,6 +10,9 @@ namespace dnd {
 [[nodiscard]] auto CharacterMaxHp(int level, int hit_die, int con_modifier)
     -> int;
 
+// Прирост за следующий уровень. В авто-режиме учитывает черты.
+[[nodiscard]] auto CharacterHpPerLevel(const Token& token) -> int;
+
 // Максимум HP монстра из блока статов: кости хитов, среднее вниз
 // (floor(костей × (кость + 1) / 2)) плюс костей × модификатор Телосложения.
 // Число костей меньше единицы считается единицей.

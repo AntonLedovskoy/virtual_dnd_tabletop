@@ -216,6 +216,12 @@ auto App::PumpClient() -> void {
   for (const Event& event : update.events) {
     view_.Apply(event);
   }
+  if (sheet_state_.active_ && sheet_state_.read_only_ &&
+      (update.welcome.has_value() || !update.events.empty())) {
+    if (const Token* token = SheetToken(); token != nullptr) {
+      LoadSheetFields(*token);
+    }
+  }
   // Как только у игрока появился персонаж, выбор считается сделанным: даже
   // если DM потом снимет владельца, «забрать» больше не предлагаем.
   if (PlayerHasCharacter()) {

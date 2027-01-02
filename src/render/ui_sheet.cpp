@@ -275,8 +275,7 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                    std::to_string(ProficiencyBonus(LevelForXp(token.xp))),
                column(1), grid_row(5) + 2.0F, kHintText, kSheetColumnWidth);
     text->Draw(std::string(strings::kSheetPerLevel) + " +" +
-                   std::to_string(HitPointsPerLevel(
-                       token.hit_die, EffectiveConModifier(token))),
+                   std::to_string(CharacterHpPerLevel(token)),
                column(2), grid_row(5) + 2.0F, kHintText, kSheetColumnWidth);
   }
 

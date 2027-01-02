@@ -8,13 +8,13 @@
 #include <type_traits>
 #include <utility>
 
-#include "core/abilities.h"
 #include "core/attack.h"
 #include "core/class_rules.h"
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
 #include "core/game_server.h"
+#include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
@@ -376,8 +376,6 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
     const Token* token = FindToken(id);
     const std::string name = token->name;
     const int before = LevelForXp(token->xp);
-    const int hp_per_level =
-        HitPointsPerLevel(token->hit_die, EffectiveConModifier(*token));
     const auto* entry = FindClass(*token, classes_);
     const std::optional<Token> updated =
         state_.AddXp(id, command.amount, entry);
@@ -386,6 +384,7 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
     }
     outcome.events.emplace_back(TokenUpdated{.token = *updated});
     const int after = LevelForXp(updated->xp);
+    const int hp_per_level = CharacterHpPerLevel(*updated);
     for (int level = before + 1; level <= after; ++level) {
       std::ostringstream line;
       line << name << " получает " << level << " уровень: +" << hp_per_level
