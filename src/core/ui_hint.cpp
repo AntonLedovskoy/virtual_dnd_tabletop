@@ -15,8 +15,9 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
     case HintMode::kScenes:
       return {Hint::kScenesKeys};
     case HintMode::kConditions:
-      return {context.is_dm ? Hint::kConditionsKeys
-                            : Hint::kConditionsViewKeys};
+      return {
+          context.is_dm ? Hint::kConditionsKeys : Hint::kConditionsViewKeys,
+      };
     case HintMode::kActions:
       return {Hint::kActionsKeys};
     case HintMode::kCombat:
@@ -25,8 +26,9 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
       break;
   }
 
-  std::vector<Hint> hints{Hint::kChat, Hint::kHelp, Hint::kExitMenu, Hint::kLog,
-                          Hint::kJournal};
+  std::vector<Hint> hints{
+      Hint::kChat, Hint::kHelp, Hint::kExitMenu, Hint::kLog, Hint::kJournal,
+  };
   if (context.log_scrolled) {
     hints.push_back(Hint::kLogNewest);
   }
@@ -40,9 +42,15 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
   if (!context.has_selection) {
     hints.push_back(Hint::kSelect);
   } else {
-    hints.insert(hints.end(),
-                 {Hint::kAttack, Hint::kWeapon, Hint::kSave, Hint::kMoveRange,
-                  Hint::kRuler, Hint::kConditions, Hint::kActions});
+    hints.insert(hints.end(), {
+                                  Hint::kAttack,
+                                  Hint::kWeapon,
+                                  Hint::kSave,
+                                  Hint::kMoveRange,
+                                  Hint::kRuler,
+                                  Hint::kConditions,
+                                  Hint::kActions,
+                              });
     if (context.has_inspiration) {
       hints.push_back(Hint::kInspiration);
     }
@@ -57,17 +65,27 @@ auto BottomHints(const HintContext& context) -> std::vector<Hint> {
       hints.push_back(Hint::kColor);
     }
     if (context.is_dm) {
-      hints.insert(hints.end(), {Hint::kInitiative, Hint::kDmAdjust,
-                                 Hint::kDmDelete, Hint::kDmCombat});
+      hints.insert(hints.end(), {
+                                    Hint::kInitiative,
+                                    Hint::kDmAdjust,
+                                    Hint::kDmDelete,
+                                    Hint::kDmCombat,
+                                });
       if (context.in_combat) {
         hints.push_back(Hint::kDmTurn);
       }
     }
   }
   if (context.is_dm) {
-    hints.insert(hints.end(),
-                 {Hint::kDmSpawn, Hint::kAoe, Hint::kBestiary, Hint::kSpellbook,
-                  Hint::kScenes, Hint::kDmComposition, Hint::kDmUndo});
+    hints.insert(hints.end(), {
+                                  Hint::kDmSpawn,
+                                  Hint::kAoe,
+                                  Hint::kBestiary,
+                                  Hint::kSpellbook,
+                                  Hint::kScenes,
+                                  Hint::kDmComposition,
+                                  Hint::kDmUndo,
+                              });
   }
   return hints;
 }

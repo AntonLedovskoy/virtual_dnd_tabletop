@@ -12,16 +12,18 @@ struct Direction {
   int dy = 0;
 };
 
-constexpr std::array<Direction, kAoeDirections> kDirections{{
-    {1, 0},
-    {1, 1},
-    {0, 1},
-    {-1, 1},
-    {-1, 0},
-    {-1, -1},
-    {0, -1},
-    {1, -1},
-}};
+constexpr std::array<Direction, kAoeDirections> kDirections{
+    {
+        {1, 0},
+        {1, 1},
+        {0, 1},
+        {-1, 1},
+        {-1, 0},
+        {-1, -1},
+        {0, -1},
+        {1, -1},
+    },
+};
 
 auto ClampDirection(int direction) -> int {
   return ((direction % kAoeDirections) + kAoeDirections) % kAoeDirections;

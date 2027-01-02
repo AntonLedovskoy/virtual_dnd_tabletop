@@ -27,35 +27,9 @@
 namespace dnd {
 
 namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
 constexpr std::size_t kMaxDamageExpression = 64;
 
-constexpr std::size_t kMaxRollLabel = 64;
-
 constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
 }  // namespace
 
 auto GameServer::HandleHeal(const HealToken& command, const std::string& actor,
@@ -81,10 +55,13 @@ auto GameServer::HandleHeal(const HealToken& command, const std::string& actor,
   outcome.accepted = true;
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = name + " восстановил " +
-                              std::to_string(updated->hp - hp_before) + " HP",
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = name + " восстановил " +
+                      std::to_string(updated->hp - hp_before) + " HP",
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -99,14 +76,16 @@ auto GameServer::HandleRest(const RestParty& command, bool can_control_all)
   }
   // Инициатива прерывает отдых: в бою стол не отдыхает.
   if (state_.EncounterState().active) {
-    return CommandOutcome{.reject_reason =
-                              "в бою отдых прерывает инициатива: сначала бой"};
+    return CommandOutcome{
+        .reject_reason = "в бою отдых прерывает инициатива: сначала бой",
+    };
   }
   if (command.long_rest) {
     if (const int ready_in = state_.LongRestReadyInSeconds(); ready_in > 0) {
-      return CommandOutcome{.reject_reason =
-                                "следующий длинный отдых не раньше чем через " +
-                                FormatConditionDuration(ready_in)};
+      return CommandOutcome{
+          .reject_reason = "следующий длинный отдых не раньше чем через " +
+                           FormatConditionDuration(ready_in),
+      };
     }
   }
   const bool has_resting_players =
@@ -116,7 +95,8 @@ auto GameServer::HandleRest(const RestParty& command, bool can_control_all)
       });
   if (!has_resting_players) {
     return CommandOutcome{
-        .reject_reason = "лежачим на 0 HP отдых не помогает: сначала лечение"};
+        .reject_reason = "лежачим на 0 HP отдых не помогает: сначала лечение",
+    };
   }
   const std::vector<RestChange> changed =
       state_.RestParty(command.long_rest, rng_, command.hit_dice);
@@ -172,7 +152,10 @@ auto GameServer::HandleRest(const RestParty& command, bool can_control_all)
   outcome.events.emplace_back(LogLineAdded{
       .line =
           LogLine{
-              .author = "DM", .text = text, .timestamp = CurrentTimeSeconds()},
+              .author = "DM",
+              .text = text,
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -208,10 +191,12 @@ auto GameServer::HandleFall(const FallToken& command, bool can_control_all)
   outcome.accepted = true;
   outcome.events.emplace_back(LogLineAdded{
       .line =
-          LogLine{.author = "DM",
-                  .text = name + " падает с " + std::to_string(command.feet) +
-                          " футов: " + breakdown.str(),
-                  .timestamp = CurrentTimeSeconds()},
+          LogLine{
+              .author = "DM",
+              .text = name + " падает с " + std::to_string(command.feet) +
+                      " футов: " + breakdown.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   // Сопротивление и иммунитет считаются до падения: если урона не осталось,
   // персонаж не получает «сбит с ног».
@@ -247,10 +232,13 @@ auto GameServer::HandleAdvanceTime(const AdvanceTime& command,
     outcome.events.emplace_back(TokenUpdated{.token = token});
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = "Прошло времени: " +
-                              FormatConditionDuration(command.seconds),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text =
+                  "Прошло времени: " + FormatConditionDuration(command.seconds),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -286,9 +274,12 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
   }
   header << ", спасбросок " << command.save_dc;
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = header.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = header.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
 
   for (const Token& token : state_.Tokens()) {
@@ -334,9 +325,12 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
       }
     }
     outcome.events.emplace_back(LogLineAdded{
-        .line = LogLine{.author = "DM",
-                        .text = line.str(),
-                        .timestamp = CurrentTimeSeconds()},
+        .line =
+            LogLine{
+                .author = "DM",
+                .text = line.str(),
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
   }
   return outcome;
@@ -359,8 +353,9 @@ auto GameServer::HandleDeathSave(const DeathSave& command,
     return CommandOutcome{.reject_reason = "персонаж уже мёртв"};
   }
   if (HasCondition(*token, kStable) || token->death_save_successes >= 3) {
-    return CommandOutcome{.reject_reason =
-                              "персонаж стабилен, спасброски не нужны"};
+    return CommandOutcome{
+        .reject_reason = "персонаж стабилен, спасброски не нужны",
+    };
   }
   CommandOutcome outcome;
   outcome.accepted = true;
@@ -421,9 +416,12 @@ auto GameServer::RollDeathSave(TokenId id, std::string_view author,
     }
   }
   events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = std::string(author),
-                      .text = text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = std::string(author),
+              .text = text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return updated;
 }
@@ -472,9 +470,12 @@ auto GameServer::HandleStabilize(const Stabilize& command, bool can_control_all)
     text << " — провал";
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }

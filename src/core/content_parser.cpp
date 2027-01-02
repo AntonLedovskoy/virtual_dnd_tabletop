@@ -102,9 +102,11 @@ auto ParseContent(std::string_view text, std::span<const ContentSchema> schemas,
         return Fail(error, line_number,
                     "незнакомый тип секции «" + std::string(type) + "»");
       }
-      file.sections.push_back(ContentSection{.type = std::string(type),
-                                             .id = std::string(id),
-                                             .line = line_number});
+      file.sections.push_back(ContentSection{
+          .type = std::string(type),
+          .id = std::string(id),
+          .line = line_number,
+      });
       section = &file.sections.back();
       schema = found;
       continue;
@@ -145,9 +147,11 @@ auto ParseContent(std::string_view text, std::span<const ContentSchema> schemas,
       return Fail(error, line_number,
                   "повтор ключа «" + std::string(key) + "»");
     }
-    section->entries.push_back(ContentEntry{.key = std::string(key),
-                                            .value = std::string(value),
-                                            .line = line_number});
+    section->entries.push_back(ContentEntry{
+        .key = std::string(key),
+        .value = std::string(value),
+        .line = line_number,
+    });
   }
 
   if (!saw_format) {

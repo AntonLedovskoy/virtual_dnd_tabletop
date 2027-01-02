@@ -21,7 +21,8 @@ inline constexpr int kDefaultAbilityScore = 10;
 inline constexpr int kMinAbilityScore = 1;
 inline constexpr int kMaxAbilityScore = 30;
 // Маска владений спасбросками: бит на каждую характеристику.
-inline constexpr std::uint32_t kAllAbilitySaves = (1U << kAbilityCount) - 1U;
+inline constexpr std::uint32_t kAllAbilitySaves =
+    (1U << static_cast<unsigned>(kAbilityCount)) - 1U;
 
 // Значения характеристик токена. У старых листов режим выключен, поэтому
 // десятки ничего не меняют: все броски идут по ручным бонусам.

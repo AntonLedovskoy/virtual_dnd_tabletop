@@ -11,24 +11,52 @@ namespace dnd {
 namespace {
 
 constexpr SDL_Color kFieldBackground{
-    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x0c,
+    .g = 0x0c,
+    .b = 0x12,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kFieldBorder{
-    .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x3a,
+    .g = 0x3a,
+    .b = 0x48,
+    .a = SDL_ALPHA_OPAQUE,
+};
 // Наведение: заметно светлее покоя, но не спорит с двухпиксельной рамкой
 // фокуса — она остаётся единственным ярким синим акцентом.
 constexpr SDL_Color kFieldBorderHovered{
-    .r = 0x5a, .g = 0x5a, .b = 0x72, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x5a,
+    .g = 0x5a,
+    .b = 0x72,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kFieldBorderFocused{
-    .r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x6c,
+    .g = 0xa8,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kFieldText{
-    .r = 0xdc, .g = 0xdc, .b = 0xe4, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xdc,
+    .g = 0xdc,
+    .b = 0xe4,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kFieldPlaceholder{
-    .r = 0x80, .g = 0x80, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x80,
+    .g = 0x80,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 // Выделение читается и на тёмном фоне, и под белым текстом: полупрозрачная
 // плашка заметно светлее фона поля, но не глушит буквы.
 constexpr SDL_Color kFieldSelection{.r = 0x3a, .g = 0x62, .b = 0xa8, .a = 0xc8};
 constexpr SDL_Color kFieldCaret{
-    .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xff,
+    .g = 0xff,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
 auto MaskText(std::string_view value) -> std::string {
   std::string mask;
@@ -50,8 +78,12 @@ auto SetClip(SDL_Renderer* renderer, const SDL_FRect& area,
     const int top = std::max(clip.y, outer.y);
     const int right = std::min(clip.x + clip.w, outer.x + outer.w);
     const int bottom = std::min(clip.y + clip.h, outer.y + outer.h);
-    clip = SDL_Rect{left, top, std::max(0, right - left),
-                    std::max(0, bottom - top)};
+    clip = SDL_Rect{
+        left,
+        top,
+        std::max(0, right - left),
+        std::max(0, bottom - top),
+    };
   }
   SDL_SetRenderClipRect(renderer, &clip);
 }
@@ -185,9 +217,9 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
   }
   // Рамка фокуса — два пикселя: у однопиксельной рамки на дуге скругления нет
   // ни одного пикселя с полным покрытием, и угол выглядит выщербленным.
-  const SDL_Color border = view.focused   ? style.border_focused
-                           : view.hovered ? style.border_hovered
-                                          : style.border;
+  const SDL_Color idle_border =
+      view.hovered ? style.border_hovered : style.border;
+  const SDL_Color border = view.focused ? style.border_focused : idle_border;
   if (view.focused) {
     FillRoundedRect(renderer, rect, kFieldRadius, style.background);
     StrokeRoundedRect(renderer, rect, kFieldRadius, 2.0F * kShapeBorder,
@@ -197,9 +229,7 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
   }
   if (!view.label.empty()) {
     text->Draw(view.label, rect.x, rect.y - view.label_offset,
-               view.focused   ? style.border_focused
-               : view.hovered ? style.border_hovered
-                              : style.placeholder,
+               (view.focused || view.hovered) ? border : style.placeholder,
                rect.w);
   }
 
@@ -228,7 +258,11 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
       SDL_SetRenderDrawColor(renderer, style.selection.r, style.selection.g,
                              style.selection.b, style.selection.a);
       const SDL_FRect plate{
-          .x = left, .y = text_y, .w = right - left, .h = line_height};
+          .x = left,
+          .y = text_y,
+          .w = right - left,
+          .h = line_height,
+      };
       SDL_RenderFillRect(renderer, &plate);
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     }
@@ -280,7 +314,11 @@ auto DrawTextField(SDL_Renderer* renderer, TextRenderer* text,
     SDL_SetRenderDrawColor(renderer, style.caret.r, style.caret.g,
                            style.caret.b, style.caret.a);
     const SDL_FRect caret{
-        .x = caret_x, .y = text_y, .w = kTextFieldCaretWidth, .h = line_height};
+        .x = caret_x,
+        .y = text_y,
+        .w = kTextFieldCaretWidth,
+        .h = line_height,
+    };
     SDL_RenderFillRect(renderer, &caret);
   }
 

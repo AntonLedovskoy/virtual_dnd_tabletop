@@ -518,14 +518,15 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
     if (attack_index < 0 ||
         (attack_total == 0 ? attack_index != 0
                            : attack_index >= attack_total) ||
-        !IsValidArmorProfile(
-            ArmorProfile{.name = armor_name,
-                         .ac_base = armor_ac_base,
-                         .dex_cap = armor_dex_cap,
-                         .strength_req = armor_strength_req,
-                         .stealth_disadvantage = armor_stealth != 0,
-                         .shield = armor_shield != 0,
-                         .weight_lb = armor_weight}) ||
+        !IsValidArmorProfile(ArmorProfile{
+            .name = armor_name,
+            .ac_base = armor_ac_base,
+            .dex_cap = armor_dex_cap,
+            .strength_req = armor_strength_req,
+            .stealth_disadvantage = armor_stealth != 0,
+            .shield = armor_shield != 0,
+            .weight_lb = armor_weight,
+        }) ||
         armor_stealth > 1 || armor_shield > 1 || has_shield > 1 ||
         auto_ac > 1 || ammo < 0 || ammo > 10000 || ammo_spent < 0 ||
         ammo_spent > 10000 || equip_used > 1 || loading_used > 1) {
@@ -664,23 +665,29 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       .hidden = hidden != 0,
       .stealth_total = stealth_total,
       .hazards_done = std::move(hazards_done),
-      .abilities = AbilityScores{.strength = strength,
-                                 .dexterity = dexterity,
-                                 .constitution = constitution,
-                                 .intelligence = intelligence,
-                                 .wisdom = wisdom,
-                                 .charisma = charisma},
+      .abilities =
+          AbilityScores{
+              .strength = strength,
+              .dexterity = dexterity,
+              .constitution = constitution,
+              .intelligence = intelligence,
+              .wisdom = wisdom,
+              .charisma = charisma,
+          },
       .save_proficiency = save_proficiency,
       .ability_mode = ability_mode != 0,
       .attacks = std::move(attacks),
       .attack_index = attack_index,
-      .armor = ArmorProfile{.name = std::move(armor_name),
-                            .ac_base = armor_ac_base,
-                            .dex_cap = armor_dex_cap,
-                            .strength_req = armor_strength_req,
-                            .stealth_disadvantage = armor_stealth != 0,
-                            .shield = armor_shield != 0,
-                            .weight_lb = armor_weight},
+      .armor =
+          ArmorProfile{
+              .name = std::move(armor_name),
+              .ac_base = armor_ac_base,
+              .dex_cap = armor_dex_cap,
+              .strength_req = armor_strength_req,
+              .stealth_disadvantage = armor_stealth != 0,
+              .shield = armor_shield != 0,
+              .weight_lb = armor_weight,
+          },
       .shield = has_shield != 0,
       .auto_ac = auto_ac != 0,
       .items = std::move(items),

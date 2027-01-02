@@ -111,11 +111,10 @@ auto DrawBestiaryPanel(SDL_Renderer* renderer, TextRenderer* text,
   }
   const float hint_y = y + height - 30.0F;
   if (scrollable) {
-    text->Draw(std::string(strings::kBestiaryScrollHint), left,
-               hint_y - hint_step, kHintText, content_width);
+    text->Draw(strings::kBestiaryScrollHint, left, hint_y - hint_step,
+               kHintText, content_width);
   }
-  text->Draw(std::string(strings::kBestiaryHint), left, hint_y, kHintText,
-             content_width);
+  text->Draw(strings::kBestiaryHint, left, hint_y, kHintText, content_width);
 }
 
 // Модальная книга заклинаний выбранного токена (10.3). Показывает известные
@@ -170,7 +169,7 @@ auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(slot_line, left, cursor_y, kLogText, content_width);
   cursor_y += text->LineHeight() + 8.0F;
   if (total == 0) {
-    text->Draw(std::string(strings::kSpellNotFound), left, cursor_y, kLogText,
+    text->Draw(strings::kSpellNotFound, left, cursor_y, kLogText,
                content_width);
     cursor_y += text->LineHeight() + 4.0F;
   }
@@ -185,7 +184,7 @@ auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
     std::string line = mark + std::to_string(i - first + 1) + ". " + spell.name;
     line += " (";
     line += level;
-    line += ")";
+    line += ')';
     text->Draw(line, left, cursor_y, kLogText, content_width);
     cursor_y += text->LineHeight() + 2.0F;
   }
@@ -200,11 +199,10 @@ auto DrawSpellbookPanel(SDL_Renderer* renderer, TextRenderer* text,
   }
   const float hint_y = y + height - 30.0F;
   if (scrollable) {
-    text->Draw(std::string(strings::kBestiaryScrollHint), left,
-               hint_y - hint_step, kHintText, content_width);
+    text->Draw(strings::kBestiaryScrollHint, left, hint_y - hint_step,
+               kHintText, content_width);
   }
-  text->Draw(std::string(strings::kSpellCastHint), left, hint_y, kHintText,
-             content_width);
+  text->Draw(strings::kSpellCastHint, left, hint_y, kHintText, content_width);
 }
 
 }  // namespace dnd

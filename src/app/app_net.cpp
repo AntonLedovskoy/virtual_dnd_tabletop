@@ -1,4 +1,3 @@
-#include "app/app.h"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -19,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/app.h"
 #include "app/icon_png.h"
 #include "app/strings.h"
 #include "app/update_service.h"
@@ -53,31 +53,11 @@
 namespace dnd {
 
 namespace {
-constexpr int kWindowWidth = 1280;
-
-constexpr int kWindowHeight = 720;
-
 constexpr int kMapWidth = 24;
 
 constexpr int kMapHeight = 12;
-// В игре обзор не ограничен радиусом: предел есть только в тестах.
 
-constexpr int kSightRadius = 0;
-
-constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
-
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
 constexpr std::chrono::seconds kReconnectDelay{2};
-
-constexpr std::size_t kUndoDepth = 10;
-
 
 constexpr TokenId kHeroId = 1;
 
@@ -85,14 +65,16 @@ constexpr TokenId kGoblinId = 2;
 
 constexpr TokenId kAllyId = 3;
 
-constexpr std::array<std::uint32_t, 6> kTokenPalette{{
-    0xC85046U,
-    0x46A864U,
-    0x507AC8U,
-    0xC8A83CU,
-    0x9C6CC8U,
-    0x46B8B8U,
-}};
+constexpr std::array<std::uint32_t, 6> kTokenPalette{
+    {
+        0xC85046U,
+        0x46A864U,
+        0x507AC8U,
+        0xC8A83CU,
+        0x9C6CC8U,
+        0x46B8B8U,
+    },
+};
 
 constexpr std::size_t kAutoTokenColorCount = 4;
 // Предел подписи броска с именем токена: совпадает с kMaxRollLabel
@@ -113,7 +95,6 @@ auto App::SendCommand(const Command& command) -> void {
     transport_.SubmitCommand(command);
   }
 }
-
 
 auto App::PumpHost() -> void {
   while (const std::optional<Command> command = transport_.NextCommand()) {
@@ -152,9 +133,11 @@ auto App::PumpHost() -> void {
             client_snapshot.map.Height(), client_fog.width, client_fog.height,
             visible_cells, static_cast<int>(client_snapshot.tokens.size()));
     net_server_.SendWelcome(peer.peer,
-                            Welcome{.snapshot = std::move(client_snapshot),
-                                    .fog = std::move(client_fog),
-                                    .is_dm = false});
+                            Welcome{
+                                .snapshot = std::move(client_snapshot),
+                                .fog = std::move(client_fog),
+                                .is_dm = false,
+                            });
     // Полный вид уже отправлен: дальше игрок получает только изменения.
     server_.MarkViewSent(peer.name);
   }
@@ -177,7 +160,6 @@ auto App::PumpHost() -> void {
     player_owners_.push_back(peer.name);
   }
 }
-
 
 auto App::PumpClient() -> void {
   const auto now = std::chrono::steady_clock::now();
@@ -303,16 +285,16 @@ auto App::PumpClient() -> void {
   }
 }
 
-
 auto App::BroadcastWorld() -> void {
   for (const PeerInfo& peer : net_server_.Peers()) {
-    net_server_.SendEvent(
-        peer.id, ViewUpdated{.snapshot = server_.ClientSnapshot(peer.name),
-                             .fog = server_.FogState(peer.name)});
+    net_server_.SendEvent(peer.id,
+                          ViewUpdated{
+                              .snapshot = server_.ClientSnapshot(peer.name),
+                              .fog = server_.FogState(peer.name),
+                          });
     server_.MarkViewSent(peer.name);
   }
 }
-
 
 auto App::Announce(std::string text) -> void {
   const LogLineAdded event{

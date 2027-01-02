@@ -77,9 +77,11 @@ auto StepInspectorValue(CellProps& props, InspectorField field, int step,
     case InspectorField::kLight: {
       // Сцена → яркий → тусклый → тёмный.
       constexpr std::array<std::uint8_t, 4> values{
-          kAmbientLight, static_cast<std::uint8_t>(LightLevel::kBright),
+          kAmbientLight,
+          static_cast<std::uint8_t>(LightLevel::kBright),
           static_cast<std::uint8_t>(LightLevel::kDim),
-          static_cast<std::uint8_t>(LightLevel::kDark)};
+          static_cast<std::uint8_t>(LightLevel::kDark),
+      };
       const auto* const found = std::ranges::find(values, props.light);
       const int index =
           found == values.end() ? 0 : static_cast<int>(found - values.begin());

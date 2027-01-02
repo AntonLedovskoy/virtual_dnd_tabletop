@@ -39,7 +39,7 @@ auto FormatSessionLogLine(const LogLine& line) -> std::string {
   std::string text;
   const std::string time = TimeText(line.timestamp);
   if (!time.empty()) {
-    text += "[";
+    text += '[';
     text += time;
     text += "] ";
   }

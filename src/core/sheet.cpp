@@ -334,13 +334,18 @@ auto SheetFieldBounds(SheetField field) -> std::optional<SheetNumberBounds> {
     case SheetField::kInitiative:
     case SheetField::kSkill:
       return SheetNumberBounds{
-          .minimum = -100, .maximum = 100, .allow_negative = true};
+          .minimum = -100,
+          .maximum = 100,
+          .allow_negative = true,
+      };
     case SheetField::kTempHp:
       return SheetNumberBounds{.minimum = 0, .maximum = 1000};
     case SheetField::kCon:
-      return SheetNumberBounds{.minimum = -kMaxConModifier,
-                               .maximum = kMaxConModifier,
-                               .allow_negative = true};
+      return SheetNumberBounds{
+          .minimum = -kMaxConModifier,
+          .maximum = kMaxConModifier,
+          .allow_negative = true,
+      };
     case SheetField::kRange:
     case SheetField::kDarkvision:
     case SheetField::kHitDiceCount:
@@ -353,8 +358,10 @@ auto SheetFieldBounds(SheetField field) -> std::optional<SheetNumberBounds> {
     case SheetField::kIntelligence:
     case SheetField::kWisdom:
     case SheetField::kCharisma:
-      return SheetNumberBounds{.minimum = kMinAbilityScore,
-                               .maximum = kMaxAbilityScore};
+      return SheetNumberBounds{
+          .minimum = kMinAbilityScore,
+          .maximum = kMaxAbilityScore,
+      };
     case SheetField::kHitDie:
     case SheetField::kDamage:
     case SheetField::kResist:

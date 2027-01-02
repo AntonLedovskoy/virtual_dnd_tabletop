@@ -54,30 +54,9 @@
 namespace dnd {
 
 namespace {
-constexpr int kWindowWidth = 1280;
-
-constexpr int kWindowHeight = 720;
-
 constexpr int kMapWidth = 24;
 
 constexpr int kMapHeight = 12;
-// В игре обзор не ограничен радиусом: предел есть только в тестах.
-
-constexpr int kSightRadius = 0;
-
-constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
-
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
-constexpr std::chrono::seconds kReconnectDelay{2};
-
-constexpr std::size_t kUndoDepth = 10;
 
 constexpr TokenId kHeroId = 1;
 
@@ -85,14 +64,16 @@ constexpr TokenId kGoblinId = 2;
 
 constexpr TokenId kAllyId = 3;
 
-constexpr std::array<std::uint32_t, 6> kTokenPalette{{
-    0xC85046U,
-    0x46A864U,
-    0x507AC8U,
-    0xC8A83CU,
-    0x9C6CC8U,
-    0x46B8B8U,
-}};
+constexpr std::array<std::uint32_t, 6> kTokenPalette{
+    {
+        0xC85046U,
+        0x46A864U,
+        0x507AC8U,
+        0xC8A83CU,
+        0x9C6CC8U,
+        0x46B8B8U,
+    },
+};
 
 constexpr std::size_t kAutoTokenColorCount = 4;
 // Предел подписи броска с именем токена: совпадает с kMaxRollLabel
@@ -344,16 +325,17 @@ auto App::HandleSpellbookKeyDown(const SDL_KeyboardEvent& key) -> void {
       view_.AddLocalLine(std::string(strings::kSelectToken));
       return;
     }
-    const SpellProfile& spell =
-        spells[static_cast<std::size_t>(spellbook_selected_)];
+    const SpellProfile& spell = spells[spellbook_selected_];
     const int slot_level = spell.cantrip ? 0 : spellbook_slot_level_;
     const bool self_only = spell.self_only;
-    SendCommand(CastSpell{.token = token->id,
-                          .spell_index = static_cast<int>(spellbook_selected_),
-                          .slot_level = slot_level,
-                          .spell_id = std::string{},
-                          .target = self_only ? token->id : TokenId{0},
-                          .cell = CellFromPixel(mouse_x_, mouse_y_)});
+    SendCommand(CastSpell{
+        .token = token->id,
+        .spell_index = static_cast<int>(spellbook_selected_),
+        .slot_level = slot_level,
+        .spell_id = std::string{},
+        .target = self_only ? token->id : TokenId{0},
+        .cell = CellFromPixel(mouse_x_, mouse_y_),
+    });
   }
 }
 
@@ -620,8 +602,10 @@ auto App::ToggleCondition(int index, bool until_removed) -> void {
   if (result == DraftToggle::kInvalid) {
     return;
   }
-  SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                .conditions = conditions_draft_});
+  SendCommand(UpdateTokenCombat{
+      .id = conditions_token_id_,
+      .conditions = conditions_draft_,
+  });
 }
 
 auto App::SetConditionSourceFromCursor() -> void {
@@ -650,8 +634,10 @@ auto App::SetConditionSourceFromCursor() -> void {
       }
     }
   }
-  SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                .conditions = conditions_draft_});
+  SendCommand(UpdateTokenCombat{
+      .id = conditions_token_id_,
+      .conditions = conditions_draft_,
+  });
 }
 
 auto App::RemoveExhaustionLevelFromDraft() -> void {
@@ -661,8 +647,10 @@ auto App::RemoveExhaustionLevelFromDraft() -> void {
   if (!RemoveDraftExhaustion(conditions_draft_)) {
     return;
   }
-  SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                .conditions = conditions_draft_});
+  SendCommand(UpdateTokenCombat{
+      .id = conditions_token_id_,
+      .conditions = conditions_draft_,
+  });
 }
 
 auto App::ApplyConditionCustom(bool until_removed) -> void {
@@ -675,8 +663,10 @@ auto App::ApplyConditionCustom(bool until_removed) -> void {
     return;
   }
   AddDraftCondition(conditions_draft_, name, until_removed);
-  SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                .conditions = conditions_draft_});
+  SendCommand(UpdateTokenCombat{
+      .id = conditions_token_id_,
+      .conditions = conditions_draft_,
+  });
 }
 
 auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
@@ -775,8 +765,10 @@ auto App::HandleConditionsKeyDown(const SDL_KeyboardEvent& key) -> void {
     conditions_dc_edit_ = false;
     conditions_dc_field_.edit.SetText(std::string_view{});
     conditions_dc_field_.Blur();
-    SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                  .conditions = conditions_draft_});
+    SendCommand(UpdateTokenCombat{
+        .id = conditions_token_id_,
+        .conditions = conditions_draft_,
+    });
     return;
   }
   if (key.key >= SDLK_1 && key.key <= SDLK_9) {
@@ -812,8 +804,10 @@ auto App::ApplyConditionDc() -> void {
                              conditions_dc_field_.edit.Text())) {
       view_.AddLocalLine(std::string(strings::kConditionDcNeedActive));
     } else {
-      SendCommand(UpdateTokenCombat{.id = conditions_token_id_,
-                                    .conditions = conditions_draft_});
+      SendCommand(UpdateTokenCombat{
+          .id = conditions_token_id_,
+          .conditions = conditions_draft_,
+      });
     }
   }
   conditions_dc_edit_ = false;
@@ -855,11 +849,13 @@ auto App::ToggleAoeMode() -> void {
   }
   AoeTemplate aoe = view_.Aoe();
   if (aoe.shape == AoeShape::kNone) {
-    aoe = AoeTemplate{.shape = AoeShape::kCircle,
-                      .origin = CellFromPixel(mouse_x_, mouse_y_),
-                      .direction = 0,
-                      .radius = 2,
-                      .width = 1};
+    aoe = AoeTemplate{
+        .shape = AoeShape::kCircle,
+        .origin = CellFromPixel(mouse_x_, mouse_y_),
+        .direction = 0,
+        .radius = 2,
+        .width = 1,
+    };
     if (!view_.Map().Contains(aoe.origin)) {
       aoe.origin = Cell{.x = 0, .y = 0};
     }
@@ -889,7 +885,7 @@ auto App::HandleAoeKeyDown(const SDL_KeyboardEvent& key) -> bool {
   if (current.shape == AoeShape::kNone) {
     return false;
   }
-  auto with_shape = [this, &current](AoeShape shape) -> bool {
+  const auto with_shape = [this, &current](AoeShape shape) -> bool {
     AoeTemplate aoe = current;
     aoe.shape = shape;
     SendAoe(aoe);

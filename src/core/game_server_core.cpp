@@ -26,38 +26,6 @@
 
 namespace dnd {
 
-namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
-constexpr std::size_t kMaxDamageExpression = 64;
-
-constexpr std::size_t kMaxRollLabel = 64;
-
-constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
-}  // namespace
-
 GameServer::GameServer(const GameSnapshot& snapshot, int sight_radius,
                        std::uint32_t rng_seed)
     : state_(snapshot),
@@ -303,9 +271,11 @@ auto GameServer::RecomputeFog() -> void {
   // Он же нужен атакам: дым и тьма закрывают взгляд (core/conditions).
   light_ = ComputeLightField(state_.Map(), TokenLightSources(state_.Tokens()));
   const auto observer = [](const Token& token) -> Observer {
-    return Observer{.cell = token.cell,
-                    .darkvision_cells = token.darkvision_cells,
-                    .blinded = HasCondition(token, kBlinded)};
+    return Observer{
+        .cell = token.cell,
+        .darkvision_cells = token.darkvision_cells,
+        .blinded = HasCondition(token, kBlinded),
+    };
   };
   // Слепой, лежачий без сознания и мёртвый персонаж обзора не даёт.
   const auto sees = [](const Token& token) -> bool {

@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestSha256() -> void {
@@ -99,7 +99,6 @@ auto TestSha256() -> void {
              "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
          "hmac-sha256 matches the reference value");
 }
-
 
 auto TestX25519() -> void {
   // Векторы RFC 7748, раздел 6.1: по ним видно ошибку в арифметике поля.
@@ -147,7 +146,6 @@ auto TestX25519() -> void {
          "generated private key is not empty");
 }
 
-
 auto TestChaCha20() -> void {
   const std::vector<std::uint8_t> key_bytes = FromHex(
       "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
@@ -193,7 +191,6 @@ auto TestChaCha20() -> void {
          "chacha20 starts at the requested block");
 }
 
-
 auto TestHkdf() -> void {
   // Вектор RFC 5869, тест 1.
   const std::vector<std::uint8_t> ikm(22, 0x0b);
@@ -208,7 +205,6 @@ auto TestHkdf() -> void {
              std::vector<std::uint8_t>(okm.begin(), okm.begin() + 32),
          "hkdf output starts the same for shorter requests");
 }
-
 
 auto TestHandshakeProofs() -> void {
   const dnd::ChallengeNonce nonce{};
@@ -244,7 +240,6 @@ auto TestHandshakeProofs() -> void {
          "server proof differs from the client proof");
 }
 
-
 auto TestSessionCipher() -> void {
   const dnd::X25519Key shared =
       ToKey("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
@@ -275,12 +270,12 @@ auto TestSessionCipher() -> void {
   dnd::SessionCipher host_other = dnd::SessionCipher::ForHost(secrets);
   dnd::SessionCipher client_other = dnd::SessionCipher::ForClient(secrets);
   std::vector<std::uint8_t> tampered = client_other.Seal(payload);
-  tampered[1 + 8 + 1] ^= 0x01;
+  tampered[1 + 8 + 1] ^= 0x01U;
   Expect(!host_other.Open(tampered, replayed),
          "tampered ciphertext is rejected");
 
   std::vector<std::uint8_t> broken_mac = client_other.Seal(payload);
-  broken_mac.back() ^= 0x01;
+  broken_mac.back() ^= 0x01U;
   Expect(!host_other.Open(broken_mac, replayed), "tampered mac is rejected");
 
   // Чужое направление: клиент не читает собственные кадры.

@@ -1,6 +1,7 @@
 #include "core/equipment.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <iterator>
 #include <string>
@@ -219,58 +220,79 @@ auto DefaultArmors() -> const std::vector<ArmorTemplate>& {
   static const std::vector<ArmorTemplate> kArmors{
       ArmorTemplate{
           .id = "leather",
-          .profile = ArmorProfile{.name = "Кожаный доспех",
-                                  .ac_base = 11,
-                                  .dex_cap = -1,
-                                  .weight_lb = 10},
+          .profile =
+              ArmorProfile{
+                  .name = "Кожаный доспех",
+                  .ac_base = 11,
+                  .dex_cap = -1,
+                  .weight_lb = 10,
+              },
       },
       ArmorTemplate{
           .id = "studded-leather",
-          .profile = ArmorProfile{.name = "Проклёпанный кожаный",
-                                  .ac_base = 12,
-                                  .dex_cap = -1,
-                                  .weight_lb = 13},
+          .profile =
+              ArmorProfile{
+                  .name = "Проклёпанный кожаный",
+                  .ac_base = 12,
+                  .dex_cap = -1,
+                  .weight_lb = 13,
+              },
       },
       ArmorTemplate{
           .id = "chain-shirt",
-          .profile = ArmorProfile{.name = "Кольчужная рубаха",
-                                  .ac_base = 13,
-                                  .dex_cap = 2,
-                                  .weight_lb = 20},
+          .profile =
+              ArmorProfile{
+                  .name = "Кольчужная рубаха",
+                  .ac_base = 13,
+                  .dex_cap = 2,
+                  .weight_lb = 20,
+              },
       },
       ArmorTemplate{
           .id = "scale-mail",
-          .profile = ArmorProfile{.name = "Чешуйчатый доспех",
-                                  .ac_base = 14,
-                                  .dex_cap = 2,
-                                  .stealth_disadvantage = true,
-                                  .weight_lb = 45},
+          .profile =
+              ArmorProfile{
+                  .name = "Чешуйчатый доспех",
+                  .ac_base = 14,
+                  .dex_cap = 2,
+                  .stealth_disadvantage = true,
+                  .weight_lb = 45,
+              },
       },
       ArmorTemplate{
           .id = "chain-mail",
-          .profile = ArmorProfile{.name = "Кольчуга",
-                                  .ac_base = 16,
-                                  .dex_cap = 0,
-                                  .strength_req = 13,
-                                  .stealth_disadvantage = true,
-                                  .weight_lb = 55},
+          .profile =
+              ArmorProfile{
+                  .name = "Кольчуга",
+                  .ac_base = 16,
+                  .dex_cap = 0,
+                  .strength_req = 13,
+                  .stealth_disadvantage = true,
+                  .weight_lb = 55,
+              },
       },
       ArmorTemplate{
           .id = "plate",
-          .profile = ArmorProfile{.name = "Латы",
-                                  .ac_base = 18,
-                                  .dex_cap = 0,
-                                  .strength_req = 15,
-                                  .stealth_disadvantage = true,
-                                  .weight_lb = 65},
+          .profile =
+              ArmorProfile{
+                  .name = "Латы",
+                  .ac_base = 18,
+                  .dex_cap = 0,
+                  .strength_req = 15,
+                  .stealth_disadvantage = true,
+                  .weight_lb = 65,
+              },
       },
       ArmorTemplate{
           .id = "shield",
-          .profile = ArmorProfile{.name = "Щит",
-                                  .ac_base = 2,
-                                  .dex_cap = -1,
-                                  .shield = true,
-                                  .weight_lb = 6},
+          .profile =
+              ArmorProfile{
+                  .name = "Щит",
+                  .ac_base = 2,
+                  .dex_cap = -1,
+                  .shield = true,
+                  .weight_lb = 6,
+              },
       },
   };
   return kArmors;
@@ -435,7 +457,7 @@ auto ActiveAttackProfile(const Token& token) -> const AttackProfile* {
 auto IsUnderwaterMeleeWeapon(std::string_view name) -> bool {
   const std::string key = PlayerNameKey(name);
   // Русские имена из контента и английские ключи — обе стороны.
-  static constexpr std::string_view kAllowed[] = {
+  static constexpr std::array<std::string_view, 14> allowed = {
       "кинжал",
       "копьё",
       "копье",
@@ -452,7 +474,7 @@ auto IsUnderwaterMeleeWeapon(std::string_view name) -> bool {
       "trident",
   };
   return std::ranges::any_of(
-      kAllowed, [&key](std::string_view item) -> bool { return item == key; });
+      allowed, [&key](std::string_view item) -> bool { return item == key; });
 }
 
 auto ArmorIsHeavy(const ArmorProfile& armor) -> bool {

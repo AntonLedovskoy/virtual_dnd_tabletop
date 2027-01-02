@@ -81,10 +81,15 @@ auto TestChatAndDice() -> void {
   const dnd::GridMap map(10, 10);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 6, 7);
@@ -450,7 +455,10 @@ auto TestChatCommandParsing() -> void {
 
 auto TestSessionLog() -> void {
   const dnd::LogLine chat{
-      .author = "alice", .text = "привет", .timestamp = 1763650000};
+      .author = "alice",
+      .text = "привет",
+      .timestamp = 1763650000,
+  };
   const std::string formatted = dnd::FormatSessionLogLine(chat);
   Expect(formatted.size() > 19 && formatted.front() == '[' &&
              formatted.find("] alice: привет\n") != std::string::npos,
@@ -597,8 +605,10 @@ auto TestPing() -> void {
   Expect(view.Pings().empty(), "expired ping is pruned");
 
   view.Apply(dnd::PingMarker{.cell = CellAt(2, 2), .author = "bob"});
-  view.Apply(dnd::ViewUpdated{.snapshot = server.ClientSnapshot("alice"),
-                              .fog = server.FogState("alice")});
+  view.Apply(dnd::ViewUpdated{
+      .snapshot = server.ClientSnapshot("alice"),
+      .fog = server.FogState("alice"),
+  });
   Expect(view.Pings().empty(), "world refresh clears pings");
 }
 
@@ -622,7 +632,10 @@ auto TestMapBackground() -> void {
   Expect(dnd::IsValidMapBackground(dnd::MapBackground{}),
          "no image with default opacity and scale is valid");
   Expect(dnd::IsValidMapBackground(dnd::MapBackground{
-             .image = "dungeon.png", .opacity = 40, .scale = 150}),
+             .image = "dungeon.png",
+             .opacity = 40,
+             .scale = 150,
+         }),
          "a normal background is valid");
   Expect(!dnd::IsValidMapBackground(
              dnd::MapBackground{.image = "dungeon.png", .opacity = 101}),
@@ -659,11 +672,16 @@ auto TestMapBackground() -> void {
   Expect(!dnd::ApplyMapCommand(edited, dnd::ParseChatCommand("/roll d20")),
          "a non-map command changes nothing");
 
-  const dnd::GameSnapshot snapshot{.map = dnd::GridMap(8, 6),
-                                   .next_token_id = 1};
+  const dnd::GameSnapshot snapshot{
+      .map = dnd::GridMap(8, 6),
+      .next_token_id = 1,
+  };
   dnd::GameServer server(snapshot, 6, 11);
   const dnd::MapBackground background{
-      .image = "dungeon.png", .opacity = 45, .scale = 160};
+      .image = "dungeon.png",
+      .opacity = 45,
+      .scale = 160,
+  };
 
   const dnd::CommandOutcome player_change = server.HandleCommand(
       dnd::SetMapBackground{.background = background}, "alice", false);
@@ -698,7 +716,8 @@ auto TestMapBackground() -> void {
   const dnd::CommandOutcome invalid = server.HandleCommand(
       dnd::SetMapBackground{
           .background =
-              dnd::MapBackground{.image = "dungeon.png", .opacity = 200}},
+              dnd::MapBackground{.image = "dungeon.png", .opacity = 200},
+      },
       "dm", true);
   Expect(!invalid.accepted, "an out-of-range background is rejected");
 
@@ -739,16 +758,20 @@ auto TestTokenPortrait() -> void {
       .map = dnd::GridMap(8, 8),
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 1),
+              },
           },
       .next_token_id = 3,
   };
@@ -801,7 +824,8 @@ auto TestTokenPortrait() -> void {
 
   const std::vector<std::uint8_t> unsafe_bytes{
       28,  1,   0,   0,   0,   13,  0,   0,   0,   '.', '.',
-      '/', 's', 'e', 'c', 'r', 'e', 't', '.', 'p', 'n', 'g'};
+      '/', 's', 'e', 'c', 'r', 'e', 't', '.', 'p', 'n', 'g',
+  };
   Expect(
       !dnd::DecodeCommand(unsafe_bytes.data(), unsafe_bytes.size()).has_value(),
       "an unsafe portrait is rejected by the decoder");

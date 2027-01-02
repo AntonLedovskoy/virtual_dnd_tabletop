@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,50 +13,18 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
 
-#include "core/server_text.h"
-
 namespace dnd {
-
-namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
-constexpr std::size_t kMaxDamageExpression = 64;
-
-constexpr std::size_t kMaxRollLabel = 64;
-
-constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
-}  // namespace
 
 auto GameServer::HandleReveal(const RevealArea& command, bool can_control_all)
     -> CommandOutcome {
@@ -80,7 +47,6 @@ auto GameServer::HandleReveal(const RevealArea& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandleHide(const HideArea& command, bool can_control_all)
     -> CommandOutcome {
   if (!can_control_all) {
@@ -102,7 +68,6 @@ auto GameServer::HandleHide(const HideArea& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandleClearRevealed(bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
     return CommandOutcome{.reject_reason = "области открывает только DM"};
@@ -117,7 +82,6 @@ auto GameServer::HandleClearRevealed(bool can_control_all) -> CommandOutcome {
   return outcome;
 }
 
-
 auto GameServer::IsVisibleTo(std::string_view actor, Cell cell) const -> bool {
   if (const FogOfWar* fog = PlayerFog(actor); fog != nullptr) {
     if (fog->IsVisible(cell)) {
@@ -130,13 +94,11 @@ auto GameServer::IsVisibleTo(std::string_view actor, Cell cell) const -> bool {
   return state_.IsRevealed(cell);
 }
 
-
 auto GameServer::IsExploredTo(std::string_view actor, Cell cell) const -> bool {
   const FogOfWar* own = PlayerFog(actor);
   const FogOfWar& fog = own != nullptr ? *own : party_fog_;
   return fog.IsExplored(cell) || state_.IsRevealed(cell);
 }
-
 
 auto GameServer::ClientSnapshot(std::string_view actor) const -> GameSnapshot {
   GameSnapshot snapshot = state_.Snapshot();
@@ -151,7 +113,6 @@ auto GameServer::ClientSnapshot(std::string_view actor) const -> GameSnapshot {
   return snapshot;
 }
 
-
 auto GameServer::FogState(std::string_view actor) const -> FogSnapshot {
   if (const FogOfWar* fog = PlayerFog(actor); fog != nullptr) {
     return fog->Snapshot();
@@ -159,7 +120,6 @@ auto GameServer::FogState(std::string_view actor) const -> FogSnapshot {
   // До выбора персонажа игрок видит общий обзор партии; после — только свой.
   return party_fog_.Snapshot();
 }
-
 
 auto GameServer::FullFogState() const -> FogSnapshot {
   const int width = state_.Map().Width();
@@ -176,7 +136,6 @@ auto GameServer::FullFogState() const -> FogSnapshot {
   };
 }
 
-
 auto GameServer::IsTokenVisibleTo(std::string_view actor,
                                   const Token& token) const -> bool {
   // Сильное затемнение (тьма, дым) прячет существо, даже если клетку видно:
@@ -188,7 +147,6 @@ auto GameServer::IsTokenVisibleTo(std::string_view actor,
   }
   return false;
 }
-
 
 auto GameServer::NoticesHidden(std::string_view actor, const Token& token) const
     -> bool {
@@ -218,13 +176,11 @@ auto GameServer::NoticesHidden(std::string_view actor, const Token& token) const
   return best >= token.stealth_total;
 }
 
-
 auto GameServer::PassivePerception(const Token& observer) const -> int {
   // Тусклый свет даёт помеху на зрительное Восприятие: пассивное значение −5.
   const bool dim = light_.At(observer.cell) == LightLevel::kDim;
   return PassiveSkillScore(observer, Skill::kPerception, dim);
 }
-
 
 auto GameServer::EventVisibleTo(const Event& event,
                                 std::string_view actor) const -> bool {
@@ -242,7 +198,6 @@ auto GameServer::EventVisibleTo(const Event& event,
       },
       event);
 }
-
 
 auto GameServer::TakeViewDelta(std::string_view actor) -> std::vector<Event> {
   std::vector<Event> events;
@@ -288,7 +243,8 @@ auto GameServer::TakeViewDelta(std::string_view actor) -> std::vector<Event> {
         .cell =
             Cell{
                 .x = static_cast<int>(index % static_cast<std::size_t>(width)),
-                .y = static_cast<int>(index / static_cast<std::size_t>(width))},
+                .y = static_cast<int>(index / static_cast<std::size_t>(width)),
+            },
         .visible = fog.visible[index] != 0,
         .explored = fog.explored[index] != 0,
         .light = fog.light[index],
@@ -310,7 +266,6 @@ auto GameServer::TakeViewDelta(std::string_view actor) -> std::vector<Event> {
   sent.fog = std::move(fog);
   return events;
 }
-
 
 auto GameServer::MarkViewSent(std::string_view actor) -> void {
   SentView view;

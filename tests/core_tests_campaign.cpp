@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestCampaign() -> void {
@@ -82,10 +82,12 @@ auto TestCampaign() -> void {
       .map = first_map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
           },
       .next_token_id = 2,
   };
@@ -103,7 +105,10 @@ auto TestCampaign() -> void {
          "next scene name avoids used ones");
 
   campaign.scenes.push_back(dnd::Scene{
-      .id = dnd::NextSceneId(campaign), .name = "Сцена 2", .snapshot = second});
+      .id = dnd::NextSceneId(campaign),
+      .name = "Сцена 2",
+      .snapshot = second,
+  });
   campaign.active = 1;
   Expect(dnd::NextSceneName(campaign) == "Сцена 3",
          "next scene name counts existing scenes");
@@ -190,9 +195,11 @@ auto TestCampaignSaver() -> void {
       .next_token_id = 1,
   };
   dnd::Campaign campaign = dnd::MakeCampaign(map_snapshot, "Фон");
-  campaign.scenes.push_back(dnd::Scene{.id = dnd::NextSceneId(campaign),
-                                       .name = "Вторая",
-                                       .snapshot = map_snapshot});
+  campaign.scenes.push_back(dnd::Scene{
+      .id = dnd::NextSceneId(campaign),
+      .name = "Вторая",
+      .snapshot = map_snapshot,
+  });
   campaign.active = 1;
 
   const std::filesystem::path path =
@@ -280,9 +287,15 @@ auto TestOverlayMerge() -> void {
   const dnd::GameSnapshot plain{.map = dnd::GridMap(4, 4), .next_token_id = 1};
   dnd::Campaign base = dnd::MakeCampaign(plain, "Пролог");
   base.scenes.push_back(dnd::Scene{
-      .id = dnd::NextSceneId(base), .name = "Пещера", .snapshot = plain});
+      .id = dnd::NextSceneId(base),
+      .name = "Пещера",
+      .snapshot = plain,
+  });
   base.scenes.push_back(dnd::Scene{
-      .id = dnd::NextSceneId(base), .name = "Финал", .snapshot = plain});
+      .id = dnd::NextSceneId(base),
+      .name = "Финал",
+      .snapshot = plain,
+  });
   base.active = 1;
   const dnd::SceneId prologue = base.scenes[0].id;
   const dnd::SceneId cave = base.scenes[1].id;
@@ -398,9 +411,15 @@ auto TestPartySceneDelete() -> void {
   const dnd::GameSnapshot plain{.map = dnd::GridMap(4, 4), .next_token_id = 1};
   dnd::Campaign base = dnd::MakeCampaign(plain, "Пролог");
   base.scenes.push_back(dnd::Scene{
-      .id = dnd::NextSceneId(base), .name = "Пещера", .snapshot = plain});
+      .id = dnd::NextSceneId(base),
+      .name = "Пещера",
+      .snapshot = plain,
+  });
   base.scenes.push_back(dnd::Scene{
-      .id = dnd::NextSceneId(base), .name = "Финал", .snapshot = plain});
+      .id = dnd::NextSceneId(base),
+      .name = "Финал",
+      .snapshot = plain,
+  });
   base.active = 1;
   const dnd::SceneId cave = base.scenes[1].id;
 
@@ -518,13 +537,13 @@ auto TestOverlayRoundtrip() -> void {
   std::vector<std::uint8_t> unknown_flag = payload;
   // Запись 0: id (8 байт) идёт после отпечатка, active, next и счётчика.
   constexpr std::size_t first_flags = 3 * 8 + 4 + 8;
-  unknown_flag[first_flags] |= 0x10;
+  unknown_flag[first_flags] |= 0x10U;
   WriteVersionedFile(path, overlay_magic, dnd::kOverlayVersion, unknown_flag);
   Expect(!dnd::ReadOverlay(path).has_value(),
          "an unknown record flag is rejected");
 
   std::vector<std::uint8_t> mixed_flags = payload;
-  mixed_flags[first_flags] = 0x01 | 0x02;
+  mixed_flags[first_flags] = 0x01U | 0x02U;
   WriteVersionedFile(path, overlay_magic, dnd::kOverlayVersion, mixed_flags);
   Expect(!dnd::ReadOverlay(path).has_value(),
          "a tombstone with fields is rejected");

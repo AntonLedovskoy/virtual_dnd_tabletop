@@ -8,13 +8,13 @@ namespace dnd {
 auto ByteWriter::U8(std::uint8_t value) -> void { data_.push_back(value); }
 
 auto ByteWriter::U32(std::uint32_t value) -> void {
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     data_.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
   }
 }
 
 auto ByteWriter::U64(std::uint64_t value) -> void {
-  for (int shift = 0; shift < 64; shift += 8) {
+  for (unsigned shift = 0; shift < 64; shift += 8) {
     data_.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
   }
 }
@@ -56,7 +56,7 @@ auto ByteReader::U32(std::uint32_t& value) -> bool {
     return false;
   }
   std::uint32_t result = 0;
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     result |= static_cast<std::uint32_t>(data_[offset_]) << shift;
     ++offset_;
   }
@@ -69,7 +69,7 @@ auto ByteReader::U64(std::uint64_t& value) -> bool {
     return false;
   }
   std::uint64_t result = 0;
-  for (int shift = 0; shift < 64; shift += 8) {
+  for (unsigned shift = 0; shift < 64; shift += 8) {
     result |= static_cast<std::uint64_t>(data_[offset_]) << shift;
     ++offset_;
   }

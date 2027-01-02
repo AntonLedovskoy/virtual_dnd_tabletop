@@ -135,14 +135,18 @@ auto DrawRuler(SDL_Renderer* renderer, Cell from, Cell to, float cell_size,
   SetDrawColor(renderer, kRuler);
   SDL_RenderLine(renderer, start.x, start.y, end.x, end.y);
   constexpr float radius = 4.0F;
-  const SDL_FRect start_dot{.x = start.x - radius,
-                            .y = start.y - radius,
-                            .w = radius * 2.0F,
-                            .h = radius * 2.0F};
-  const SDL_FRect end_dot{.x = end.x - radius,
-                          .y = end.y - radius,
-                          .w = radius * 2.0F,
-                          .h = radius * 2.0F};
+  const SDL_FRect start_dot{
+      .x = start.x - radius,
+      .y = start.y - radius,
+      .w = radius * 2.0F,
+      .h = radius * 2.0F,
+  };
+  const SDL_FRect end_dot{
+      .x = end.x - radius,
+      .y = end.y - radius,
+      .w = radius * 2.0F,
+      .h = radius * 2.0F,
+  };
   SDL_RenderFillRect(renderer, &start_dot);
   SDL_RenderFillRect(renderer, &end_dot);
 }
@@ -242,12 +246,16 @@ auto DrawLight(SDL_Renderer* renderer, const GridMap& map,
           const SDL_FPoint center =
               CellCenter(cell, cell_size, offset_x, offset_y);
           DrawCircle(renderer,
-                     SDL_FPoint{.x = center.x - (cell_size * 0.18F),
-                                .y = center.y - (cell_size * 0.10F)},
+                     SDL_FPoint{
+                         .x = center.x - (cell_size * 0.18F),
+                         .y = center.y - (cell_size * 0.10F),
+                     },
                      cell_size * 0.22F, kSmokePuff);
           DrawCircle(renderer,
-                     SDL_FPoint{.x = center.x + (cell_size * 0.16F),
-                                .y = center.y + (cell_size * 0.14F)},
+                     SDL_FPoint{
+                         .x = center.x + (cell_size * 0.16F),
+                         .y = center.y + (cell_size * 0.14F),
+                     },
                      cell_size * 0.18F, kSmokePuff);
           break;
         }

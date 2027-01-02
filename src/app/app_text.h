@@ -41,19 +41,25 @@ inline auto BuildSnapshot() -> GameSnapshot {
   }
 
   std::vector<Token> tokens{
-      Token{.id = kHeroId,
-            .name = "Герой",
-            .kind = TokenKind::kPlayer,
-            .cell = Cell{.x = 2, .y = 2}},
-      Token{.id = kGoblinId,
-            .name = "Гоблин",
-            .owner = std::string(kDmOwner),
-            .kind = TokenKind::kMonster,
-            .cell = Cell{.x = 10, .y = 4}},
-      Token{.id = kAllyId,
-            .name = "Союзник",
-            .kind = TokenKind::kPlayer,
-            .cell = Cell{.x = 5, .y = 8}},
+      Token{
+          .id = kHeroId,
+          .name = "Герой",
+          .kind = TokenKind::kPlayer,
+          .cell = Cell{.x = 2, .y = 2},
+      },
+      Token{
+          .id = kGoblinId,
+          .name = "Гоблин",
+          .owner = std::string(kDmOwner),
+          .kind = TokenKind::kMonster,
+          .cell = Cell{.x = 10, .y = 4},
+      },
+      Token{
+          .id = kAllyId,
+          .name = "Союзник",
+          .kind = TokenKind::kPlayer,
+          .cell = Cell{.x = 5, .y = 8},
+      },
   };
 
   return GameSnapshot{
@@ -160,38 +166,40 @@ inline auto ChatSuggestPurpose(std::string_view name) -> std::string_view {
     std::string_view name;
     std::string_view purpose;
   };
-  static constexpr std::array<Entry, 30> purposes{{
-      {"/roll", strings::kSuggestRoll},
-      {"/inspiration", strings::kSuggestInspiration},
-      {"/claim", strings::kSuggestClaim},
-      {"/ping", strings::kSuggestPing},
-      {"/cast", strings::kSuggestCast},
-      {"/light", strings::kSuggestLight},
-      {"/equip", strings::kSuggestEquip},
-      {"/unequip", strings::kSuggestUnequip},
-      {"/armor", strings::kSuggestArmor},
-      {"/shield", strings::kSuggestShield},
-      {"/portrait", strings::kSuggestPortrait},
-      {"/damage", strings::kSuggestDamage},
-      {"/heal", strings::kSuggestHeal},
-      {"/maxhp", strings::kSuggestMaxHp},
-      {"/deathsave", strings::kSuggestDeathSave},
-      {"/map", strings::kSuggestMap},
-      {"/kick", strings::kSuggestKick},
-      {"/scene", strings::kSuggestScene},
-      {"/aoe", strings::kSuggestAoe},
-      {"/owner", strings::kSuggestOwner},
-      {"/rename", strings::kSuggestRename},
-      {"/xp", strings::kSuggestXp},
-      {"/rest", strings::kSuggestRest},
-      {"/longrest", strings::kSuggestLongRest},
-      {"/time", strings::kSuggestTime},
-      {"/fall", strings::kSuggestFall},
-      {"/stabilize", strings::kSuggestStabilize},
-      {"/reveal", strings::kSuggestReveal},
-      {"/unreveal", strings::kSuggestUnreveal},
-      {"/check", strings::kSuggestCheck},
-  }};
+  static constexpr std::array<Entry, 30> purposes{
+      {
+          {"/roll", strings::kSuggestRoll},
+          {"/inspiration", strings::kSuggestInspiration},
+          {"/claim", strings::kSuggestClaim},
+          {"/ping", strings::kSuggestPing},
+          {"/cast", strings::kSuggestCast},
+          {"/light", strings::kSuggestLight},
+          {"/equip", strings::kSuggestEquip},
+          {"/unequip", strings::kSuggestUnequip},
+          {"/armor", strings::kSuggestArmor},
+          {"/shield", strings::kSuggestShield},
+          {"/portrait", strings::kSuggestPortrait},
+          {"/damage", strings::kSuggestDamage},
+          {"/heal", strings::kSuggestHeal},
+          {"/maxhp", strings::kSuggestMaxHp},
+          {"/deathsave", strings::kSuggestDeathSave},
+          {"/map", strings::kSuggestMap},
+          {"/kick", strings::kSuggestKick},
+          {"/scene", strings::kSuggestScene},
+          {"/aoe", strings::kSuggestAoe},
+          {"/owner", strings::kSuggestOwner},
+          {"/rename", strings::kSuggestRename},
+          {"/xp", strings::kSuggestXp},
+          {"/rest", strings::kSuggestRest},
+          {"/longrest", strings::kSuggestLongRest},
+          {"/time", strings::kSuggestTime},
+          {"/fall", strings::kSuggestFall},
+          {"/stabilize", strings::kSuggestStabilize},
+          {"/reveal", strings::kSuggestReveal},
+          {"/unreveal", strings::kSuggestUnreveal},
+          {"/check", strings::kSuggestCheck},
+      },
+  };
   for (const Entry& entry : purposes) {
     if (entry.name == name) {
       return entry.purpose;

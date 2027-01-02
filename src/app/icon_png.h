@@ -879,4 +879,3 @@ inline constexpr std::array<unsigned char, 10410> kIconPng = {
 };
 
 }  // namespace dnd
-

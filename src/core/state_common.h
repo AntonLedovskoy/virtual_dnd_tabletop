@@ -95,11 +95,7 @@ inline auto KillToken(Token& token) -> void {
 
 inline auto RemoveExhaustionLevel(Token& token) -> bool {
   const auto it =
-      std::find_if(token.conditions.begin(),
-                   token.conditions.end(),  // NOLINT(modernize-use-ranges)
-                   [](const Condition& condition) -> bool {
-                     return condition.name == kExhaustion;
-                   });
+      std::ranges::find(token.conditions, kExhaustion, &Condition::name);
   if (it == token.conditions.end()) {
     return false;
   }
@@ -176,15 +172,13 @@ inline auto ApplyLevelGains(Token& token, int from_level, int to_level,
   }
   const int bonus_gain =
       ProficiencyBonus(to_level) - ProficiencyBonus(from_level);
-  if (bonus_gain > 0) {
-    // В режиме характеристик бонус атаки считается из модификатора и
-    // мастерства (AttackBonusFor), поэтому ручное поле не растёт: там живёт
-    // только магический бонус оружия. Без режима — прежний ручной путь.
-    if (!token.ability_mode) {
-      token.attack_bonus = std::clamp(token.attack_bonus + bonus_gain,
-                                      -kMaxSheetBonus, kMaxSheetBonus);
-      token.save_bonus = std::clamp(token.save_bonus + bonus_gain,
+  // В режиме характеристик бонус атаки считается из модификатора и
+  // мастерства (AttackBonusFor), поэтому ручное поле не растёт: там живёт
+  // только магический бонус оружия. Без режима — прежний ручной путь.
+  if (bonus_gain > 0 && !token.ability_mode) {
+    token.attack_bonus = std::clamp(token.attack_bonus + bonus_gain,
                                     -kMaxSheetBonus, kMaxSheetBonus);
-    }
+    token.save_bonus = std::clamp(token.save_bonus + bonus_gain,
+                                  -kMaxSheetBonus, kMaxSheetBonus);
   }
 }

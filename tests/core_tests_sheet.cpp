@@ -168,12 +168,14 @@ auto TestAbilities() -> void {
 
   dnd::Token token;
   token.ability_mode = true;
-  token.abilities = dnd::AbilityScores{.strength = 16,
-                                       .dexterity = 14,
-                                       .constitution = 12,
-                                       .intelligence = 8,
-                                       .wisdom = 18,
-                                       .charisma = 10};
+  token.abilities = dnd::AbilityScores{
+      .strength = 16,
+      .dexterity = 14,
+      .constitution = 12,
+      .intelligence = 8,
+      .wisdom = 18,
+      .charisma = 10,
+  };
   token.save_proficiency = dnd::AbilitySaveBit(Ability::kConstitution);
   token.skill_proficiency = dnd::SkillBit(dnd::Skill::kPerception);
   token.initiative_bonus = 1;
@@ -229,12 +231,14 @@ auto TestSheetFields() -> void {
   token.max_hp = 24;
   token.auto_hp = false;
   token.notes = "заметки";
-  token.abilities = dnd::AbilityScores{.strength = 14,
-                                       .dexterity = 15,
-                                       .constitution = 13,
-                                       .intelligence = 12,
-                                       .wisdom = 11,
-                                       .charisma = 10};
+  token.abilities = dnd::AbilityScores{
+      .strength = 14,
+      .dexterity = 15,
+      .constitution = 13,
+      .intelligence = 12,
+      .wisdom = 11,
+      .charisma = 10,
+  };
   token.ability_mode = true;
   token.save_proficiency = dnd::AbilitySaveBit(dnd::Ability::kDexterity);
   const dnd::SheetText text = dnd::FormatSheetText(token);
@@ -303,30 +307,34 @@ auto TestHelpReadyAndSkillCheck() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .initiative = 20,
-                         .ac = 10,
-                         .speed = 9,
-                         .attack_bonus = 100,
-                         .initiative_bonus = 100,
-                         .skill_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "rival",
-                         .owner = "bob",
-                         .initiative = 10,
-                         .ac = 1,
-                         .speed = 9,
-                         .attack_bonus = 100,
-                         .initiative_bonus = 0,
-                         .skill_bonus = 1000,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .initiative = 20,
+                  .ac = 10,
+                  .speed = 9,
+                  .attack_bonus = 100,
+                  .initiative_bonus = 100,
+                  .skill_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "rival",
+                  .owner = "bob",
+                  .initiative = 10,
+                  .ac = 1,
+                  .speed = 9,
+                  .attack_bonus = 100,
+                  .initiative_bonus = 0,
+                  .skill_bonus = 1000,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 1),
+              },
           },
       .next_token_id = 3,
   };
@@ -338,13 +346,19 @@ auto TestHelpReadyAndSkillCheck() -> void {
   // «Помощь» — союзнику в соседней клетке; сам себе помочь нельзя.
   const dnd::CommandOutcome selfish = server.HandleCommand(
       dnd::UseTurnAction{
-          .id = 1, .kind = dnd::TurnActionKind::kHelp, .target = 1},
+          .id = 1,
+          .kind = dnd::TurnActionKind::kHelp,
+          .target = 1,
+      },
       "alice", false);
   Expect(!selfish.accepted, "Help needs another token as the target");
   Expect(server
              .HandleCommand(
                  dnd::UseTurnAction{
-                     .id = 1, .kind = dnd::TurnActionKind::kHelp, .target = 2},
+                     .id = 1,
+                     .kind = dnd::TurnActionKind::kHelp,
+                     .target = 2,
+                 },
                  "alice", false)
              .accepted,
          "Help spends the action");
@@ -404,9 +418,11 @@ auto TestHelpReadyAndSkillCheck() -> void {
          "the rival searches on their turn");
   Expect(server
              .HandleCommand(
-                 dnd::UseTurnAction{.id = 2,
-                                    .kind = dnd::TurnActionKind::kSearch,
-                                    .dc = dnd::kDefaultSkillDc},
+                 dnd::UseTurnAction{
+                     .id = 2,
+                     .kind = dnd::TurnActionKind::kSearch,
+                     .dc = dnd::kDefaultSkillDc,
+                 },
                  "bob", false)
              .accepted,
          "Search rolls Perception");
@@ -437,11 +453,13 @@ auto TestHelpReadyAndSkillCheck() -> void {
   Expect(check_logged, "the check log names the skill and the DC");
 
   // Новые поля команд переживают сериализацию.
-  const std::vector<std::uint8_t> action_bytes = dnd::EncodeCommand(
-      dnd::Command{dnd::UseTurnAction{.id = 7,
-                                      .kind = dnd::TurnActionKind::kSearch,
-                                      .target = 4,
-                                      .dc = 18}});
+  const std::vector<std::uint8_t> action_bytes =
+      dnd::EncodeCommand(dnd::Command{dnd::UseTurnAction{
+          .id = 7,
+          .kind = dnd::TurnActionKind::kSearch,
+          .target = 4,
+          .dc = 18,
+      }});
   const std::optional<dnd::Command> action_decoded =
       dnd::DecodeCommand(action_bytes.data(), action_bytes.size());
   Expect(action_decoded.has_value() &&
@@ -467,12 +485,14 @@ auto TestHiddenTokenVisibility() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 0),
+              },
               dnd::Token{
                   .id = 2,
                   .name = "scout",
@@ -481,16 +501,19 @@ auto TestHiddenTokenVisibility() -> void {
                   .skill_bonus = 6,
                   .skill_proficiency = dnd::SkillBit(dnd::Skill::kPerception),
                   .kind = dnd::TokenKind::kPlayer,
-                  .cell = CellAt(6, 0)},
-              dnd::Token{.id = 3,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .ac = 10,
-                         .skill_bonus = 100,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(4, 0),
-                         .hidden = true,
-                         .stealth_total = 15},
+                  .cell = CellAt(6, 0),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .ac = 10,
+                  .skill_bonus = 100,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(4, 0),
+                  .hidden = true,
+                  .stealth_total = 15,
+              },
           },
       .next_token_id = 4,
   };
@@ -530,21 +553,27 @@ auto TestMovementPathsAndDiagonals() -> void {
       .map = corridor,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(3, 0)},
-              dnd::Token{.id = 3,
-                         .name = "ally",
-                         .owner = "bob",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(3, 0),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "ally",
+                  .owner = "bob",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 0),
+              },
           },
       .next_token_id = 4,
   };
@@ -575,12 +604,17 @@ auto TestMovementPathsAndDiagonals() -> void {
   const dnd::GridMap open(6, 6);
   const dnd::GameSnapshot diagonal_snapshot{
       .map = open,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .speed = 6,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .speed = 6,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer diagonals(diagonal_snapshot, 6, 7);
@@ -617,35 +651,43 @@ auto TestDmOwnsCharacter() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "",
-                         .speed = 6,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "rival",
-                         .owner = "alice",
-                         .attack_bonus = 100,
-                         .initiative_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 1)},
-              dnd::Token{.id = 3,
-                         .name = "extra",
-                         .owner = "",
-                         .speed = 6,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(4, 3)},
-              dnd::Token{.id = 4,
-                         .name = "goblin",
-                         .owner = std::string(dnd::kDmOwner),
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(8, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "",
+                  .speed = 6,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "rival",
+                  .owner = "alice",
+                  .attack_bonus = 100,
+                  .initiative_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 1),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "extra",
+                  .owner = "",
+                  .speed = 6,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(4, 3),
+              },
+              dnd::Token{
+                  .id = 4,
+                  .name = "goblin",
+                  .owner = std::string(dnd::kDmOwner),
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(8, 1),
+              },
           },
       .next_token_id = 5,
   };
@@ -746,7 +788,9 @@ auto TestDmOwnsCharacter() -> void {
   Expect(server
              .HandleCommand(
                  dnd::UpdateTokenCombat{
-                     .id = 1, .conditions = {dnd::Condition{"захвачен"}}},
+                     .id = 1,
+                     .conditions = {dnd::Condition{"захвачен"}},
+                 },
                  "", true)
              .accepted,
          "the DM grapples the character");
@@ -799,13 +843,18 @@ auto TestCrawlJumpFall() -> void {
   const dnd::GridMap open(8, 8);
   const dnd::GameSnapshot prone_snapshot{
       .map = open,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .speed = 9,
-                            .conditions = {dnd::Condition{"сбит с ног"}},
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .speed = 9,
+                  .conditions = {dnd::Condition{"сбит с ног"}},
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer prone_server(prone_snapshot, 6, 11);
@@ -841,12 +890,17 @@ auto TestCrawlJumpFall() -> void {
   water_map.SetTerrain(CellAt(2, 2), dnd::Terrain::kWater);
   const dnd::GameSnapshot jump_snapshot{
       .map = water_map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "jumper",
-                            .owner = "alice",
-                            .speed = 3,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "jumper",
+                  .owner = "alice",
+                  .speed = 3,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer jump_server(jump_snapshot, 6, 12);
@@ -877,12 +931,17 @@ auto TestCrawlJumpFall() -> void {
   wall_map.SetTerrain(CellAt(2, 2), dnd::Terrain::kWall);
   const dnd::GameSnapshot wall_snapshot{
       .map = wall_map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "jumper",
-                            .owner = "alice",
-                            .speed = 9,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 2)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "jumper",
+                  .owner = "alice",
+                  .speed = 9,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 2),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer wall_server(wall_snapshot, 6, 13);
@@ -899,13 +958,18 @@ auto TestCrawlJumpFall() -> void {
          "falling damage caps at 20d6");
   const dnd::GameSnapshot fall_snapshot{
       .map = open,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "faller",
-                            .owner = "alice",
-                            .hp = 20,
-                            .max_hp = 20,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "faller",
+                  .owner = "alice",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer fall_server(fall_snapshot, 6, 14);
@@ -939,11 +1003,11 @@ auto TestCrawlJumpFall() -> void {
 }
 
 auto TestSheetLayout() -> void {
-  constexpr float kWindowWidth = 1280.0F;
-  constexpr float kWindowHeight = 720.0F;
-  constexpr float kLineHeight = 24.0F;
+  constexpr float k_window_width = 1280.0F;
+  constexpr float k_window_height = 720.0F;
+  constexpr float k_line_height = 24.0F;
   const dnd::SheetPanelLayout panel =
-      dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight);
+      dnd::ComputeSheetPanelLayout(k_window_width, k_window_height);
   Expect(panel.x == 320.0F && panel.y == 40.0F && panel.left == 360.0F &&
              panel.content_width == 560.0F,
          "the sheet panel is centred in the window");
@@ -958,18 +1022,18 @@ auto TestSheetLayout() -> void {
     const dnd::SheetField page_field = dnd::FirstSheetField(page);
     const std::size_t spells = page == dnd::SheetPage::kSpells ? 12 : 0;
     // Страница, которая не влезает в окно, сначала листается к полю.
-    const float scroll_for =
-        dnd::SheetScrollForField(panel, page_field, field, kLineHeight, spells);
-    const dnd::SheetPanelLayout view =
-        dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight, scroll_for);
+    const float scroll_for = dnd::SheetScrollForField(panel, page_field, field,
+                                                      k_line_height, spells);
+    const dnd::SheetPanelLayout view = dnd::ComputeSheetPanelLayout(
+        k_window_width, k_window_height, scroll_for);
     const std::optional<dnd::SheetRect> rect =
-        dnd::SheetFieldRect(view, page_field, field, kLineHeight, spells);
+        dnd::SheetFieldRect(view, page_field, field, k_line_height, spells);
     Expect(rect.has_value(), "every page field has a rectangle");
     if (!rect.has_value()) {
       continue;
     }
     const std::optional<dnd::SheetFieldHit> hit = dnd::SheetFieldAt(
-        kWindowWidth, kWindowHeight, kLineHeight, page_field, spells,
+        k_window_width, k_window_height, k_line_height, page_field, spells,
         scroll_for, rect->x + (rect->w / 2.0F), rect->y + (rect->h / 2.0F));
     Expect(hit.has_value() && hit->field == field,
            "the centre of a field hits that field");
@@ -977,38 +1041,38 @@ auto TestSheetLayout() -> void {
 
   // Границы и промахи на основной странице.
   const std::optional<dnd::SheetRect> ac = dnd::SheetFieldRect(
-      panel, dnd::SheetField::kAc, dnd::SheetField::kAc, kLineHeight, 0);
+      panel, dnd::SheetField::kAc, dnd::SheetField::kAc, k_line_height, 0);
   Expect(ac.has_value() && ac->x == panel.left && ac->y == panel.y + 96.0F &&
              ac->w == dnd::kSheetColumnWidth && ac->h == dnd::kSheetFieldHeight,
          "AC sits in the first grid cell");
   if (ac.has_value()) {
-    Expect(dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+    Expect(dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                              dnd::SheetField::kAc, 0, 0.0F, ac->x + 1.0F,
                              ac->y + ac->h - 1.0F)
                .has_value(),
            "a click on the field edge still hits the field");
-    Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+    Expect(!dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                               dnd::SheetField::kAc, 0, 0.0F, ac->x - 1.0F,
                               ac->y + 1.0F)
                 .has_value(),
            "a click one pixel left of the field misses");
-    Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+    Expect(!dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                               dnd::SheetField::kAc, 0, 0.0F,
                               ac->x + (ac->w / 2.0F), ac->y - 10.0F)
                 .has_value(),
            "a click on the label above the field misses");
     const std::optional<dnd::SheetFieldHit> speed = dnd::SheetFieldAt(
-        kWindowWidth, kWindowHeight, kLineHeight, dnd::SheetField::kAc, 0, 0.0F,
-        ac->x + dnd::kSheetColumnStep + 5.0F, ac->y + 5.0F);
+        k_window_width, k_window_height, k_line_height, dnd::SheetField::kAc, 0,
+        0.0F, ac->x + dnd::kSheetColumnStep + 5.0F, ac->y + 5.0F);
     Expect(speed.has_value() && speed->field == dnd::SheetField::kSpeed,
            "the neighbouring cell hits its own field");
   }
-  Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+  Expect(!dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                             dnd::SheetField::kAc, 0, 0.0F, panel.x + 10.0F,
                             panel.y + 20.0F)
               .has_value(),
          "a click on the panel header misses");
-  Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+  Expect(!dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                             dnd::SheetField::kAc, 0, 0.0F, panel.x - 5.0F,
                             panel.y + 100.0F)
               .has_value(),
@@ -1016,23 +1080,23 @@ auto TestSheetLayout() -> void {
 
   // Страница заклинаний: поле id уходит вниз за списком известных.
   const dnd::SheetSpellsLayout empty_spells =
-      dnd::ComputeSheetSpellsLayout(panel, kLineHeight, 0);
+      dnd::ComputeSheetSpellsLayout(panel, k_line_height, 0);
   const dnd::SheetSpellsLayout full_spells =
-      dnd::ComputeSheetSpellsLayout(panel, kLineHeight, 12);
+      dnd::ComputeSheetSpellsLayout(panel, k_line_height, 12);
   Expect(full_spells.list.y > empty_spells.list.y &&
              empty_spells.list.y > empty_spells.slots.y,
          "the spell list moves down with the known spells");
   const std::optional<dnd::SheetRect> spell_list =
       dnd::SheetFieldRect(panel, dnd::SheetField::kSpellSlots,
-                          dnd::SheetField::kSpellList, kLineHeight, 12);
+                          dnd::SheetField::kSpellList, k_line_height, 12);
   Expect(spell_list.has_value() && spell_list->y == full_spells.list.y,
          "the spell list field takes its row from the spells layout");
 
   // Страница снаряжения: строки двух колонок и прокрутка окна.
   const dnd::SheetEquipLayout equip =
-      dnd::ComputeSheetEquipLayout(panel, kLineHeight);
+      dnd::ComputeSheetEquipLayout(panel, k_line_height);
   Expect(equip.list_width == 270.0F && equip.right_x == panel.left + 290.0F &&
-             equip.rows_top == equip.lists_top + kLineHeight + 4.0F,
+             equip.rows_top == equip.lists_top + k_line_height + 4.0F,
          "the equipment layout is two columns");
   const float row_mid = equip.row_height / 2.0F;
   const std::optional<dnd::SheetEquipHit> weapon0 = dnd::SheetEquipRowAt(
@@ -1065,7 +1129,7 @@ auto TestSheetLayout() -> void {
                                equip.rows_top + (equip.row_height * 13.0F))
               .has_value(),
          "below the visible rows there is no row");
-  Expect(!dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+  Expect(!dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                             dnd::SheetField::kEquipWeapon, 0, 0.0F,
                             equip.left_x + 10.0F, equip.rows_top + row_mid)
               .has_value(),
@@ -1079,11 +1143,12 @@ auto TestSheetLayout() -> void {
 
   // Прокрутка содержимого страницы: шапка и подсказка остаются на месте.
   const dnd::SheetPanelLayout scrolled_panel =
-      dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight, 10.0F);
+      dnd::ComputeSheetPanelLayout(k_window_width, k_window_height, 10.0F);
   const std::optional<dnd::SheetRect> ac_scrolled =
       dnd::SheetFieldRect(scrolled_panel, dnd::SheetField::kAc,
-                          dnd::SheetField::kAc, kLineHeight, 0);
-  Expect(ac_scrolled.has_value() && ac_scrolled->y == ac->y - 10.0F,
+                          dnd::SheetField::kAc, k_line_height, 0);
+  Expect(ac.has_value() && ac_scrolled.has_value() &&
+             ac_scrolled->y == ac->y - 10.0F,
          "the content scroll moves the grid up");
   const dnd::SheetRect viewport = dnd::SheetViewport(panel);
   Expect(viewport.y == panel.y + dnd::kSheetViewportTop &&
@@ -1091,40 +1156,40 @@ auto TestSheetLayout() -> void {
                                dnd::kSheetFooterHeight,
          "the viewport sits between the header and the footer hint");
   Expect(
-      dnd::SheetMaxScroll(panel, dnd::SheetField::kAc, kLineHeight, 0) > 0.0F,
+      dnd::SheetMaxScroll(panel, dnd::SheetField::kAc, k_line_height, 0) > 0.0F,
       "the main page is taller than the viewport");
-  Expect(dnd::SheetMaxScroll(panel, dnd::SheetField::kStrength, kLineHeight,
+  Expect(dnd::SheetMaxScroll(panel, dnd::SheetField::kStrength, k_line_height,
                              0) == 0.0F,
          "the ability page fits the viewport");
-  Expect(ac_scrolled.has_value() &&
-             dnd::SheetFieldAt(kWindowWidth, kWindowHeight, kLineHeight,
+  Expect(ac.has_value() && ac_scrolled.has_value() &&
+             dnd::SheetFieldAt(k_window_width, k_window_height, k_line_height,
                                dnd::SheetField::kAc, 0, 10.0F,
                                ac_scrolled->x + 5.0F, ac_scrolled->y + 5.0F)
                  .has_value(),
          "a click hits the field where the scrolled page draws it");
 
   // Дальняя строка уводит прокрутку за собой и остаётся кликабельной.
-  const float to_prof =
-      dnd::SheetScrollForField(panel, dnd::SheetField::kAc,
-                               dnd::SheetField::kProficiencies, kLineHeight, 0);
+  const float to_prof = dnd::SheetScrollForField(
+      panel, dnd::SheetField::kAc, dnd::SheetField::kProficiencies,
+      k_line_height, 0);
   Expect(to_prof > 0.0F &&
              to_prof <= dnd::SheetMaxScroll(panel, dnd::SheetField::kAc,
-                                            kLineHeight, 0),
+                                            k_line_height, 0),
          "following a field scrolls inside the page");
   const dnd::SheetPanelLayout prof_panel =
-      dnd::ComputeSheetPanelLayout(kWindowWidth, kWindowHeight, to_prof);
+      dnd::ComputeSheetPanelLayout(k_window_width, k_window_height, to_prof);
   const std::optional<dnd::SheetRect> prof =
       dnd::SheetFieldRect(prof_panel, dnd::SheetField::kAc,
-                          dnd::SheetField::kProficiencies, kLineHeight, 0);
+                          dnd::SheetField::kProficiencies, k_line_height, 0);
   Expect(prof.has_value() &&
              prof->y >= viewport.y + dnd::kSheetLabelOffset - 0.01F &&
              prof->y + prof->h <= viewport.y + viewport.h + 0.01F,
          "the followed field fits the viewport with its label");
   Expect(dnd::SheetScrollForField(prof_panel, dnd::SheetField::kAc,
-                                  dnd::SheetField::kProficiencies, kLineHeight,
-                                  0) == to_prof,
+                                  dnd::SheetField::kProficiencies,
+                                  k_line_height, 0) == to_prof,
          "a visible field keeps the scroll as is");
-  Expect(dnd::SheetMaxScroll(panel, dnd::SheetField::kSpellSlots, kLineHeight,
+  Expect(dnd::SheetMaxScroll(panel, dnd::SheetField::kSpellSlots, k_line_height,
                              12) > 0.0F,
          "a long spell list scrolls the spell page");
 }

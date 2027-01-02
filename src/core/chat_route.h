@@ -62,7 +62,7 @@ struct ChatRouteContext {
 struct ChatRoute {
   ChatRouteKind kind = ChatRouteKind::kNone;
   ChatNotice notice = ChatNotice::kNone;
-  Command command{};
+  Command command;
 };
 
 // Разбирает команду в действие: роль, выбранный токен, клетка под курсором

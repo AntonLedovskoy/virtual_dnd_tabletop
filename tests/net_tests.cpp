@@ -101,10 +101,10 @@ auto MakePartySnapshot() -> dnd::GameSnapshot {
 auto SawMove(const std::vector<dnd::Event>& events, dnd::TokenId id,
              dnd::Cell from, dnd::Cell to) -> bool {
   for (const dnd::Event& event : events) {
-    if (const auto* moved = std::get_if<dnd::TokenMoved>(&event)) {
-      if (moved->id == id && moved->from == from && moved->to == to) {
-        return true;
-      }
+    if (const auto* moved = std::get_if<dnd::TokenMoved>(&event);
+        moved != nullptr && moved->id == id && moved->from == from &&
+        moved->to == to) {
+      return true;
     }
   }
   return false;
@@ -277,9 +277,15 @@ auto TestFogChangedRoundtrip() -> void {
       .cells =
           {
               dnd::FogCell{
-                  .cell = CellAt(1, 2), .visible = true, .explored = true},
+                  .cell = CellAt(1, 2),
+                  .visible = true,
+                  .explored = true,
+              },
               dnd::FogCell{
-                  .cell = CellAt(4, 0), .visible = false, .explored = true},
+                  .cell = CellAt(4, 0),
+                  .visible = false,
+                  .explored = true,
+              },
           },
   };
   const std::vector<std::uint8_t> frame = dnd::EncodeEventMessage(event);
@@ -336,10 +342,11 @@ auto TestPasswordAndRoster() -> void {
   Expect(joined.size() == 1, "correct password joins");
 
   if (!joined.empty()) {
-    server.SendWelcome(
-        joined.front().peer,
-        dnd::Welcome{
-            .snapshot = MakeSnapshot(), .fog = MakeFog(6, 4), .is_dm = false});
+    server.SendWelcome(joined.front().peer, dnd::Welcome{
+                                                .snapshot = MakeSnapshot(),
+                                                .fog = MakeFog(6, 4),
+                                                .is_dm = false,
+                                            });
   }
 
   bool saw_welcome = false;
@@ -494,7 +501,8 @@ auto TestVersionMismatchReject() -> void {
       .host_protocol = dnd::kProtocolVersion,
       .host_version = dnd::Version{.major = 0, .minor = 3, .patch = 0},
       .latest_version = dnd::Version{.major = 0, .minor = 4, .patch = 1},
-      .latest_protocol = 42};
+      .latest_protocol = 42,
+  };
   const std::vector<std::uint8_t> encoded = dnd::EncodeVersionMismatch(info);
   const std::optional<dnd::VersionMismatch> decoded =
       dnd::DecodeVersionMismatch(encoded.data(), encoded.size());
@@ -630,10 +638,11 @@ auto TestChallengeHandshake() -> void {
   const dnd::X25519KeyPair keys = dnd::GenerateX25519KeyPair();
   const std::vector<std::uint8_t> transcript = dnd::HandshakeTranscript(
       challenge->nonce, challenge->public_key, keys.public_key, "tester");
-  connection->QueueFrame(dnd::EncodeHello(
-      dnd::Hello{.player_name = "tester",
-                 .public_key = keys.public_key,
-                 .proof = dnd::MakeClientProof("wrong", transcript)}));
+  connection->QueueFrame(dnd::EncodeHello(dnd::Hello{
+      .player_name = "tester",
+      .public_key = keys.public_key,
+      .proof = dnd::MakeClientProof("wrong", transcript),
+  }));
 
   dnd::ReceivedFrame reject_frame;
   Expect(
@@ -695,10 +704,11 @@ auto TestEncryptedSession() -> void {
       "client derives the shared secret");
   const std::vector<std::uint8_t> transcript = dnd::HandshakeTranscript(
       challenge->nonce, challenge->public_key, keys.public_key, "tester");
-  connection->QueueFrame(dnd::EncodeHello(
-      dnd::Hello{.player_name = "tester",
-                 .public_key = keys.public_key,
-                 .proof = dnd::MakeClientProof("secret", transcript)}));
+  connection->QueueFrame(dnd::EncodeHello(dnd::Hello{
+      .player_name = "tester",
+      .public_key = keys.public_key,
+      .proof = dnd::MakeClientProof("secret", transcript),
+  }));
   connection->SetSessionCipher(
       std::make_unique<dnd::SessionCipher>(dnd::SessionCipher::ForClient(
           dnd::DeriveSessionSecrets(shared, challenge->nonce))));
@@ -726,8 +736,10 @@ auto TestEncryptedSession() -> void {
   if (peers.empty()) {
     return;
   }
-  server.SendWelcome(peers.front().id, dnd::Welcome{.snapshot = MakeSnapshot(),
-                                                    .fog = MakeFog(6, 4)});
+  server.SendWelcome(peers.front().id, dnd::Welcome{
+                                           .snapshot = MakeSnapshot(),
+                                           .fog = MakeFog(6, 4),
+                                       });
 
   dnd::ReceivedFrame welcome_frame;
   Expect(
@@ -971,10 +983,11 @@ auto TestTwoClientsMoveTurns() -> void {
     }
     // Приложение после изменения мира шлёт каждому игроку его собственный срез.
     for (const dnd::PeerJoined& peer : joined) {
-      server.SendEvent(
-          peer.peer,
-          dnd::ViewUpdated{.snapshot = game.ClientSnapshot(peer.name),
-                           .fog = game.FogState(peer.name)});
+      server.SendEvent(peer.peer,
+                       dnd::ViewUpdated{
+                           .snapshot = game.ClientSnapshot(peer.name),
+                           .fog = game.FogState(peer.name),
+                       });
     }
 
     const auto event_deadline = Now() + std::chrono::seconds(3);

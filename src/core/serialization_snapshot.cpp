@@ -1,4 +1,3 @@
-#include "core/serialization.h"
 #include <algorithm>
 #include <string>
 #include <type_traits>
@@ -9,10 +8,10 @@
 #include "core/levels.h"
 #include "core/map_background.h"
 #include "core/movement.h"
+#include "core/serialization.h"
+#include "core/serialization_internal.h"
 #include "core/skills.h"
 #include "core/spell.h"
-
-#include "core/serialization_internal.h"
 
 namespace dnd {
 
@@ -62,7 +61,6 @@ auto WriteHazards(ByteWriter& writer, const std::vector<HazardProfile>& hazards)
   }
 }
 
-
 auto ReadHazards(ByteReader& reader, std::vector<HazardProfile>& hazards)
     -> bool {
   std::uint32_t count = 0;
@@ -100,7 +98,6 @@ auto ReadHazards(ByteReader& reader, std::vector<HazardProfile>& hazards)
   return true;
 }
 
-
 auto WriteCellProps(ByteWriter& writer, const CellProps& props,
                     const SnapshotFormat& format) -> void {
   writer.U8(props.flags);
@@ -115,7 +112,6 @@ auto WriteCellProps(ByteWriter& writer, const CellProps& props,
     writer.U8(static_cast<std::uint8_t>(props.obscurement));
   }
 }
-
 
 auto ReadCellProps(ByteReader& reader, CellProps& props,
                    const std::vector<HazardProfile>& hazards,
@@ -133,10 +129,11 @@ auto ReadCellProps(ByteReader& reader, CellProps& props,
   if (format.has_vision && (!reader.U8(light) || !reader.U8(obscurement))) {
     return false;
   }
-  if ((flags & ~kCellAllFlags) != 0 || water > 2 || props.current_dir > 8 ||
-      props.current_strength > 3 || hazard >= hazards.size() ||
-      props.slippery_dc < 0 || props.slippery_dc > 100 ||
-      !IsValidLightValue(light) || !IsValidObscurement(obscurement)) {
+  if ((flags & ~static_cast<unsigned>(kCellAllFlags)) != 0 || water > 2 ||
+      props.current_dir > 8 || props.current_strength > 3 ||
+      hazard >= hazards.size() || props.slippery_dc < 0 ||
+      props.slippery_dc > 100 || !IsValidLightValue(light) ||
+      !IsValidObscurement(obscurement)) {
     return false;
   }
   props.flags = flags;
@@ -147,10 +144,8 @@ auto ReadCellProps(ByteReader& reader, CellProps& props,
   return true;
 }
 
-
-
 auto DecodeSnapshotBody(const std::uint8_t* data, std::size_t size,
-                               const SnapshotFormat& format)
+                        const SnapshotFormat& format)
     -> std::optional<GameSnapshot> {
   ByteReader reader(data, size);
   std::uint32_t width = 0;
@@ -314,7 +309,8 @@ auto DecodeSnapshotBody(const std::uint8_t* data, std::size_t size,
             .seconds = effect_seconds,
             .concentration = effect_concentration != 0,
             .obscurement = static_cast<Obscurement>(effect_obscurement),
-            .light_override = effect_light_override});
+            .light_override = effect_light_override,
+        });
       }
     }
   }
@@ -348,7 +344,6 @@ auto ReadPosition(ByteReader& reader, Cell& cell) -> bool {
   return true;
 }
 
-
 auto WriteEncounter(ByteWriter& writer, const Encounter& encounter) -> void {
   writer.U8(encounter.active ? 1 : 0);
   writer.I32(encounter.round);
@@ -358,7 +353,6 @@ auto WriteEncounter(ByteWriter& writer, const Encounter& encounter) -> void {
   }
   writer.U32(static_cast<std::uint32_t>(encounter.turn_index));
 }
-
 
 auto ReadEncounter(ByteReader& reader, Encounter& encounter) -> bool {
   std::uint8_t active = 0;
@@ -399,7 +393,6 @@ auto ReadEncounter(ByteReader& reader, Encounter& encounter) -> bool {
   return true;
 }
 
-
 auto WriteAoe(ByteWriter& writer, const AoeTemplate& aoe) -> void {
   writer.U8(static_cast<std::uint8_t>(aoe.shape));
   writer.I32(aoe.origin.x);
@@ -408,7 +401,6 @@ auto WriteAoe(ByteWriter& writer, const AoeTemplate& aoe) -> void {
   writer.I32(aoe.radius);
   writer.I32(aoe.width);
 }
-
 
 auto ReadAoe(ByteReader& reader, AoeTemplate& aoe) -> bool {
   std::uint8_t shape = 0;
@@ -438,14 +430,12 @@ auto ReadAoe(ByteReader& reader, AoeTemplate& aoe) -> bool {
   return true;
 }
 
-
 auto WriteMapBackground(ByteWriter& writer, const MapBackground& background)
     -> void {
   writer.String(background.image);
   writer.I32(background.opacity);
   writer.I32(background.scale);
 }
-
 
 auto ReadMapBackground(ByteReader& reader, MapBackground& background) -> bool {
   std::string image;
@@ -466,7 +456,6 @@ auto ReadMapBackground(ByteReader& reader, MapBackground& background) -> bool {
   background = decoded;
   return true;
 }
-
 
 auto EncodeSnapshot(const GameSnapshot& snapshot) -> std::vector<std::uint8_t> {
   return EncodeSnapshot(snapshot, SnapshotFormat{});
@@ -536,7 +525,6 @@ auto EncodeSnapshot(const GameSnapshot& snapshot, const SnapshotFormat& format)
   return writer.Data();
 }
 
-
 auto DecodeSnapshot(const std::uint8_t* data, std::size_t size,
                     const SnapshotFormat& format)
     -> std::optional<GameSnapshot> {
@@ -555,7 +543,6 @@ auto DecodeSnapshot(const std::uint8_t* data, std::size_t size,
   return std::nullopt;
 }
 
-
 auto EncodeFog(const FogSnapshot& fog) -> std::vector<std::uint8_t> {
   ByteWriter writer;
   writer.U32(static_cast<std::uint32_t>(fog.width));
@@ -565,7 +552,6 @@ auto EncodeFog(const FogSnapshot& fog) -> std::vector<std::uint8_t> {
   writer.Raw(fog.light);
   return writer.Data();
 }
-
 
 auto DecodeFog(const std::uint8_t* data, std::size_t size)
     -> std::optional<FogSnapshot> {

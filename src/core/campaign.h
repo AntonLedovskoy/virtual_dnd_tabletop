@@ -22,7 +22,7 @@ inline constexpr std::size_t kMaxSceneNoteLength = 512;
 inline constexpr std::size_t kNoScene = static_cast<std::size_t>(-1);
 // Верхняя половина диапазона — id сцен, созданных в партии. Правка кампании
 // в редакторе туда не попадает, поэтому номера не сталкиваются.
-inline constexpr SceneId kOverlaySceneIdBase = SceneId{1} << 63;
+inline constexpr SceneId kOverlaySceneIdBase = SceneId{1} << 63U;
 
 // Одна сцена кампании: имя, заметка DM и полное авторитетное состояние мира.
 struct Scene {

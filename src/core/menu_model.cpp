@@ -8,7 +8,6 @@
 
 namespace dnd {
 namespace {
-
 constexpr std::array<MenuField, 2> kHostFields{
     MenuField::kPort,
     MenuField::kPassword,
@@ -19,7 +18,6 @@ constexpr std::array<MenuField, 4> kJoinFields{
     MenuField::kName,
     MenuField::kPassword,
 };
-constexpr int kMenuTabCount = 3;
 
 auto ParsePositiveInt(std::string_view text, int& value) -> bool {
   if (text.empty()) {
@@ -35,7 +33,6 @@ auto ParsePositiveInt(std::string_view text, int& value) -> bool {
   value = parsed;
   return true;
 }
-
 }  // namespace
 
 auto MenuFieldOrder(MenuTab tab) -> std::span<const MenuField> {
@@ -116,44 +113,64 @@ auto ActiveMenuEdit(MenuState& menu) -> TextFieldState* {
 auto MenuFocusChain(MenuTab tab) -> std::span<const MenuFocusItem> {
   // Вкладки идут первыми и в порядке MenuTab: индекс вкладки в цепочке равен
   // её значению, поэтому клик по вкладке сразу даёт индекс фокуса.
-  static constexpr std::array<MenuFocusItem, 3> kTabs{{
-      {.tab = MenuTab::kHost, .field = MenuField::kNone, .action = false},
-      {.tab = MenuTab::kJoin, .field = MenuField::kNone, .action = false},
-      {.tab = MenuTab::kEditor, .field = MenuField::kNone, .action = false},
-  }};
-  static constexpr std::array<MenuFocusItem, 6> kHostChain{{
-      kTabs[0],
-      kTabs[1],
-      kTabs[2],
-      {.tab = MenuTab::kHost, .field = MenuField::kPort, .action = false},
-      {.tab = MenuTab::kHost, .field = MenuField::kPassword, .action = false},
-      {.tab = MenuTab::kHost, .field = MenuField::kNone, .action = true},
-  }};
-  static constexpr std::array<MenuFocusItem, 8> kJoinChain{{
-      kTabs[0],
-      kTabs[1],
-      kTabs[2],
-      {.tab = MenuTab::kJoin, .field = MenuField::kAddress, .action = false},
-      {.tab = MenuTab::kJoin, .field = MenuField::kPort, .action = false},
-      {.tab = MenuTab::kJoin, .field = MenuField::kName, .action = false},
-      {.tab = MenuTab::kJoin, .field = MenuField::kPassword, .action = false},
-      {.tab = MenuTab::kJoin, .field = MenuField::kNone, .action = true},
-  }};
-  static constexpr std::array<MenuFocusItem, 4> kEditorChain{{
-      kTabs[0],
-      kTabs[1],
-      kTabs[2],
-      {.tab = MenuTab::kEditor, .field = MenuField::kNone, .action = true},
-  }};
+  static constexpr std::array<MenuFocusItem, 3> k_tabs{
+      {
+          {.tab = MenuTab::kHost, .field = MenuField::kNone, .action = false},
+          {.tab = MenuTab::kJoin, .field = MenuField::kNone, .action = false},
+          {.tab = MenuTab::kEditor, .field = MenuField::kNone, .action = false},
+      },
+  };
+  static constexpr std::array<MenuFocusItem, 6> k_host_chain{
+      {
+          k_tabs[0],
+          k_tabs[1],
+          k_tabs[2],
+          {.tab = MenuTab::kHost, .field = MenuField::kPort, .action = false},
+          {
+              .tab = MenuTab::kHost,
+              .field = MenuField::kPassword,
+              .action = false,
+          },
+          {.tab = MenuTab::kHost, .field = MenuField::kNone, .action = true},
+      },
+  };
+  static constexpr std::array<MenuFocusItem, 8> k_join_chain{
+      {
+          k_tabs[0],
+          k_tabs[1],
+          k_tabs[2],
+          {
+              .tab = MenuTab::kJoin,
+              .field = MenuField::kAddress,
+              .action = false,
+          },
+          {.tab = MenuTab::kJoin, .field = MenuField::kPort, .action = false},
+          {.tab = MenuTab::kJoin, .field = MenuField::kName, .action = false},
+          {
+              .tab = MenuTab::kJoin,
+              .field = MenuField::kPassword,
+              .action = false,
+          },
+          {.tab = MenuTab::kJoin, .field = MenuField::kNone, .action = true},
+      },
+  };
+  static constexpr std::array<MenuFocusItem, 4> k_editor_chain{
+      {
+          k_tabs[0],
+          k_tabs[1],
+          k_tabs[2],
+          {.tab = MenuTab::kEditor, .field = MenuField::kNone, .action = true},
+      },
+  };
   switch (tab) {
     case MenuTab::kHost:
-      return kHostChain;
+      return k_host_chain;
     case MenuTab::kJoin:
-      return kJoinChain;
+      return k_join_chain;
     case MenuTab::kEditor:
       break;
   }
-  return kEditorChain;
+  return k_editor_chain;
 }
 
 auto MenuFocusIndexOf(MenuTab tab, MenuField field) -> int {

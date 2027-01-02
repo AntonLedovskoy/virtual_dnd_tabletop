@@ -14,13 +14,11 @@
 
 namespace dnd {
 namespace {
-
 [[nodiscard]] auto PointInRect(const SDL_FRect& rect, float x, float y)
     -> bool {
   return x >= rect.x && x < rect.x + rect.w && y >= rect.y &&
          y < rect.y + rect.h;
 }
-
 }  // namespace
 
 // Какой виджет меню под точкой (пиксельные координаты события, та же
@@ -99,7 +97,6 @@ auto MenuWidgetOfFocus(int focus, MenuTab tab) -> MenuWidget {
 }
 
 namespace {
-
 [[nodiscard]] auto ButtonVisualOf(
     const std::array<ButtonState, kMenuWidgetCount>& buttons, MenuWidget widget)
     -> ButtonVisual {
@@ -154,25 +151,47 @@ auto DrawRowHighlight(SDL_Renderer* renderer, const SDL_FRect& rect,
 }
 
 constexpr SDL_Color kBackground{
-    .r = 0x18, .g = 0x18, .b = 0x20, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x18,
+    .g = 0x18,
+    .b = 0x20,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kPanel{
-    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x0c,
+    .g = 0x0c,
+    .b = 0x12,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kBorder{
-    .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x3a,
+    .g = 0x3a,
+    .b = 0x48,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kActive{
-    .r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x6c,
+    .g = 0xa8,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kText{
-    .r = 0xdc, .g = 0xdc, .b = 0xe4, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xdc,
+    .g = 0xdc,
+    .b = 0xe4,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kHint{
-    .r = 0x80, .g = 0x80, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
-constexpr SDL_Color kButton{
-    .r = 0x50, .g = 0x7a, .b = 0xc8, .a = SDL_ALPHA_OPAQUE};
-constexpr SDL_Color kButtonDisabled{
-    .r = 0x32, .g = 0x32, .b = 0x40, .a = SDL_ALPHA_OPAQUE};
-constexpr SDL_Color kButtonText{
-    .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x80,
+    .g = 0x80,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kError{
-    .r = 0xff, .g = 0x90, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xff,
+    .g = 0x90,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
 constexpr float kPanelWidth = 640.0F;
 constexpr float kPanelHeight = 660.0F;
@@ -212,10 +231,12 @@ auto DrawField(SDL_Renderer* renderer, TextRenderer* text,
                TextFieldCache& cache, const SDL_FRect& rect,
                std::string_view label, TextFieldState& field, bool password,
                bool hovered, double now) -> void {
-  DrawFieldWidget(
-      renderer, text, cache, rect, &field, {}, now,
-      TextFieldWidgetOptions{
-          .hovered = hovered, .password = password, .label = label});
+  DrawFieldWidget(renderer, text, cache, rect, &field, {}, now,
+                  TextFieldWidgetOptions{
+                      .hovered = hovered,
+                      .password = password,
+                      .label = label,
+                  });
 }
 
 // Модальный диалог поверх меню: версии сторон, вердикт и кнопки. Рисуется
@@ -242,8 +263,8 @@ auto DrawMismatch(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(mismatch.latest, left, y, kHint, width);
   y += line_step + 8.0F;
   text->DrawWrapped(mismatch.advice, left, y, kHint, width);
-  text->Draw(std::string(strings::kMismatchHint), left,
-             layout.mismatch_action.y - 28.0F, kHint, width);
+  text->Draw(strings::kMismatchHint, left, layout.mismatch_action.y - 28.0F,
+             kHint, width);
 
   DrawButton(renderer, text, layout.mismatch_close, mismatch.close,
              ButtonVisualOf(buttons, MenuWidget::kMismatchClose), false, false);
@@ -269,7 +290,7 @@ auto DrawPartyDialog(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(strings::kPartyDialogTitle, left, y, kText, width);
   y += 32.0F;
   text->DrawWrapped(strings::kPartyDialogBody, left, y, kHint, width);
-  text->Draw(std::string(strings::kPartyDialogHint), left,
+  text->Draw(strings::kPartyDialogHint, left,
              layout.party_accept_button.y - 28.0F, kHint, width);
   const auto draw_button = [&](const SDL_FRect& rect, std::string_view label,
                                PartyDialogButton which) -> void {
@@ -282,7 +303,6 @@ auto DrawPartyDialog(SDL_Renderer* renderer, TextRenderer* text,
   draw_button(layout.party_new_button, strings::kPartyDialogNew,
               PartyDialogButton::kNewParty);
 }
-
 }  // namespace
 
 auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
@@ -306,12 +326,18 @@ auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
   constexpr float dismiss_width = 80.0F;
   constexpr float action_width = 248.0F;
   constexpr float banner_padding = 6.0F;
-  layout.update_dismiss =
-      SDL_FRect{field_x + field_width - banner_padding - dismiss_width,
-                panel_y + 39.0F, dismiss_width, button_height};
-  layout.update_action =
-      SDL_FRect{layout.update_dismiss.x - 8.0F - action_width, panel_y + 39.0F,
-                action_width, button_height};
+  layout.update_dismiss = SDL_FRect{
+      field_x + field_width - banner_padding - dismiss_width,
+      panel_y + 39.0F,
+      dismiss_width,
+      button_height,
+  };
+  layout.update_action = SDL_FRect{
+      layout.update_dismiss.x - 8.0F - action_width,
+      panel_y + 39.0F,
+      action_width,
+      button_height,
+  };
   // Диалог версий стоит по центру окна: он модальный и не зависит от вкладки.
   const float mismatch_x =
       (static_cast<float>(window_width) - kMismatchWidth) / 2.0F;
@@ -319,14 +345,18 @@ auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
       (static_cast<float>(window_height) - kMismatchHeight) / 2.0F;
   layout.mismatch_panel =
       SDL_FRect{mismatch_x, mismatch_y, kMismatchWidth, kMismatchHeight};
-  layout.mismatch_action =
-      SDL_FRect{mismatch_x + 20.0F,
-                mismatch_y + kMismatchHeight - 20.0F - kMismatchButtonHeight,
-                280.0F, kMismatchButtonHeight};
-  layout.mismatch_close =
-      SDL_FRect{mismatch_x + kMismatchWidth - 20.0F - 160.0F,
-                mismatch_y + kMismatchHeight - 20.0F - kMismatchButtonHeight,
-                160.0F, kMismatchButtonHeight};
+  layout.mismatch_action = SDL_FRect{
+      mismatch_x + 20.0F,
+      mismatch_y + kMismatchHeight - 20.0F - kMismatchButtonHeight,
+      280.0F,
+      kMismatchButtonHeight,
+  };
+  layout.mismatch_close = SDL_FRect{
+      mismatch_x + kMismatchWidth - 20.0F - 160.0F,
+      mismatch_y + kMismatchHeight - 20.0F - kMismatchButtonHeight,
+      160.0F,
+      kMismatchButtonHeight,
+  };
   // Диалог партии тоже по центру окна: он модальный и не зависит от вкладки.
   const float party_x =
       (static_cast<float>(window_width) - kPartyDialogWidth) / 2.0F;
@@ -339,12 +369,18 @@ auto ComputeMenuLayout(int window_width, int window_height, MenuTab tab)
       (kPartyDialogWidth - 40.0F - party_button_gap) / 2.0F;
   const float party_button_y =
       party_y + kPartyDialogHeight - 20.0F - kPartyDialogButtonHeight;
-  layout.party_accept_button =
-      SDL_FRect{party_x + 20.0F, party_button_y, party_button_width,
-                kPartyDialogButtonHeight};
-  layout.party_new_button =
-      SDL_FRect{party_x + 20.0F + party_button_width + party_button_gap,
-                party_button_y, party_button_width, kPartyDialogButtonHeight};
+  layout.party_accept_button = SDL_FRect{
+      party_x + 20.0F,
+      party_button_y,
+      party_button_width,
+      kPartyDialogButtonHeight,
+  };
+  layout.party_new_button = SDL_FRect{
+      party_x + 20.0F + party_button_width + party_button_gap,
+      party_button_y,
+      party_button_width,
+      kPartyDialogButtonHeight,
+  };
   if (tab == MenuTab::kEditor) {
     layout.action_button =
         SDL_FRect{field_x, panel_y + 200.0F, field_width, 50.0F};
@@ -415,8 +451,8 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
   DrawPanelBox(renderer, panel, kPanel, kBorder);
 
   const auto field_width = kPanelWidth - 80.0F;
-  text->Draw(std::string(strings::kMenuTitle), panel_x + 40.0F, panel_y + 8.0F,
-             kText, field_width);
+  text->Draw(strings::kMenuTitle, panel_x + 40.0F, panel_y + 8.0F, kText,
+             field_width);
   if (state.tab == MenuTab::kHost && !state.version.empty()) {
     const std::string version =
         std::string(strings::kVersionLabel) + state.version + " | " +
@@ -426,8 +462,8 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                panel_y + 8.0F, kHint);
   }
   if (!update.visible) {
-    text->Draw(std::string(strings::kMenuSubtitle), panel_x + 40.0F,
-               panel_y + 48.0F, kHint, field_width);
+    text->Draw(strings::kMenuSubtitle, panel_x + 40.0F, panel_y + 48.0F, kHint,
+               field_width);
   }
 
   const MenuLayout layout =
@@ -451,26 +487,24 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                false);
   }
 
-  DrawButton(renderer, text, layout.host_tab, std::string(strings::kHostTab),
+  DrawButton(renderer, text, layout.host_tab, strings::kHostTab,
              ButtonVisualOf(buttons, MenuWidget::kHostTab),
              state.tab == MenuTab::kHost,
              ButtonFocused(buttons, MenuWidget::kHostTab));
-  DrawButton(renderer, text, layout.join_tab, std::string(strings::kJoinTab),
+  DrawButton(renderer, text, layout.join_tab, strings::kJoinTab,
              ButtonVisualOf(buttons, MenuWidget::kJoinTab),
              state.tab == MenuTab::kJoin,
              ButtonFocused(buttons, MenuWidget::kJoinTab));
-  DrawButton(renderer, text, layout.editor_tab,
-             std::string(strings::kEditorTab),
+  DrawButton(renderer, text, layout.editor_tab, strings::kEditorTab,
              ButtonVisualOf(buttons, MenuWidget::kEditorTab),
              state.tab == MenuTab::kEditor,
              ButtonFocused(buttons, MenuWidget::kEditorTab));
 
   if (state.tab == MenuTab::kHost) {
-    DrawField(renderer, text, caches.port, layout.port_field,
-              std::string(strings::kPort), state.port, false,
-              hovered_field == MenuField::kPort, now);
+    DrawField(renderer, text, caches.port, layout.port_field, strings::kPort,
+              state.port, false, hovered_field == MenuField::kPort, now);
     DrawField(renderer, text, caches.password, layout.password_field,
-              std::string(strings::kPasswordOptional), state.password, true,
+              strings::kPasswordOptional, state.password, true,
               hovered_field == MenuField::kPassword, now);
     // Что именно начнётся по кнопке: файл кампании, активная сцена и размер.
     const std::string campaign =
@@ -493,7 +527,7 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                    std::to_string(state.scene_count),
                panel_x + 40.0F, layout.campaign_line.y + 22.0F, kText,
                field_width);
-    text->Draw(std::string(strings::kCampaignHint), panel_x + 40.0F,
+    text->Draw(strings::kCampaignHint, panel_x + 40.0F,
                layout.campaign_line.y + 46.0F, kHint, field_width);
     const bool mismatch = state.party_state == PartyState::kMismatch;
     // Плашка строки партии — только по самому тексту: подсказка под ней
@@ -513,19 +547,18 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                field_width);
   } else if (state.tab == MenuTab::kJoin) {
     DrawField(renderer, text, caches.address, layout.address_field,
-              std::string(strings::kAddress), state.address, false,
+              strings::kAddress, state.address, false,
               hovered_field == MenuField::kAddress, now);
-    DrawField(renderer, text, caches.port, layout.port_field,
-              std::string(strings::kPort), state.port, false,
-              hovered_field == MenuField::kPort, now);
+    DrawField(renderer, text, caches.port, layout.port_field, strings::kPort,
+              state.port, false, hovered_field == MenuField::kPort, now);
     DrawField(renderer, text, caches.name, layout.name_field,
-              std::string(strings::kPlayerName), state.name, false,
+              strings::kPlayerName, state.name, false,
               hovered_field == MenuField::kName, now);
     DrawField(renderer, text, caches.password, layout.password_field,
-              std::string(strings::kPassword), state.password, true,
+              strings::kPassword, state.password, true,
               hovered_field == MenuField::kPassword, now);
   } else {
-    text->DrawWrapped(std::string(strings::kEditorDescription), panel_x + 40.0F,
+    text->DrawWrapped(strings::kEditorDescription, panel_x + 40.0F,
                       panel_y + 160.0F, kText, field_width);
   }
 
@@ -553,10 +586,9 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
     text->Draw(addresses.empty() ? std::string(strings::kNoAddress) : addresses,
                value_x, status_y, kText, value_width);
     status_y += text->LineHeight() + 2.0F;
-    status_y =
-        text->DrawWrapped(std::string(strings::kFirewallHint), panel_x + 40.0F,
-                          status_y, kHint, field_width) +
-        8.0F;
+    status_y = text->DrawWrapped(strings::kFirewallHint, panel_x + 40.0F,
+                                 status_y, kHint, field_width) +
+               8.0F;
   }
 
   const std::string status =
@@ -567,7 +599,7 @@ auto DrawMenu(SDL_Renderer* renderer, TextRenderer* text, MenuState& state,
                         is_error ? kError : kHint, field_width);
 
   const float tab_hint_y = status_bottom + 10.0F;
-  text->Draw(std::string(strings::kTabHint), panel_x + 40.0F, tab_hint_y, kHint,
+  text->Draw(strings::kTabHint, panel_x + 40.0F, tab_hint_y, kHint,
              field_width);
 
   if (party_dialog != nullptr) {

@@ -250,11 +250,10 @@ auto ObscurementAt(const GridMap& map, Cell cell,
       continue;
     }
     const std::vector<Cell> cells = AoeCells(map, effect.aoe);
-    if (std::find(cells.begin(), cells.end(), cell) != cells.end()) {  // NOLINT(modernize-use-ranges)
-      if (static_cast<std::uint8_t>(effect.obscurement) >
-          static_cast<std::uint8_t>(result)) {
-        result = effect.obscurement;
-      }
+    if ((std::ranges::find(cells, cell) != cells.end()) &&
+        (static_cast<std::uint8_t>(effect.obscurement) >
+         static_cast<std::uint8_t>(result))) {
+      result = effect.obscurement;
     }
   }
   return result;

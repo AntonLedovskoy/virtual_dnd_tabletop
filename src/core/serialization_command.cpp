@@ -138,10 +138,11 @@ auto DecodeDamageCommand(ByteReader& reader) -> std::optional<Command> {
       !reader.Done()) {
     return std::nullopt;
   }
-  return Command{
-      DamageToken{.id = id,
-                  .amount = amount,
-                  .damage_type = static_cast<DamageType>(damage_type)}};
+  return Command{DamageToken{
+      .id = id,
+      .amount = amount,
+      .damage_type = static_cast<DamageType>(damage_type),
+  }};
 }
 
 auto DecodeHealCommand(ByteReader& reader) -> std::optional<Command> {
@@ -192,10 +193,11 @@ auto DecodeAoeDamageCommand(ByteReader& reader) -> std::optional<Command> {
       !reader.Done()) {
     return std::nullopt;
   }
-  return Command{
-      AoeDamage{.expression = std::move(expression),
-                .save_dc = save_dc,
-                .damage_type = static_cast<DamageType>(damage_type)}};
+  return Command{AoeDamage{
+      .expression = std::move(expression),
+      .save_dc = save_dc,
+      .damage_type = static_cast<DamageType>(damage_type),
+  }};
 }
 
 auto DecodeDeathSaveCommand(ByteReader& reader) -> std::optional<Command> {
@@ -222,12 +224,14 @@ auto DecodeAttackCommand(ByteReader& reader) -> std::optional<Command> {
       (flags & ~0xFU) != 0 || (flags & 0x3U) == 0x3U || !reader.Done()) {
     return std::nullopt;
   }
-  return Command{AttackToken{.attacker = attacker,
-                             .target = target,
-                             .advantage = (flags & 0x1U) != 0,
-                             .disadvantage = (flags & 0x2U) != 0,
-                             .reaction = (flags & 0x4U) != 0,
-                             .knockout = (flags & 0x8U) != 0}};
+  return Command{AttackToken{
+      .attacker = attacker,
+      .target = target,
+      .advantage = (flags & 0x1U) != 0,
+      .disadvantage = (flags & 0x2U) != 0,
+      .reaction = (flags & 0x4U) != 0,
+      .knockout = (flags & 0x8U) != 0,
+  }};
 }
 
 auto DecodeSetInspirationCommand(ByteReader& reader) -> std::optional<Command> {
@@ -258,10 +262,12 @@ auto DecodeUseTurnActionCommand(ByteReader& reader) -> std::optional<Command> {
       !reader.Done()) {
     return std::nullopt;
   }
-  return Command{UseTurnAction{.id = id,
-                               .kind = static_cast<TurnActionKind>(kind),
-                               .target = target,
-                               .dc = dc}};
+  return Command{UseTurnAction{
+      .id = id,
+      .kind = static_cast<TurnActionKind>(kind),
+      .target = target,
+      .dc = dc,
+  }};
 }
 
 auto DecodeSkillCheckCommand(ByteReader& reader) -> std::optional<Command> {
@@ -342,12 +348,14 @@ auto DecodeCastSpellCommand(ByteReader& reader) -> std::optional<Command> {
       slot_level > kMaxSpellLevel || !reader.Done()) {
     return std::nullopt;
   }
-  return Command{CastSpell{.token = token,
-                           .spell_index = spell_index,
-                           .slot_level = static_cast<int>(slot_level),
-                           .spell_id = std::move(spell_id),
-                           .target = target,
-                           .cell = Cell{.x = x, .y = y}}};
+  return Command{CastSpell{
+      .token = token,
+      .spell_index = spell_index,
+      .slot_level = static_cast<int>(slot_level),
+      .spell_id = std::move(spell_id),
+      .target = target,
+      .cell = Cell{.x = x, .y = y},
+  }};
 }
 
 auto DecodePingCommand(ByteReader& reader) -> std::optional<Command> {
@@ -359,21 +367,23 @@ auto DecodePingCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{PingAt{.cell = Cell{.x = x, .y = y}}};
 }
 
-auto DecodeStartEncounterCommand(ByteReader& reader) -> std::optional<Command> {
+auto DecodeStartEncounterCommand(const ByteReader& reader)
+    -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
   return Command{StartEncounter{}};
 }
 
-auto DecodeEndEncounterCommand(ByteReader& reader) -> std::optional<Command> {
+auto DecodeEndEncounterCommand(const ByteReader& reader)
+    -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
   return Command{EndEncounter{}};
 }
 
-auto DecodeNextTurnCommand(ByteReader& reader) -> std::optional<Command> {
+auto DecodeNextTurnCommand(const ByteReader& reader) -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
@@ -398,10 +408,12 @@ auto DecodeMoveCommand(ByteReader& reader) -> std::optional<Command> {
       (flags & ~0x3U) != 0 || (flags & 0x3U) == 0x3U || !reader.Done()) {
     return std::nullopt;
   }
-  return Command{MoveToken{.id = id,
-                           .target = cell,
-                           .crawl = (flags & 0x1U) != 0,
-                           .jump = (flags & 0x2U) != 0}};
+  return Command{MoveToken{
+      .id = id,
+      .target = cell,
+      .crawl = (flags & 0x1U) != 0,
+      .jump = (flags & 0x2U) != 0,
+  }};
 }
 
 auto DecodeSayCommand(ByteReader& reader) -> std::optional<Command> {
@@ -431,8 +443,10 @@ auto DecodeRollExpressionCommand(ByteReader& reader) -> std::optional<Command> {
       !reader.String(label, kMaxNotes) || !reader.Done()) {
     return std::nullopt;
   }
-  return Command{RollExpression{.expression = std::move(expression),
-                                .label = std::move(label)}};
+  return Command{RollExpression{
+      .expression = std::move(expression),
+      .label = std::move(label),
+  }};
 }
 
 auto DecodeAddCommand(ByteReader& reader) -> std::optional<Command> {
@@ -600,7 +614,8 @@ auto DecodeRevealAreaCommand(ByteReader& reader) -> std::optional<Command> {
   return Command{RevealArea{.cell = cell, .radius = static_cast<int>(radius)}};
 }
 
-auto DecodeClearRevealedCommand(ByteReader& reader) -> std::optional<Command> {
+auto DecodeClearRevealedCommand(const ByteReader& reader)
+    -> std::optional<Command> {
   if (!reader.Done()) {
     return std::nullopt;
   }
@@ -692,38 +707,42 @@ auto DecodeUpdateTokenSheetCommand(ByteReader& reader)
       !IsValidSaveMask(save_proficiency)) {
     return std::nullopt;
   }
-  return Command{
-      UpdateTokenSheet{.id = id,
-                       .ac = ac,
-                       .speed = speed,
-                       .notes = std::move(notes),
-                       .attack_bonus = attack_bonus,
-                       .save_bonus = save_bonus,
-                       .initiative_bonus = initiative_bonus,
-                       .damage = std::move(damage),
-                       .temp_hp = temp_hp,
-                       .hit_die = hit_die,
-                       .con_modifier = con_modifier,
-                       .max_hp = max_hp,
-                       .auto_hp = auto_hp != 0,
-                       .hit_dice_count = hit_dice_count,
-                       .attack_range = attack_range,
-                       .resist = resist,
-                       .vulnerable = vulnerable,
-                       .immune = immune,
-                       .swim_speed = swim_speed,
-                       .climb_speed = climb_speed,
-                       .darkvision_cells = darkvision_cells,
-                       .skill_bonus = skill_bonus,
-                       .skill_proficiency = skill_proficiency,
-                       .abilities = AbilityScores{.strength = strength,
-                                                  .dexterity = dexterity,
-                                                  .constitution = constitution,
-                                                  .intelligence = intelligence,
-                                                  .wisdom = wisdom,
-                                                  .charisma = charisma},
-                       .ability_mode = ability_mode != 0,
-                       .save_proficiency = save_proficiency}};
+  return Command{UpdateTokenSheet{
+      .id = id,
+      .ac = ac,
+      .speed = speed,
+      .notes = std::move(notes),
+      .attack_bonus = attack_bonus,
+      .save_bonus = save_bonus,
+      .initiative_bonus = initiative_bonus,
+      .damage = std::move(damage),
+      .temp_hp = temp_hp,
+      .hit_die = hit_die,
+      .con_modifier = con_modifier,
+      .max_hp = max_hp,
+      .auto_hp = auto_hp != 0,
+      .hit_dice_count = hit_dice_count,
+      .attack_range = attack_range,
+      .resist = resist,
+      .vulnerable = vulnerable,
+      .immune = immune,
+      .swim_speed = swim_speed,
+      .climb_speed = climb_speed,
+      .darkvision_cells = darkvision_cells,
+      .skill_bonus = skill_bonus,
+      .skill_proficiency = skill_proficiency,
+      .abilities =
+          AbilityScores{
+              .strength = strength,
+              .dexterity = dexterity,
+              .constitution = constitution,
+              .intelligence = intelligence,
+              .wisdom = wisdom,
+              .charisma = charisma,
+          },
+      .ability_mode = ability_mode != 0,
+      .save_proficiency = save_proficiency,
+  }};
 }
 
 auto DecodeSetTokenLightCommand(ByteReader& reader) -> std::optional<Command> {

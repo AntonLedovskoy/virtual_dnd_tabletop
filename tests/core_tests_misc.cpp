@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestUtf8() -> void {
@@ -109,7 +109,6 @@ auto TestUtf8() -> void {
   Expect(empty.empty(), "erase leaves an empty string empty");
 }
 
-
 auto TestPlayerNames() -> void {
   Expect(dnd::PlayerNameKey("Player") == "player",
          "ASCII names fold to lowercase");
@@ -134,7 +133,6 @@ auto TestPlayerNames() -> void {
   Expect(dnd::SamePlayerName("", ""), "empty names are equal");
   Expect(dnd::PlayerNameKey("DM") == "dm", "the reserved name folds too");
 }
-
 
 auto TestVersion() -> void {
   dnd::Version version;
@@ -170,7 +168,11 @@ auto TestVersion() -> void {
   const dnd::Version newer_minor{.major = 1, .minor = 3, .patch = 0};
   const dnd::Version newer_major{.major = 2, .minor = 0, .patch = 0};
   const dnd::Version dirty_same{
-      .major = 1, .minor = 2, .patch = 3, .dirty = true};
+      .major = 1,
+      .minor = 2,
+      .patch = 3,
+      .dirty = true,
+  };
   Expect(dnd::CompareVersion(older, older) == 0 &&
              dnd::CompareVersion(older, newer_patch) == -1 &&
              dnd::CompareVersion(newer_patch, older) == 1,
@@ -183,7 +185,6 @@ auto TestVersion() -> void {
   Expect(dnd::FormatVersion(dirty_same) == "1.2.3-dirty",
          "a developer build is formatted with -dirty");
 }
-
 
 auto TestUpdateManifest() -> void {
   const std::string json = R"json( {
@@ -275,11 +276,11 @@ auto TestUpdateManifest() -> void {
     std::string text = "[";
     for (int i = 0; i < count; ++i) {
       if (i > 0) {
-        text += ",";
+        text += ',';
       }
       text += entry("assets/f" + std::to_string(i) + ".bin", "f", "1");
     }
-    text += "]";
+    text += ']';
     return text;
   };
 
@@ -329,7 +330,6 @@ auto TestUpdateManifest() -> void {
   Expect(!dnd::IsSafeUpdatePath("assets\\x"), "a backslash is rejected");
   Expect(!dnd::IsSafeUpdatePath("assets/"), "a bare directory is rejected");
 }
-
 
 auto TestUpdateAssetPlan() -> void {
   const std::filesystem::path directory =
@@ -393,7 +393,6 @@ auto TestUpdateAssetPlan() -> void {
   std::filesystem::remove_all(directory, code);
 }
 
-
 auto TestUpdateAdvice() -> void {
   const auto make = [](int minor) -> dnd::Version {
     return dnd::Version{.major = 0, .minor = minor, .patch = 0};
@@ -430,7 +429,6 @@ auto TestUpdateAdvice() -> void {
   Expect(dnd::AdviseUpdate(dirty, current, current) == UpdateAdvice::kUpToDate,
          "dirty does not change the verdict");
 }
-
 
 auto TestStartupRecovery() -> void {
   using dnd::StartupAction;

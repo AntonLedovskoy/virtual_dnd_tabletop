@@ -188,11 +188,17 @@ auto TestCommandEventSerialization() -> void {
           std::get<dnd::SetTokenLight>(*set_light_decoded).dim_cells == 6,
       "token light command survives serialization");
 
-  const dnd::Event fog_changed{
-      dnd::FogChanged{.cells = {dnd::FogCell{.cell = CellAt(1, 1),
-                                             .visible = true,
-                                             .explored = true,
-                                             .light = 1}}}};
+  const dnd::Event fog_changed{dnd::FogChanged{
+      .cells =
+          {
+              dnd::FogCell{
+                  .cell = CellAt(1, 1),
+                  .visible = true,
+                  .explored = true,
+                  .light = 1,
+              },
+          },
+  }};
   const std::vector<std::uint8_t> fog_changed_bytes =
       dnd::EncodeEvent(fog_changed);
   const std::optional<dnd::Event> fog_changed_decoded =
@@ -206,7 +212,11 @@ auto TestCommandEventSerialization() -> void {
       "a fog delta carries the light of the cell");
 
   const dnd::Command attack_command{dnd::AttackToken{
-      .attacker = 4, .target = 7, .advantage = true, .reaction = true}};
+      .attacker = 4,
+      .target = 7,
+      .advantage = true,
+      .reaction = true,
+  }};
   const std::vector<std::uint8_t> attack_bytes =
       dnd::EncodeCommand(attack_command);
   const std::optional<dnd::Command> attack_decoded =
@@ -431,14 +441,18 @@ auto TestCommandEventSerialization() -> void {
       .immune = dnd::DamageTypeBit(dnd::DamageType::kPoison),
       .skill_bonus = 2,
       .skill_proficiency = dnd::SkillBit(dnd::Skill::kStealth),
-      .abilities = dnd::AbilityScores{.strength = 16,
-                                      .dexterity = 14,
-                                      .constitution = 12,
-                                      .intelligence = 10,
-                                      .wisdom = 8,
-                                      .charisma = 6},
+      .abilities =
+          dnd::AbilityScores{
+              .strength = 16,
+              .dexterity = 14,
+              .constitution = 12,
+              .intelligence = 10,
+              .wisdom = 8,
+              .charisma = 6,
+          },
       .ability_mode = true,
-      .save_proficiency = dnd::AbilitySaveBit(dnd::Ability::kDexterity)}};
+      .save_proficiency = dnd::AbilitySaveBit(dnd::Ability::kDexterity),
+  }};
   const std::vector<std::uint8_t> sheet_bytes =
       dnd::EncodeCommand(sheet_command);
   const std::optional<dnd::Command> sheet_decoded =
@@ -480,8 +494,12 @@ auto TestCommandEventSerialization() -> void {
 
   const dnd::Command combat_command{dnd::UpdateTokenCombat{
       .id = 4,
-      .conditions = {dnd::Condition{"сбит с ног"},
-                     dnd::Condition{"испуган", 60, 15, 2}}}};
+      .conditions =
+          {
+              dnd::Condition{"сбит с ног"},
+              dnd::Condition{"испуган", 60, 15, 2},
+          },
+  }};
   const std::vector<std::uint8_t> combat_bytes =
       dnd::EncodeCommand(combat_command);
   const std::optional<dnd::Command> combat_decoded =
@@ -503,7 +521,10 @@ auto TestCommandEventSerialization() -> void {
       "combat command with save DC and source survives serialization");
 
   const dnd::Command damage{dnd::DamageToken{
-      .id = 4, .amount = 7, .damage_type = dnd::DamageType::kFire}};
+      .id = 4,
+      .amount = 7,
+      .damage_type = dnd::DamageType::kFire,
+  }};
   const std::vector<std::uint8_t> damage_bytes = dnd::EncodeCommand(damage);
   const std::optional<dnd::Command> damage_decoded =
       dnd::DecodeCommand(damage_bytes.data(), damage_bytes.size());
@@ -525,10 +546,11 @@ auto TestCommandEventSerialization() -> void {
              std::get<dnd::HealToken>(*heal_decoded).amount == 3,
          "heal command survives serialization");
 
-  const dnd::Command aoe_damage{
-      dnd::AoeDamage{.expression = "2d6",
-                     .save_dc = 15,
-                     .damage_type = dnd::DamageType::kFire}};
+  const dnd::Command aoe_damage{dnd::AoeDamage{
+      .expression = "2d6",
+      .save_dc = 15,
+      .damage_type = dnd::DamageType::kFire,
+  }};
   const std::vector<std::uint8_t> aoe_damage_bytes =
       dnd::EncodeCommand(aoe_damage);
   const std::optional<dnd::Command> aoe_damage_decoded =
@@ -593,7 +615,11 @@ auto TestCommandEventSerialization() -> void {
          "fall command survives serialization");
 
   const dnd::Command jump{dnd::MoveToken{
-      .id = 3, .target = CellAt(2, 2), .crawl = false, .jump = true}};
+      .id = 3,
+      .target = CellAt(2, 2),
+      .crawl = false,
+      .jump = true,
+  }};
   const std::vector<std::uint8_t> jump_bytes = dnd::EncodeCommand(jump);
   const std::optional<dnd::Command> jump_decoded =
       dnd::DecodeCommand(jump_bytes.data(), jump_bytes.size());
@@ -613,35 +639,38 @@ auto TestCommandEventSerialization() -> void {
          "advance time command survives serialization");
 
   const dnd::Event updated{dnd::TokenUpdated{
-      .token = dnd::Token{.id = 3,
-                          .name = "orc",
-                          .owner = "dm",
-                          .hp = 2,
-                          .max_hp = 9,
-                          .temp_hp = 3,
-                          .hit_die = 12,
-                          .con_modifier = -1,
-                          .hit_dice_spent = 2,
-                          .initiative = 11,
-                          .ac = 14,
-                          .speed = 12,
-                          .notes = "Дубина: +4, 1d8+2",
-                          .attack_bonus = 4,
-                          .save_bonus = 1,
-                          .damage = "1d8+2",
-                          .conditions = {dnd::Condition{"оглушён", 2, 13}},
-                          .xp = 1200,
-                          .movement_used = 5,
-                          .death_save_successes = 1,
-                          .death_save_failures = 2,
-                          .kind = dnd::TokenKind::kMonster,
-                          .color = 0x46A864U,
-                          .cell = CellAt(1, 1),
-                          .action_used = true,
-                          .reaction_used = true,
-                          .movement_bonus = 6,
-                          .disengaged = true,
-                          .dodging = true},
+      .token =
+          dnd::Token{
+              .id = 3,
+              .name = "orc",
+              .owner = "dm",
+              .hp = 2,
+              .max_hp = 9,
+              .temp_hp = 3,
+              .hit_die = 12,
+              .con_modifier = -1,
+              .hit_dice_spent = 2,
+              .initiative = 11,
+              .ac = 14,
+              .speed = 12,
+              .notes = "Дубина: +4, 1d8+2",
+              .attack_bonus = 4,
+              .save_bonus = 1,
+              .damage = "1d8+2",
+              .conditions = {dnd::Condition{"оглушён", 2, 13}},
+              .xp = 1200,
+              .movement_used = 5,
+              .death_save_successes = 1,
+              .death_save_failures = 2,
+              .kind = dnd::TokenKind::kMonster,
+              .color = 0x46A864U,
+              .cell = CellAt(1, 1),
+              .action_used = true,
+              .reaction_used = true,
+              .movement_bonus = 6,
+              .disengaged = true,
+              .dodging = true,
+          },
   }};
   const std::vector<std::uint8_t> updated_bytes = dnd::EncodeEvent(updated);
   const std::optional<dnd::Event> updated_decoded =
@@ -740,13 +769,16 @@ auto TestCommandEventSerialization() -> void {
                   .encounter.turn_index == 1,
       "encounter event survives serialization");
 
-  const dnd::Command place_aoe{dnd::SetAoe{.aoe = dnd::AoeTemplate{
-                                               .shape = dnd::AoeShape::kLine,
-                                               .origin = CellAt(3, 5),
-                                               .direction = 2,
-                                               .radius = 6,
-                                               .width = 5,
-                                           }}};
+  const dnd::Command place_aoe{dnd::SetAoe{
+      .aoe =
+          dnd::AoeTemplate{
+              .shape = dnd::AoeShape::kLine,
+              .origin = CellAt(3, 5),
+              .direction = 2,
+              .radius = 6,
+              .width = 5,
+          },
+  }};
   const std::vector<std::uint8_t> place_aoe_bytes =
       dnd::EncodeCommand(place_aoe);
   const std::optional<dnd::Command> place_aoe_decoded =

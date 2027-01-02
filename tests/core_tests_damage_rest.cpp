@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestDamageHealRest() -> void {
@@ -81,25 +81,31 @@ auto TestDamageHealRest() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 20,
-                         .max_hp = 20,
-                         .temp_hp = 5,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "mage",
-                         .owner = "bob",
-                         .hp = 0,
-                         .max_hp = 10,
-                         .conditions = {dnd::Condition{"без сознания"},
-                                        dnd::Condition{"отравлен"},
-                                        dnd::Condition{"испуган",
-                                                       dnd::kSecondsPerHour}},
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .temp_hp = 5,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "mage",
+                  .owner = "bob",
+                  .hp = 0,
+                  .max_hp = 10,
+                  .conditions =
+                      {
+                          dnd::Condition{"без сознания"},
+                          dnd::Condition{"отравлен"},
+                          dnd::Condition{"испуган", dnd::kSecondsPerHour},
+                      },
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -173,9 +179,13 @@ auto TestDamageHealRest() -> void {
              .HandleCommand(
                  dnd::UpdateTokenCombat{
                      .id = 2,
-                     .conditions = {dnd::Condition{"отравлен"},
-                                    dnd::Condition{"истощение"},
-                                    dnd::Condition{"истощение"}}},
+                     .conditions =
+                         {
+                             dnd::Condition{"отравлен"},
+                             dnd::Condition{"истощение"},
+                             dnd::Condition{"истощение"},
+                         },
+                 },
                  "", true)
              .accepted,
          "the DM sets conditions on the character");
@@ -232,35 +242,38 @@ auto TestDamageHealRest() -> void {
          "long rest does not revive the dead");
 }
 
-
 auto TestShortRestHitDice() -> void {
   const dnd::GridMap map(6, 6);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 3,
-                         .max_hp = 200,
-                         .hit_die = 12,
-                         .con_modifier = 4,
-                         .xp = 900,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 3,
+                  .max_hp = 200,
+                  .hit_die = 12,
+                  .con_modifier = 4,
+                  .xp = 900,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
               // Слабый модификатор Телосложения: кость не может вылечить
               // меньше 1 HP, даже когда бросок ниже нуля.
-              dnd::Token{.id = 2,
-                         .name = "frail",
-                         .owner = "bob",
-                         .hp = 1,
-                         .max_hp = 100,
-                         .hit_die = 6,
-                         .con_modifier = -5,
-                         .xp = 900,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 2,
+                  .name = "frail",
+                  .owner = "bob",
+                  .hp = 1,
+                  .max_hp = 100,
+                  .hit_die = 6,
+                  .con_modifier = -5,
+                  .xp = 900,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -294,30 +307,33 @@ auto TestShortRestHitDice() -> void {
          "a long rest restores the frail hero too");
 }
 
-
 auto TestRestChoicesAndClock() -> void {
   const dnd::GridMap map(8, 8);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 1,
-                         .max_hp = 100,
-                         .hit_die = 8,
-                         .con_modifier = 2,
-                         .xp = 6500,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "downed",
-                         .owner = "bob",
-                         .hp = 1,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 1,
+                  .max_hp = 100,
+                  .hit_die = 8,
+                  .con_modifier = 2,
+                  .xp = 6500,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "downed",
+                  .owner = "bob",
+                  .hp = 1,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -393,7 +409,6 @@ auto TestRestChoicesAndClock() -> void {
          "a party lying at zero hp cannot rest");
 }
 
-
 auto TestConcentration() -> void {
   Expect(dnd::ConcentrationDc(5) == 10 && dnd::ConcentrationDc(20) == 10 &&
              dnd::ConcentrationDc(21) == 10 && dnd::ConcentrationDc(100) == 30,
@@ -402,15 +417,17 @@ auto TestConcentration() -> void {
   const dnd::GridMap map(8, 8);
   const auto concentrator = [](dnd::TokenId id, const char* name, int hp,
                                int save_bonus, int x, int y) -> dnd::Token {
-    return dnd::Token{.id = id,
-                      .name = name,
-                      .owner = name,
-                      .hp = hp,
-                      .max_hp = 10,
-                      .save_bonus = save_bonus,
-                      .conditions = {dnd::Condition{"концентрация"}},
-                      .kind = dnd::TokenKind::kPlayer,
-                      .cell = CellAt(x, y)};
+    return dnd::Token{
+        .id = id,
+        .name = name,
+        .owner = name,
+        .hp = hp,
+        .max_hp = 10,
+        .save_bonus = save_bonus,
+        .conditions = {dnd::Condition{"концентрация"}},
+        .kind = dnd::TokenKind::kPlayer,
+        .cell = CellAt(x, y),
+    };
   };
   const dnd::GameSnapshot snapshot{
       .map = map,
@@ -468,8 +485,12 @@ auto TestConcentration() -> void {
              .HandleCommand(
                  dnd::UpdateTokenCombat{
                      .id = 5,
-                     .conditions = {dnd::Condition{"концентрация"},
-                                    dnd::Condition{"оглушён"}}},
+                     .conditions =
+                         {
+                             dnd::Condition{"концентрация"},
+                             dnd::Condition{"оглушён"},
+                         },
+                 },
                  "", true)
              .accepted,
          "the DM can apply an incapacitating condition");
@@ -478,7 +499,6 @@ auto TestConcentration() -> void {
              !HasCondition(stunned, dnd::kConcentration),
          "incapacitation breaks concentration");
 }
-
 
 auto TestAttack() -> void {
   const dnd::AttackCheck critical = dnd::CheckAttack(20, -100, 1000);
@@ -506,32 +526,38 @@ auto TestAttack() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 30,
-                         .max_hp = 30,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .hp = 100000,
-                         .max_hp = 100000,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 2)},
-              dnd::Token{.id = 3,
-                         .name = "hidden",
-                         .owner = "dm",
-                         .hp = 10,
-                         .max_hp = 10,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(6, 6)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 30,
+                  .max_hp = 30,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .hp = 100000,
+                  .max_hp = 100000,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 2),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "hidden",
+                  .owner = "dm",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(6, 6),
+              },
           },
       .next_token_id = 4,
   };
@@ -558,23 +584,30 @@ auto TestAttack() -> void {
   water_map.SetTerrain(CellAt(2, 0), dnd::Terrain::kWater);
   const dnd::GameSnapshot water_snapshot{
       .map = water_map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "archer",
-                            .owner = "alice",
-                            .hp = 10,
-                            .max_hp = 10,
-                            .ac = 12,
-                            .attack_range = 2,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)},
-                 dnd::Token{.id = 2,
-                            .name = "goblin",
-                            .owner = "dm",
-                            .hp = 10,
-                            .max_hp = 10,
-                            .ac = 10,
-                            .kind = dnd::TokenKind::kMonster,
-                            .cell = CellAt(3, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "archer",
+                  .owner = "alice",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .ac = 12,
+                  .attack_range = 2,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(3, 0),
+              },
+          },
       .next_token_id = 3,
   };
   dnd::GameServer water_server(water_snapshot, 6, 29);
@@ -584,11 +617,14 @@ auto TestAttack() -> void {
              .accepted,
          "lava and water block movement but not attacks across them");
   Expect(!server
-              .HandleCommand(dnd::AttackToken{.attacker = 1,
-                                              .target = 2,
-                                              .advantage = true,
-                                              .disadvantage = true},
-                             "alice", false)
+              .HandleCommand(
+                  dnd::AttackToken{
+                      .attacker = 1,
+                      .target = 2,
+                      .advantage = true,
+                      .disadvantage = true,
+                  },
+                  "alice", false)
               .accepted,
          "advantage and disadvantage together are rejected");
 
@@ -598,12 +634,14 @@ auto TestAttack() -> void {
   const auto run_attack = [&server](bool advantage, bool disadvantage,
                                     std::string_view mode_word) -> bool {
     const int hp_before = TokenOf(server.State(), 2).hp;
-    const dnd::CommandOutcome outcome =
-        server.HandleCommand(dnd::AttackToken{.attacker = 1,
-                                              .target = 2,
-                                              .advantage = advantage,
-                                              .disadvantage = disadvantage},
-                             "alice", false);
+    const dnd::CommandOutcome outcome = server.HandleCommand(
+        dnd::AttackToken{
+            .attacker = 1,
+            .target = 2,
+            .advantage = advantage,
+            .disadvantage = disadvantage,
+        },
+        "alice", false);
     if (!outcome.accepted) {
       return false;
     }
@@ -640,7 +678,6 @@ auto TestAttack() -> void {
   Expect(saw_hit, "a long series of attacks lands at least once");
 }
 
-
 auto TestMeleeReach() -> void {
   Expect(dnd::AttackReachCells(0) == 1, "melee reaches one cell");
   Expect(dnd::AttackReachCells(2) == 4,
@@ -656,59 +693,71 @@ auto TestMeleeReach() -> void {
       .map = dnd::GridMap(12, 12),
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "ogre",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "far",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(0, 2)},
-              dnd::Token{.id = 3,
-                         .name = "near",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 4,
-                         .name = "archer",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .attack_range = 2,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(4, 4)},
-              dnd::Token{.id = 5,
-                         .name = "long shot",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(8, 4)},
-              dnd::Token{.id = 6,
-                         .name = "too far",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(9, 4)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "ogre",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "far",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(0, 2),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "near",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 4,
+                  .name = "archer",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .attack_range = 2,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(4, 4),
+              },
+              dnd::Token{
+                  .id = 5,
+                  .name = "long shot",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(8, 4),
+              },
+              dnd::Token{
+                  .id = 6,
+                  .name = "too far",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(9, 4),
+              },
           },
       .next_token_id = 7,
   };

@@ -67,8 +67,7 @@ auto DrawInitiativePanel(SDL_Renderer* renderer, TextRenderer* text,
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
   const auto text_x = panel_x + static_cast<float>(kPanelPadding);
-  const auto max_text_width =
-      static_cast<float>(kInitiativePanelWidth - (2 * kPanelPadding));
+  const auto max_text_width = kInitiativePanelWidth - (2 * kPanelPadding);
   auto y = panel_top + static_cast<float>(kPanelPadding);
   const std::string title = encounter.active
                                 ? std::string(strings::kInitiative) + " — " +
@@ -93,7 +92,7 @@ auto DrawInitiativePanel(SDL_Renderer* renderer, TextRenderer* text,
   }
 }
 
-auto InitiativeTokenAt(SDL_Renderer* renderer, TextRenderer* text,
+auto InitiativeTokenAt(SDL_Renderer* renderer, const TextRenderer* text,
                        const std::vector<Token>& tokens,
                        const Encounter& encounter, float px, float py)
     -> TokenId {
@@ -118,7 +117,7 @@ auto InitiativeTokenAt(SDL_Renderer* renderer, TextRenderer* text,
   const int rows =
       std::min<int>(kInitiativeMaxRows, static_cast<int>(sorted.size()));
   const auto first_row_y =
-      static_cast<float>(kInitiativePanelTop + kPanelPadding + line_height);
+      kInitiativePanelTop + kPanelPadding + static_cast<float>(line_height);
   if (py < first_row_y) {
     return 0;
   }
@@ -158,8 +157,7 @@ auto DrawCombatPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto left = x + 30.0F;
   const auto content_width = width - 60.0F;
   auto cursor_y = y + 18.0F;
-  text->Draw(std::string(strings::kCombatTitle), left, cursor_y, kAuthorText,
-             content_width);
+  text->Draw(strings::kCombatTitle, left, cursor_y, kAuthorText, content_width);
   cursor_y += text->LineHeight() + 6.0F;
   const std::string count = std::string(strings::kCombatRoundPrefix) +
                             std::to_string(encounter.round) +
@@ -202,8 +200,8 @@ auto DrawCombatPanel(SDL_Renderer* renderer, TextRenderer* text,
                content_width);
     cursor_y += line_step;
   }
-  text->DrawWrapped(std::string(strings::kCombatHint), left, y + height - 34.0F,
-                    kHintText, content_width);
+  text->DrawWrapped(strings::kCombatHint, left, y + height - 34.0F, kHintText,
+                    content_width);
 }
 
 }  // namespace dnd

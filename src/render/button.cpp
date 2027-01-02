@@ -10,27 +10,71 @@ namespace {
 
 // Палитра кнопок — та же семья, что у панелей и полей меню (menu_renderer).
 constexpr SDL_Color kButtonIdleFill{
-    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x0c,
+    .g = 0x0c,
+    .b = 0x12,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonHoverFill{
-    .r = 0x26, .g = 0x26, .b = 0x32, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x26,
+    .g = 0x26,
+    .b = 0x32,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonPressedFill{
-    .r = 0x1e, .g = 0x1e, .b = 0x28, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x1e,
+    .g = 0x1e,
+    .b = 0x28,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonDisabledFill{
-    .r = 0x32, .g = 0x32, .b = 0x40, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x32,
+    .g = 0x32,
+    .b = 0x40,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonActiveFill{
-    .r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x6c,
+    .g = 0xa8,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonActivePressedFill{
-    .r = 0x46, .g = 0x86, .b = 0xe0, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x46,
+    .g = 0x86,
+    .b = 0xe0,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonBorder{
-    .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x3a,
+    .g = 0x3a,
+    .b = 0x48,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonActiveBorder{
-    .r = 0x6c, .g = 0xa8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x6c,
+    .g = 0xa8,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonText{
-    .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xff,
+    .g = 0xff,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonIdleText{
-    .r = 0xdc, .g = 0xdc, .b = 0xe4, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xdc,
+    .g = 0xdc,
+    .b = 0xe4,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kButtonDisabledText{
-    .r = 0x80, .g = 0x80, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x80,
+    .g = 0x80,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
 // Рамка одна для всех видов; активная вкладка и hover красят её цветом
 // активного состояния.

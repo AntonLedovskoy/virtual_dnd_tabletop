@@ -1,5 +1,3 @@
-#include "core/game_state.h"
-
 #include <algorithm>
 #include <iterator>
 #include <random>
@@ -9,6 +7,7 @@
 
 #include "core/abilities.h"
 #include "core/conditions.h"
+#include "core/game_state.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/movement.h"
@@ -73,11 +72,12 @@ auto GameState::RestParty(bool long_rest, std::mt19937& rng, int max_dice)
         token.death_save_successes != old_successes ||
         token.death_save_failures != old_failures ||
         token.conditions.size() != old_conditions) {
-      changed.push_back(
-          RestChange{.token = token,
-                     .dice_spent = token.hit_dice_spent - old_spent,
-                     .hp_restored = token.hp - old_hp,
-                     .exhaustion_removed = exhaustion_removed});
+      changed.push_back(RestChange{
+          .token = token,
+          .dice_spent = token.hit_dice_spent - old_spent,
+          .hp_restored = token.hp - old_hp,
+          .exhaustion_removed = exhaustion_removed,
+      });
     }
   }
   if (long_rest) {
@@ -88,7 +88,6 @@ auto GameState::RestParty(bool long_rest, std::mt19937& rng, int max_dice)
   return changed;
 }
 
-
 auto GameState::LongRestReadyInSeconds() const -> int {
   if (last_long_rest_seconds_ < 0) {
     return 0;
@@ -96,7 +95,6 @@ auto GameState::LongRestReadyInSeconds() const -> int {
   const int elapsed = std::max(0, game_time_seconds_ - last_long_rest_seconds_);
   return std::max(0, kLongRestCooldownSeconds - elapsed);
 }
-
 
 auto GameState::SetInitiative(TokenId id, int value) -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -110,7 +108,6 @@ auto GameState::SetInitiative(TokenId id, int value) -> std::optional<Token> {
   }
   return *token;
 }
-
 
 auto GameState::SetTokenOwner(TokenId id, std::string owner)
     -> std::optional<Token> {
@@ -127,7 +124,6 @@ auto GameState::SetTokenOwner(TokenId id, std::string owner)
   return *token;
 }
 
-
 auto GameState::RenameToken(TokenId id, std::string name)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -138,7 +134,6 @@ auto GameState::RenameToken(TokenId id, std::string name)
   return *token;
 }
 
-
 auto GameState::SetTokenMaxHp(TokenId id, int max_hp) -> std::optional<Token> {
   Token* token = FindToken(id);
   if (token == nullptr || token->auto_hp) {
@@ -148,7 +143,6 @@ auto GameState::SetTokenMaxHp(TokenId id, int max_hp) -> std::optional<Token> {
   token->hp = std::clamp(token->hp, 0, token->max_hp);
   return *token;
 }
-
 
 auto GameState::AddXp(TokenId id, int amount) -> std::optional<Token> {
   if (amount <= 0) {
@@ -168,7 +162,6 @@ auto GameState::AddXp(TokenId id, int amount) -> std::optional<Token> {
   return *token;
 }
 
-
 auto GameState::SetTokenColor(TokenId id, std::uint32_t color)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -178,7 +171,6 @@ auto GameState::SetTokenColor(TokenId id, std::uint32_t color)
   token->color = color & 0xFFFFFFU;
   return *token;
 }
-
 
 auto GameState::SetTokenPortrait(TokenId id, std::string portrait)
     -> std::optional<Token> {
@@ -192,7 +184,6 @@ auto GameState::SetTokenPortrait(TokenId id, std::string portrait)
   token->portrait = std::move(portrait);
   return *token;
 }
-
 
 auto GameState::UpdateTokenSheet(
     TokenId id, int ac, int speed, std::string notes, int attack_bonus,
@@ -242,7 +233,6 @@ auto GameState::UpdateTokenSheet(
   return *token;
 }
 
-
 auto GameState::SetTokenEquipment(TokenId id,
                                   std::vector<AttackProfile> attacks,
                                   int attack_index, ArmorProfile armor,
@@ -262,7 +252,6 @@ auto GameState::SetTokenEquipment(TokenId id,
   return *token;
 }
 
-
 auto GameState::SetEquipmentFlags(TokenId id, bool equip_used,
                                   bool loading_used) -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -273,7 +262,6 @@ auto GameState::SetEquipmentFlags(TokenId id, bool equip_used,
   token->loading_used = loading_used;
   return *token;
 }
-
 
 auto GameState::SetTokenAmmo(TokenId id, int ammo, int ammo_spent)
     -> std::optional<Token> {
@@ -286,7 +274,6 @@ auto GameState::SetTokenAmmo(TokenId id, int ammo, int ammo_spent)
   return *token;
 }
 
-
 auto GameState::SetTokenLight(TokenId id, int bright_cells, int dim_cells)
     -> std::optional<Token> {
   Token* token = FindToken(id);
@@ -297,7 +284,6 @@ auto GameState::SetTokenLight(TokenId id, int bright_cells, int dim_cells)
   token->light_dim_cells = std::max(token->light_bright_cells, dim_cells);
   return *token;
 }
-
 
 auto GameState::SetTokenSpells(TokenId id,
                                const std::vector<SpellProfile>& spells)
@@ -313,7 +299,7 @@ auto GameState::SetTokenSpells(TokenId id,
   for (const SpellProfile& candidate : spells) {
     if (const auto existing =
             std::find_if(token->spells.begin(),  // NOLINT(modernize-use-ranges)
-                         token->spells.end(),  // NOLINT(modernize-use-ranges)
+                         token->spells.end(),    // NOLINT(modernize-use-ranges)
                          [&candidate](const SpellProfile& known) -> bool {
                            return known.name == candidate.name;
                          });
@@ -324,7 +310,6 @@ auto GameState::SetTokenSpells(TokenId id,
   }
   return *token;
 }
-
 
 auto GameState::SetTokenSlots(TokenId id,
                               std::array<int, kMaxSpellSlots> slots_max,

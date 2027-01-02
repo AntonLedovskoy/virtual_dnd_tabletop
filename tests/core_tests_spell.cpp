@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,13 +72,15 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestSpellCatalog() -> void {
   const std::vector<dnd::SpellTemplate>& spells = dnd::DefaultSpells();
   const std::vector<std::string_view> ids = {
       "fire_bolt",   "ray_of_frost",  "mage_hand", "light", "magic_missile",
-      "cure_wounds", "burning_hands", "fireball",  "haste", "finger_of_death"};
+      "cure_wounds", "burning_hands", "fireball",  "haste", "finger_of_death",
+  };
   Expect(spells.size() == ids.size(), "the default catalog carries ten spells");
   for (const std::string_view id : ids) {
     const auto found = std::ranges::find_if(
@@ -133,15 +134,19 @@ auto TestSpellCatalog() -> void {
   Expect(spell_schema != schemas.end(), "the spell schema is registered");
 }
 
-
 auto TestSpellSlots() -> void {
   dnd::GameState state(dnd::GameSnapshot{
       .map = dnd::GridMap(8, 8),
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "wiz",
-                            .owner = "DM",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "wiz",
+                  .owner = "DM",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   });
 
@@ -168,9 +173,12 @@ auto TestSpellSlots() -> void {
   const std::vector<dnd::SpellProfile> book = {
       dnd::SpellProfile{.name = "Огненный снаряд", .level = 0, .cantrip = true},
       dnd::SpellProfile{
-          .name = "Огненный снаряд", .level = 0, .cantrip = true}};
-  const std::optional<dnd::Token> dedup =
-      state.SetTokenSpells(1, book);
+          .name = "Огненный снаряд",
+          .level = 0,
+          .cantrip = true,
+      },
+  };
+  const std::optional<dnd::Token> dedup = state.SetTokenSpells(1, book);
   Expect(dedup.has_value() && dedup->spells.size() == 1,
          "a duplicate spell name is not added twice");
 
@@ -184,37 +192,47 @@ auto TestSpellSlots() -> void {
          "a book above the spell limit is rejected");
 }
 
-
 auto TestSpellResolution() -> void {
   const dnd::GridMap map(8, 8);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "wiz",
-                            .owner = "DM",
-                            .hp = 10,
-                            .max_hp = 10,
-                            .ac = 10,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1),
-                            .spells = {dnd::SpellProfile{
-                                .name = "Огненный снаряд",
-                                .level = 0,
-                                .range_cells = 6,
-                                .damage = "1d10",
-                                .damage_type = dnd::DamageType::kFire,
-                                .attack_roll = true,
-                                .cantrip = true}},
-                            .slots_max = {1},
-                            .slots_used = {0}},
-                 dnd::Token{.id = 2,
-                            .name = "goblin",
-                            .owner = "DM",
-                            .hp = 5,
-                            .max_hp = 5,
-                            .ac = 1,
-                            .kind = dnd::TokenKind::kMonster,
-                            .cell = CellAt(10, 10)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "wiz",
+                  .owner = "DM",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+                  .spells =
+                      {
+                          dnd::SpellProfile{
+                              .name = "Огненный снаряд",
+                              .level = 0,
+                              .range_cells = 6,
+                              .damage = "1d10",
+                              .damage_type = dnd::DamageType::kFire,
+                              .attack_roll = true,
+                              .cantrip = true,
+                          },
+                      },
+                  .slots_max = {1},
+                  .slots_used = {0},
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "DM",
+                  .hp = 5,
+                  .max_hp = 5,
+                  .ac = 1,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(10, 10),
+              },
+          },
       .next_token_id = 3,
   };
   dnd::GameServer server(snapshot, 6, 9);
@@ -225,14 +243,20 @@ auto TestSpellResolution() -> void {
   Expect(!server
               .HandleCommand(
                   dnd::CastSpell{
-                      .token = 99, .spell_index = -1, .spell_id = "fire_bolt"},
+                      .token = 99,
+                      .spell_index = -1,
+                      .spell_id = "fire_bolt",
+                  },
                   "DM", true)
               .accepted,
          "casting from a missing token is rejected");
   Expect(!server
               .HandleCommand(
                   dnd::CastSpell{
-                      .token = 1, .spell_index = -1, .spell_id = "not_a_spell"},
+                      .token = 1,
+                      .spell_index = -1,
+                      .spell_id = "not_a_spell",
+                  },
                   "DM", true)
               .accepted,
          "an unknown spell id is rejected");
@@ -250,20 +274,25 @@ auto TestSpellResolution() -> void {
          "the added spell is stored as a profile copy");
 
   Expect(!server
-              .HandleCommand(dnd::CastSpell{.token = 1,
-                                            .spell_index = -1,
-                                            .slot_level = 1,
-                                            .spell_id = "fire_bolt"},
-                             "DM", true)
+              .HandleCommand(
+                  dnd::CastSpell{
+                      .token = 1,
+                      .spell_index = -1,
+                      .slot_level = 1,
+                      .spell_id = "fire_bolt",
+                  },
+                  "DM", true)
               .accepted,
          "a cantrip does not spend a slot above zero");
 
-  const dnd::CommandOutcome spent =
-      server.HandleCommand(dnd::CastSpell{.token = 1,
-                                          .spell_index = -1,
-                                          .slot_level = 1,
-                                          .spell_id = "cure_wounds"},
-                           "DM", true);
+  const dnd::CommandOutcome spent = server.HandleCommand(
+      dnd::CastSpell{
+          .token = 1,
+          .spell_index = -1,
+          .slot_level = 1,
+          .spell_id = "cure_wounds",
+      },
+      "DM", true);
   Expect(spent.accepted, "a level-one spell with a free slot is accepted");
   const std::optional<dnd::Token> after = TokenOf(server.State(), 1);
   Expect(after.has_value() && after->slots_used[0] == 1,
@@ -271,43 +300,55 @@ auto TestSpellResolution() -> void {
 
   const dnd::CommandOutcome no_target = server.HandleCommand(
       dnd::CastSpell{
-          .token = 1, .spell_index = 0, .slot_level = 0, .cell = CellAt(1, 1)},
+          .token = 1,
+          .spell_index = 0,
+          .slot_level = 0,
+          .cell = CellAt(1, 1),
+      },
       "DM", true);
   Expect(!no_target.accepted,
          "a cantrip with neither target nor area is refused");
 
-  const dnd::CommandOutcome too_far =
-      server.HandleCommand(dnd::CastSpell{.token = 1,
-                                          .spell_index = 0,
-                                          .slot_level = 0,
-                                          .target = 2,
-                                          .cell = CellAt(1, 1)},
-                           "DM", true);
+  const dnd::CommandOutcome too_far = server.HandleCommand(
+      dnd::CastSpell{
+          .token = 1,
+          .spell_index = 0,
+          .slot_level = 0,
+          .target = 2,
+          .cell = CellAt(1, 1),
+      },
+      "DM", true);
   // Гоблин на расстоянии 2 — в дистанции 6 клеток, поэтому берём дальнюю цель.
   dnd::Token far_target = TokenOf(server.State(), 2);
   far_target.cell = CellAt(10, 10);
   (void)far_target;
   Expect(!too_far.accepted, "range checks use the spell distance");
-  const dnd::CommandOutcome self =
-      server.HandleCommand(dnd::CastSpell{.token = 1,
-                                          .spell_index = 0,
-                                          .slot_level = 0,
-                                          .target = 1,
-                                          .cell = CellAt(1, 1)},
-                           "DM", true);
+  const dnd::CommandOutcome self = server.HandleCommand(
+      dnd::CastSpell{
+          .token = 1,
+          .spell_index = 0,
+          .slot_level = 0,
+          .target = 1,
+          .cell = CellAt(1, 1),
+      },
+      "DM", true);
   Expect(!self.accepted, "a cantrip cannot target the caster itself");
 }
-
 
 auto TestConcentrationSpell() -> void {
   const dnd::GridMap map(8, 8);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "wiz",
-                            .owner = "DM",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "wiz",
+                  .owner = "DM",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 6, 9);
@@ -322,7 +363,11 @@ auto TestConcentrationSpell() -> void {
          "haste is added to the book");
   const dnd::CommandOutcome first = server.HandleCommand(
       dnd::CastSpell{
-          .token = 1, .spell_index = -1, .slot_level = 0, .spell_id = "haste"},
+          .token = 1,
+          .spell_index = -1,
+          .slot_level = 0,
+          .spell_id = "haste",
+      },
       "DM", true);
   Expect(first.accepted, "the first haste is accepted");
   Expect(server.State().ActiveEffects().size() == 1,
@@ -333,42 +378,58 @@ auto TestConcentrationSpell() -> void {
 
   const dnd::CommandOutcome second = server.HandleCommand(
       dnd::CastSpell{
-          .token = 1, .spell_index = -1, .slot_level = 0, .spell_id = "haste"},
+          .token = 1,
+          .spell_index = -1,
+          .slot_level = 0,
+          .spell_id = "haste",
+      },
       "DM", true);
   Expect(second.accepted, "a second haste from the same caster is accepted");
   Expect(server.State().ActiveEffects().size() == 1,
          "one caster keeps a single concentration effect");
 }
 
-
 auto TestActiveEffect() -> void {
   const dnd::GridMap map(8, 8);
   dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "wiz",
-                            .owner = "DM",
-                            .hp = 10,
-                            .max_hp = 10,
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "wiz",
+                  .owner = "DM",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
-      .effects = {dnd::ActiveEffect{
-          .name = "Огненный шар",
-          .caster = 1,
-          .cell = CellAt(2, 2),
-          .aoe = dnd::AoeTemplate{.shape = dnd::AoeShape::kCircle,
-                                  .origin = CellAt(2, 2),
-                                  .radius = 2},
-          .damage = "8d6",
-          .damage_type = dnd::DamageType::kFire,
-          .save_dc = 14,
-          .save_ability = dnd::Ability::kDexterity,
-          .seconds = 6,
-          .concentration = false,
-          .obscurement = dnd::Obscurement::kHeavy,
-          .light_override =
-              static_cast<std::uint8_t>(dnd::LightLevel::kBright)}}};
+      .effects =
+          {
+              dnd::ActiveEffect{
+                  .name = "Огненный шар",
+                  .caster = 1,
+                  .cell = CellAt(2, 2),
+                  .aoe =
+                      dnd::AoeTemplate{
+                          .shape = dnd::AoeShape::kCircle,
+                          .origin = CellAt(2, 2),
+                          .radius = 2,
+                      },
+                  .damage = "8d6",
+                  .damage_type = dnd::DamageType::kFire,
+                  .save_dc = 14,
+                  .save_ability = dnd::Ability::kDexterity,
+                  .seconds = 6,
+                  .concentration = false,
+                  .obscurement = dnd::Obscurement::kHeavy,
+                  .light_override =
+                      static_cast<std::uint8_t>(dnd::LightLevel::kBright),
+              },
+          },
+  };
   const std::vector<std::uint8_t> bytes = dnd::EncodeSnapshot(snapshot);
   const std::optional<dnd::GameSnapshot> roundtrip =
       dnd::DecodeSnapshot(bytes.data(), bytes.size());
@@ -385,12 +446,19 @@ auto TestActiveEffect() -> void {
       "an older save version keeps no effects and no spellbook");
 
   dnd::GameState state(snapshot);
-  Expect(
-      state.AddActiveEffect(dnd::ActiveEffect{
-          .name = "Тьма", .caster = 2, .cell = CellAt(2, 2), .seconds = 120}),
-      "a manual DM effect is added");
   Expect(state.AddActiveEffect(dnd::ActiveEffect{
-             .name = "Тьма", .caster = 2, .cell = CellAt(2, 2), .seconds = 60}),
+             .name = "Тьма",
+             .caster = 2,
+             .cell = CellAt(2, 2),
+             .seconds = 120,
+         }),
+         "a manual DM effect is added");
+  Expect(state.AddActiveEffect(dnd::ActiveEffect{
+             .name = "Тьма",
+             .caster = 2,
+             .cell = CellAt(2, 2),
+             .seconds = 60,
+         }),
          "the same name and caster replace the effect");
   Expect(state.ActiveEffects().size() == 1,
          "active effects are unique by name and caster");
@@ -399,7 +467,11 @@ auto TestActiveEffect() -> void {
   Expect(state.ActiveEffects().empty(),
          "the caster has no active effects left");
   Expect(state.AddActiveEffect(dnd::ActiveEffect{
-             .name = "Свет", .caster = 0, .cell = CellAt(3, 3), .seconds = 5}),
+             .name = "Свет",
+             .caster = 0,
+             .cell = CellAt(3, 3),
+             .seconds = 5,
+         }),
          "a timed effect is stored with its seconds");
   state.RemoveActiveEffectsExpired(60);
   Expect(state.ActiveEffects().empty(),
@@ -415,13 +487,19 @@ auto TestActiveEffect() -> void {
   Expect(with_effect.levels[bright_index] ==
              static_cast<std::uint8_t>(dnd::LightLevel::kBright),
          "an effect light override paints its cell");
-  const std::vector<dnd::ActiveEffect> wall_effects = {dnd::ActiveEffect{
-      .cell = CellAt(0, 0),
-      .aoe = dnd::AoeTemplate{.shape = dnd::AoeShape::kLine,
-                              .origin = CellAt(0, 0),
-                              .radius = 6,
-                              .width = 1},
-      .light_override = static_cast<std::uint8_t>(dnd::LightLevel::kBright)}};
+  const std::vector<dnd::ActiveEffect> wall_effects = {
+      dnd::ActiveEffect{
+          .cell = CellAt(0, 0),
+          .aoe =
+              dnd::AoeTemplate{
+                  .shape = dnd::AoeShape::kLine,
+                  .origin = CellAt(0, 0),
+                  .radius = 6,
+                  .width = 1,
+              },
+          .light_override = static_cast<std::uint8_t>(dnd::LightLevel::kBright),
+      },
+  };
   const dnd::LightField through_wall =
       dnd::ComputeLightField(map, no_sources, wall_effects);
   const std::size_t behind_wall = static_cast<std::size_t>(6) *
@@ -448,12 +526,14 @@ auto TestActiveEffect() -> void {
              std::get<dnd::AddSpell>(*add_decoded).spell_id == "light",
          "the add-spell command carries its spell id");
 
-  const dnd::Command cast{dnd::CastSpell{.token = 1,
-                                         .spell_index = -1,
-                                         .slot_level = 0,
-                                         .spell_id = "fire_bolt",
-                                         .target = 0,
-                                         .cell = CellAt(1, 1)}};
+  const dnd::Command cast{dnd::CastSpell{
+      .token = 1,
+      .spell_index = -1,
+      .slot_level = 0,
+      .spell_id = "fire_bolt",
+      .target = 0,
+      .cell = CellAt(1, 1),
+  }};
   const std::vector<std::uint8_t> cast_bytes = dnd::EncodeCommand(cast);
   const std::optional<dnd::Command> cast_decoded =
       dnd::DecodeCommand(cast_bytes.data(), cast_bytes.size());

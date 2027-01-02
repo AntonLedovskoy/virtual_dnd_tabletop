@@ -52,8 +52,6 @@ inline auto TokenOf(const dnd::GameState& state, dnd::TokenId id)
   return token.value_or(dnd::Token{});
 }
 
-using dnd::HasCondition;
-
 inline auto FogVisibleAt(const dnd::FogSnapshot& fog, int x, int y) -> bool {
   return fog.visible[static_cast<std::size_t>(y) *
                          static_cast<std::size_t>(fog.width) +
@@ -86,7 +84,7 @@ inline auto ReadContentAsset(std::string_view file = "monsters.dndcontent")
   return {};
 }
 
-inline auto MinimalMonsterContent() -> std::string {
+inline auto MinimalMonsterContent() -> std::string_view {
   return "format = 1\n"
          "[monster x]\n"
          "name = X\n"
@@ -105,7 +103,7 @@ inline auto WriteVersionedFile(const std::filesystem::path& path,
     -> void {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   const auto write32 = [&out](std::uint32_t value) -> void {
-    for (int shift = 0; shift < 32; shift += 8) {
+    for (unsigned shift = 0; shift < 32; shift += 8) {
       out.put(static_cast<char>((value >> shift) & 0xFFU));
     }
   };
@@ -121,7 +119,7 @@ inline auto HexDigest(const dnd::Sha256Digest& digest) -> std::string {
   std::string text;
   text.reserve(digest.size() * 2);
   for (const std::uint8_t byte : digest) {
-    text.push_back(digits[byte >> 4]);
+    text.push_back(digits[byte >> 4U]);
     text.push_back(digits[byte & 0x0FU]);
   }
   return text;
@@ -140,8 +138,8 @@ inline auto FromHex(std::string_view text) -> std::vector<std::uint8_t> {
   std::vector<std::uint8_t> bytes;
   bytes.reserve(text.size() / 2);
   for (std::size_t i = 0; i + 1 < text.size(); i += 2) {
-    bytes.push_back(
-        static_cast<std::uint8_t>((digit(text[i]) << 4) | digit(text[i + 1])));
+    bytes.push_back(static_cast<std::uint8_t>(
+        (static_cast<unsigned>(digit(text[i])) << 4U) | digit(text[i + 1])));
   }
   return bytes;
 }
@@ -151,7 +149,7 @@ inline auto HexBytes(std::span<const std::uint8_t> bytes) -> std::string {
   std::string text;
   text.reserve(bytes.size() * 2);
   for (const std::uint8_t byte : bytes) {
-    text.push_back(digits[byte >> 4]);
+    text.push_back(digits[byte >> 4U]);
     text.push_back(digits[byte & 0x0FU]);
   }
   return text;

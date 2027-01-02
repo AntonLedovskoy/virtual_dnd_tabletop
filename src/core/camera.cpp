@@ -86,8 +86,10 @@ auto InitialFocusCell(const std::vector<Token>& tokens, const FogOfWar& fog,
   if (count == 0) {
     return std::nullopt;
   }
-  return Cell{.x = static_cast<int>(sum_x / count),
-              .y = static_cast<int>(sum_y / count)};
+  return Cell{
+      .x = static_cast<int>(sum_x / count),
+      .y = static_cast<int>(sum_y / count),
+  };
 }
 
 auto CameraCellAt(const Camera& camera, float screen_x, float screen_y)

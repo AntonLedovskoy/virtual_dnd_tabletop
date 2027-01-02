@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestGridMap() -> void {
@@ -175,7 +175,6 @@ auto TestGridMap() -> void {
          "a pit cuts the map without a detour");
 }
 
-
 auto TestCellPropsMovement() -> void {
   // Свойства клетки поверх рельефа: трудная местность не складывается,
   // дорога её отменяет, вода и лазание стоят как в правилах 2024.
@@ -237,7 +236,6 @@ auto TestCellPropsMovement() -> void {
          "difficult terrain doubles the first diagonal");
 }
 
-
 auto TestWalkThroughIncapacitated() -> void {
   // 2024: сквозь недееспособного врага пройти можно, сквозь живого — нет.
   const dnd::GridMap map(4, 1);
@@ -246,20 +244,24 @@ auto TestWalkThroughIncapacitated() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = dm,
-                         .hp = 10,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "downed",
-                         .owner = dm,
-                         .hp = 0,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = dm,
+                  .hp = 10,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "downed",
+                  .owner = dm,
+                  .hp = 0,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -281,7 +283,6 @@ auto TestWalkThroughIncapacitated() -> void {
               .accepted,
          "a living monster still blocks the path");
 }
-
 
 auto TestCover() -> void {
   dnd::GridMap map(6, 1);
@@ -314,7 +315,6 @@ auto TestCover() -> void {
          "a wall between attacker and target is full cover");
 }
 
-
 auto TestCreatureCover() -> void {
   // 2024: существо на линии даёт половину укрытия, стена — полное.
   const dnd::GridMap map(6, 1);
@@ -330,7 +330,6 @@ auto TestCreatureCover() -> void {
              dnd::CoverLevel::kNone,
          "a creature in the target cell gives no cover");
 }
-
 
 auto TestHazardsAndCurrent() -> void {
   dnd::GridMap map(4, 1);
@@ -352,14 +351,16 @@ auto TestHazardsAndCurrent() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .save_bonus = 100,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .save_bonus = 100,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
           },
       .next_token_id = 2,
   };
@@ -410,7 +411,6 @@ auto TestHazardsAndCurrent() -> void {
          "turn start repeats the hazard after its mark is cleared");
 }
 
-
 auto TestCurrentShift() -> void {
   dnd::GridMap map(3, 1);
   dnd::CellProps flow = map.PropsAt(CellAt(1, 0));
@@ -425,14 +425,16 @@ auto TestCurrentShift() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "swimmer",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .save_bonus = -100,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "swimmer",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .save_bonus = -100,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
           },
       .next_token_id = 2,
   };
@@ -451,14 +453,16 @@ auto TestCurrentShift() -> void {
       .map = open,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "swimmer",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .save_bonus = -100,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "swimmer",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .save_bonus = -100,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
           },
       .next_token_id = 2,
   };
@@ -471,7 +475,6 @@ auto TestCurrentShift() -> void {
   Expect(TokenOf(pushed_server.State(), 1).cell == CellAt(2, 0),
          "a failed check pushes the token along the current");
 }
-
 
 auto TestMoveRules() -> void {
   dnd::GridMap map(5, 5);

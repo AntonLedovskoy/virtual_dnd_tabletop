@@ -277,11 +277,11 @@ auto AttackRollModesFor(const Token& attacker, const Token& target,
     advantage();
   }
   // Дальнобойная атака: на дистанции и в 5 футах от другого противника.
-  if (attack_range_cells > 0) {
-    if (distance_cells > attack_range_cells || threatened) {
-      disadvantage();
-    }
+  if ((attack_range_cells > 0) &&
+      (distance_cells > attack_range_cells || threatened)) {
+    disadvantage();
   }
+
   return modes;
 }
 
@@ -319,9 +319,11 @@ auto IsAutoCriticalOnHit(const Token& target, int distance_cells) -> bool {
 }
 
 auto EffectiveDamageProfile(const Token& target) -> DamageProfile {
-  DamageProfile profile{.resist = target.resist,
-                        .vulnerable = target.vulnerable,
-                        .immune = target.immune};
+  DamageProfile profile{
+      .resist = target.resist,
+      .vulnerable = target.vulnerable,
+      .immune = target.immune,
+  };
   if (HasCondition(target, "окаменел")) {
     profile.resist |= kAllDamageTypes;
     profile.immune |= DamageTypeBit(DamageType::kPoison);

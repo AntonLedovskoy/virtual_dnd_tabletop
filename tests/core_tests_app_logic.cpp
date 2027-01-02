@@ -26,16 +26,6 @@
 
 namespace {
 
-auto ConditionByName(const std::vector<dnd::Condition>& draft,
-                     std::string_view name) -> std::optional<dnd::Condition> {
-  for (const dnd::Condition& condition : draft) {
-    if (condition.name == name) {
-      return condition;
-    }
-  }
-  return std::nullopt;
-}
-
 auto StandardIndex(std::string_view name) -> std::size_t {
   const auto& standard = dnd::DefaultConditions();
   for (std::size_t i = 0; i < standard.size(); ++i) {
@@ -169,14 +159,14 @@ auto TestInspectorSteps() -> void {
 
   // Скользкость: 0/10/15/20 по кругу в обе стороны.
   props = dnd::CellProps{};
-  const int forward[] = {10, 15, 20, 0};
+  const std::array<int, 4> forward = {10, 15, 20, 0};
   for (const int expected : forward) {
     dnd::StepInspectorValue(props, dnd::InspectorField::kSlippery, 1,
                             cover_side, cover_level, 4);
     Expect(props.slippery_dc == expected,
            "slippery dc steps forward 0/10/15/20");
   }
-  const int backward[] = {20, 15, 10, 0};
+  const std::array<int, 4> backward = {20, 15, 10, 0};
   for (const int expected : backward) {
     dnd::StepInspectorValue(props, dnd::InspectorField::kSlippery, -1,
                             cover_side, cover_level, 4);
@@ -213,10 +203,12 @@ auto TestInspectorSteps() -> void {
 
   // Свет: сцена → яркий → тусклый → тёмный → сцена.
   props = dnd::CellProps{};
-  const std::uint8_t lights[] = {
+  const std::array<std::uint8_t, 4> lights = {
       static_cast<std::uint8_t>(dnd::LightLevel::kBright),
       static_cast<std::uint8_t>(dnd::LightLevel::kDim),
-      static_cast<std::uint8_t>(dnd::LightLevel::kDark), dnd::kAmbientLight};
+      static_cast<std::uint8_t>(dnd::LightLevel::kDark),
+      dnd::kAmbientLight,
+  };
   for (const std::uint8_t expected : lights) {
     dnd::StepInspectorValue(props, dnd::InspectorField::kLight, 1, cover_side,
                             cover_level, 4);
@@ -293,25 +285,26 @@ auto TestConditionsDraftOps() -> void {
   Expect(dnd::ToggleDraftCondition(draft, plain_index, false) ==
              dnd::DraftToggle::kAdded,
          "a plain condition is added again");
-  Expect(dnd::SetDraftConditionSource(draft, plain, 7) &&
-             ConditionByName(draft, plain)->source_id == 7,
+  Expect(dnd::SetDraftConditionSource(draft, plain, 7) && draft.size() == 1 &&
+             draft.front().name == plain && draft.front().source_id == 7,
          "a condition source is stored");
   Expect(!dnd::SetDraftConditionSource(draft, "нет такого", 7),
          "a missing condition cannot take a source");
-  Expect(dnd::SetDraftConditionDc(draft, plain, "15") &&
-             ConditionByName(draft, plain)->save_dc == 15,
+  Expect(dnd::SetDraftConditionDc(draft, plain, "15") && draft.size() == 1 &&
+             draft.front().name == plain && draft.front().save_dc == 15,
          "the dc is parsed from text");
-  Expect(dnd::SetDraftConditionDc(draft, plain, "999") &&
-             ConditionByName(draft, plain)->save_dc == dnd::kMaxSaveDc,
+  Expect(dnd::SetDraftConditionDc(draft, plain, "999") && draft.size() == 1 &&
+             draft.front().name == plain &&
+             draft.front().save_dc == dnd::kMaxSaveDc,
          "the dc is clamped to the maximum");
-  Expect(dnd::SetDraftConditionDc(draft, plain, "-5") &&
-             ConditionByName(draft, plain)->save_dc == 0,
+  Expect(dnd::SetDraftConditionDc(draft, plain, "-5") && draft.size() == 1 &&
+             draft.front().name == plain && draft.front().save_dc == 0,
          "a negative dc becomes zero");
-  Expect(dnd::SetDraftConditionDc(draft, plain, "abc") &&
-             ConditionByName(draft, plain)->save_dc == 0,
+  Expect(dnd::SetDraftConditionDc(draft, plain, "abc") && draft.size() == 1 &&
+             draft.front().name == plain && draft.front().save_dc == 0,
          "garbage text clears the dc");
-  Expect(dnd::SetDraftConditionDc(draft, plain, "") &&
-             ConditionByName(draft, plain)->save_dc == 0,
+  Expect(dnd::SetDraftConditionDc(draft, plain, "") && draft.size() == 1 &&
+             draft.front().name == plain && draft.front().save_dc == 0,
          "empty text clears the dc");
   Expect(!dnd::SetDraftConditionDc(draft, "нет такого", "10"),
          "a missing condition cannot take a dc");
@@ -543,9 +536,12 @@ auto TestChatRouting() -> void {
          "ping is routed to the ping action");
 
   // Подложка: всегда отказ с пояснением.
-  for (const dnd::ChatCommandKind kind :
-       {dnd::ChatCommandKind::kMapOff, dnd::ChatCommandKind::kMapOpacity,
-        dnd::ChatCommandKind::kMapScale, dnd::ChatCommandKind::kMapImage}) {
+  for (const dnd::ChatCommandKind kind : {
+           dnd::ChatCommandKind::kMapOff,
+           dnd::ChatCommandKind::kMapOpacity,
+           dnd::ChatCommandKind::kMapScale,
+           dnd::ChatCommandKind::kMapImage,
+       }) {
     const dnd::ChatRoute route = RouteOf(kind, host);
     Expect(route.kind == dnd::ChatRouteKind::kMessage &&
                route.notice == dnd::ChatNotice::kMapEditorOnly,

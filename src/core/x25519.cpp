@@ -9,7 +9,7 @@ namespace dnd {
 namespace {
 
 // Поле p = 2^255 - 19: пять долей по 51 биту.
-constexpr std::uint64_t kLimbMask = (1ULL << 51) - 1;
+constexpr std::uint64_t kLimbMask = (1ULL << 51U) - 1;
 // Промежуточные произведения долей не влезают в 64 бита.
 __extension__ using Wide = unsigned __int128;
 
@@ -17,14 +17,14 @@ using Fe = std::array<std::uint64_t, 5>;
 
 auto Load64(const std::uint8_t* data) -> std::uint64_t {
   std::uint64_t value = 0;
-  for (int shift = 0; shift < 64; shift += 8) {
+  for (unsigned shift = 0; shift < 64; shift += 8) {
     value |= static_cast<std::uint64_t>(data[shift / 8]) << shift;
   }
   return value;
 }
 
 auto Store64(std::uint8_t* data, std::uint64_t value) -> void {
-  for (int shift = 0; shift < 64; shift += 8) {
+  for (unsigned shift = 0; shift < 64; shift += 8) {
     data[shift / 8] = static_cast<std::uint8_t>(value >> shift);
   }
 }
@@ -37,7 +37,7 @@ auto Carry(Fe& h) -> void {
     std::uint64_t carry = 0;
     for (std::uint64_t& limb : h) {
       limb += carry;
-      carry = limb >> 51;
+      carry = limb >> 51U;
       limb &= kLimbMask;
     }
     if (carry == 0) {
@@ -51,15 +51,15 @@ auto Carry(Fe& h) -> void {
 auto Reduce(std::array<Wide, 5>& t) -> Fe {
   Fe r;
   r[0] = static_cast<std::uint64_t>(t[0]) & kLimbMask;
-  t[1] += t[0] >> 51;
+  t[1] += t[0] >> 51U;
   r[1] = static_cast<std::uint64_t>(t[1]) & kLimbMask;
-  t[2] += t[1] >> 51;
+  t[2] += t[1] >> 51U;
   r[2] = static_cast<std::uint64_t>(t[2]) & kLimbMask;
-  t[3] += t[2] >> 51;
+  t[3] += t[2] >> 51U;
   r[3] = static_cast<std::uint64_t>(t[3]) & kLimbMask;
-  t[4] += t[3] >> 51;
+  t[4] += t[3] >> 51U;
   r[4] = static_cast<std::uint64_t>(t[4]) & kLimbMask;
-  r[0] += 19 * static_cast<std::uint64_t>(t[4] >> 51);
+  r[0] += 19 * static_cast<std::uint64_t>(t[4] >> 51U);
   Carry(r);
   return r;
 }
@@ -154,7 +154,8 @@ auto Invert(const Fe& z) -> Fe {
   Fe result{1, 0, 0, 0, 0};
   for (int bit = 254; bit >= 0; --bit) {
     result = Square(result);
-    if (((exponent[static_cast<std::size_t>(bit) >> 3] >>
+    if (((static_cast<unsigned>(
+              exponent[static_cast<std::size_t>(bit) >> 3U]) >>
           (static_cast<unsigned>(bit) & 7U)) &
          1U) != 0U) {
       result = Mul(result, z);
@@ -166,19 +167,19 @@ auto Invert(const Fe& z) -> Fe {
 auto FromBytes(const X25519Key& bytes) -> Fe {
   Fe h;
   h[0] = Load64(bytes.data()) & kLimbMask;
-  h[1] = (Load64(bytes.data() + 6) >> 3) & kLimbMask;
-  h[2] = (Load64(bytes.data() + 12) >> 6) & kLimbMask;
-  h[3] = (Load64(bytes.data() + 19) >> 1) & kLimbMask;
-  h[4] = (Load64(bytes.data() + 24) >> 12) & kLimbMask;
+  h[1] = (Load64(bytes.data() + 6) >> 3U) & kLimbMask;
+  h[2] = (Load64(bytes.data() + 12) >> 6U) & kLimbMask;
+  h[3] = (Load64(bytes.data() + 19) >> 1U) & kLimbMask;
+  h[4] = (Load64(bytes.data() + 24) >> 12U) & kLimbMask;
   return h;
 }
 
 auto ToBytes(const Fe& h) -> X25519Key {
   std::array<std::uint64_t, 4> words{};
-  words[0] = h[0] | (h[1] << 51);
-  words[1] = (h[1] >> 13) | (h[2] << 38);
-  words[2] = (h[2] >> 26) | (h[3] << 25);
-  words[3] = (h[3] >> 39) | (h[4] << 12);
+  words[0] = h[0] | (h[1] << 51U);
+  words[1] = (h[1] >> 13U) | (h[2] << 38U);
+  words[2] = (h[2] >> 26U) | (h[3] << 25U);
+  words[3] = (h[3] >> 39U) | (h[4] << 12U);
 
   X25519Key bytes{};
   for (std::size_t i = 0; i < words.size(); ++i) {
@@ -191,11 +192,11 @@ auto ScalarMult(const X25519Key& scalar, const X25519Key& point) -> X25519Key {
   // RFC 7748: у скаляра обнуляются младшие три бита и два старших,
   // предпоследний выставляется; у точки игнорируется старший бит.
   X25519Key k = scalar;
-  k[0] &= 248;
-  k[31] &= 127;
-  k[31] |= 64;
+  k[0] &= 248U;
+  k[31] &= 127U;
+  k[31] |= 64U;
   X25519Key u = point;
-  u[31] &= 127;
+  u[31] &= 127U;
 
   const Fe x1 = FromBytes(u);
   Fe x2{1, 0, 0, 0, 0};
@@ -205,9 +206,10 @@ auto ScalarMult(const X25519Key& scalar, const X25519Key& point) -> X25519Key {
   std::uint64_t swap = 0;
 
   for (int bit = 254; bit >= 0; --bit) {
-    const std::uint64_t current = (k[static_cast<std::size_t>(bit) >> 3] >>
-                                   (static_cast<unsigned>(bit) & 7U)) &
-                                  1U;
+    const std::uint64_t current =
+        (static_cast<unsigned>(k[static_cast<std::size_t>(bit) >> 3U]) >>
+         (static_cast<unsigned>(bit) & 7U)) &
+        1U;
     swap ^= current;
     Cswap(swap, x2, x3);
     Cswap(swap, z2, z3);

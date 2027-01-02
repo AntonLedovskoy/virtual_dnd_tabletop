@@ -32,7 +32,7 @@ namespace dnd {
 
 #include "render/ui_common.h"
 
-auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
+auto SceneRowAt(SDL_Renderer* renderer, const TextRenderer* text,
                 const std::vector<Scene>& scenes, std::size_t first_row,
                 float px, float py) -> std::size_t {
   if (renderer == nullptr || text == nullptr || scenes.empty()) {
@@ -99,8 +99,7 @@ auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto left = x + 30.0F;
   const auto content_width = width - 60.0F;
   auto cursor_y = y + 18.0F;
-  text->Draw(std::string(strings::kScenesTitle), left, cursor_y, kAuthorText,
-             content_width);
+  text->Draw(strings::kScenesTitle, left, cursor_y, kAuthorText, content_width);
   cursor_y += text->LineHeight() + 10.0F;
 
   // Начало окна задаёт полоса прокрутки; выбор приложение держит внутри окна.

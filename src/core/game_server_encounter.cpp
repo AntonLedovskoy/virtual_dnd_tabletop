@@ -26,38 +26,6 @@
 
 namespace dnd {
 
-namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
-constexpr std::size_t kMaxDamageExpression = 64;
-
-constexpr std::size_t kMaxRollLabel = 64;
-
-constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
-}  // namespace
-
 auto GameServer::HandleSetInitiative(const SetInitiative& command,
                                      const std::string& actor,
                                      bool can_control_all) -> CommandOutcome {
@@ -155,10 +123,13 @@ auto GameServer::JoinEncounterIfNeeded(TokenId id, std::vector<Event>& events)
   }
   events.emplace_back(EncounterUpdated{.encounter = state_.EncounterState()});
   events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = token->name + " вступает в бой (инициатива " +
-                              std::to_string(initiative) + ")",
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = token->name + " вступает в бой (инициатива " +
+                      std::to_string(initiative) + ")",
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return true;
 }
@@ -227,9 +198,12 @@ auto GameServer::HandleStartEncounter(bool can_control_all) -> CommandOutcome {
   outcome.events.emplace_back(
       EncounterUpdated{.encounter = state_.EncounterState()});
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = initiative.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = initiative.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   // Умирающий персонаж бросает спасбросок в начале своего хода.
   (void)RollDeathSave(state_.ActiveTokenId(), "DM", true, outcome.events);
@@ -282,9 +256,12 @@ auto GameServer::HandleSetEncounterComposition(
     outcome.events.emplace_back(TokenUpdated{.token = *active});
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = name + " выведен из боя",
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = name + " выведен из боя",
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -361,9 +338,12 @@ auto GameServer::HandleNextTurn(bool can_control_all) -> CommandOutcome {
         text += " — остаётся «" + condition.name + "»";
       }
       outcome.events.emplace_back(LogLineAdded{
-          .line = LogLine{.author = ending->name,
-                          .text = std::move(text),
-                          .timestamp = CurrentTimeSeconds()},
+          .line =
+              LogLine{
+                  .author = ending->name,
+                  .text = std::move(text),
+                  .timestamp = CurrentTimeSeconds(),
+              },
       });
     }
   }
@@ -384,10 +364,12 @@ auto GameServer::HandleNextTurn(bool can_control_all) -> CommandOutcome {
           state_.TokenCopy(state_.ActiveTokenId())) {
     outcome.events.emplace_back(LogLineAdded{
         .line =
-            LogLine{.author = "DM",
-                    .text = "Ход: " + active->name + " (раунд " +
-                            std::to_string(state_.EncounterState().round) + ")",
-                    .timestamp = CurrentTimeSeconds()},
+            LogLine{
+                .author = "DM",
+                .text = "Ход: " + active->name + " (раунд " +
+                        std::to_string(state_.EncounterState().round) + ")",
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
   }
   // Начало хода умирающего: спасбросок от смерти бросает сервер.

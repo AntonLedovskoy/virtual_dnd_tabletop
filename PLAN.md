@@ -31,9 +31,9 @@
 `ButtonState` и SDF-скруглениях.
 
 Версии форматов: `kSaveVersion = 39`, `kProtocolVersion = 51`,
-`kCampaignVersion = 26`, `kOverlayVersion = 10`. Оба набора тестов
-(`core_tests`, `net_tests`) проходят. Полная проверка `clang-tidy` выдаёт
-замечания, в том числе в `app_text.h`, `ability.h` и `equipment_types.h`.
+`kCampaignVersion = 26`, `kOverlayVersion = 10`. Проверки `clang-tidy` и
+`clang-format` (LLVM 23.1.8) проходят для исходников и тестов. Обязательные
+проверки перед коммитом перечислены в этапе 6.
 
 Аудит правил 2024 закрыт. Решения и принятые упрощения собраны в
 `.opencode/wiki/concepts/plan-audit-2024-11-26.md`. Падение в воду, темп

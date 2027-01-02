@@ -71,8 +71,10 @@ auto NetServer::Poll(std::vector<PeerJoined>& joined,
       // клиент отвечает отпечатком; вместе с ним — ключ хоста для шифрования
       // всего дальнейшего трафика.
       peer.ephemeral = GenerateX25519KeyPair();
-      peer.challenge = Challenge{.nonce = RandomChallenge(),
-                                 .public_key = peer.ephemeral.public_key};
+      peer.challenge = Challenge{
+          .nonce = RandomChallenge(),
+          .public_key = peer.ephemeral.public_key,
+      };
       peer.challenge_sent = true;
       peer.connection->QueueFrame(EncodeChallenge(peer.challenge));
     }

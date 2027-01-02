@@ -7,19 +7,19 @@ namespace {
 
 constexpr std::size_t kBlockSize = 64;
 
-auto RotateLeft(std::uint32_t value, int bits) -> std::uint32_t {
-  return (value << bits) | (value >> (32 - bits));
+auto RotateLeft(std::uint32_t value, unsigned bits) -> std::uint32_t {
+  return (value << bits) | (value >> (32U - bits));
 }
 
 auto Load32(const std::uint8_t* data) -> std::uint32_t {
   return static_cast<std::uint32_t>(data[0]) |
-         (static_cast<std::uint32_t>(data[1]) << 8) |
-         (static_cast<std::uint32_t>(data[2]) << 16) |
-         (static_cast<std::uint32_t>(data[3]) << 24);
+         (static_cast<std::uint32_t>(data[1]) << 8U) |
+         (static_cast<std::uint32_t>(data[2]) << 16U) |
+         (static_cast<std::uint32_t>(data[3]) << 24U);
 }
 
 auto Store32(std::uint8_t* data, std::uint32_t value) -> void {
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     data[shift / 8] = static_cast<std::uint8_t>(value >> shift);
   }
 }

@@ -50,7 +50,7 @@ inline constexpr std::uint8_t kCellRoad = 1U << 0U;
 inline constexpr std::uint8_t kCellClimbable = 1U << 1U;
 inline constexpr std::uint8_t kCellSlippery = 1U << 2U;
 inline constexpr std::uint8_t kCellAllFlags =
-    kCellRoad | kCellClimbable | kCellSlippery;
+    static_cast<unsigned>(kCellRoad) | kCellClimbable | kCellSlippery;
 
 // Укрытие по стороне клетки: 2 бита на сторону. Стороны по часам от севера:
 // 0 — север, 1 — восток, 2 — юг, 3 — запад.
@@ -88,7 +88,8 @@ inline constexpr std::uint8_t kHazardTurnEnd =
 inline constexpr std::uint8_t kHazardTouch =
     static_cast<std::uint8_t>(HazardTrigger::kTouch);
 inline constexpr std::uint8_t kHazardAllTriggers =
-    kHazardEnter | kHazardTurnStart | kHazardTurnEnd | kHazardTouch;
+    static_cast<unsigned>(kHazardEnter) | kHazardTurnStart | kHazardTurnEnd |
+    kHazardTouch;
 
 struct HazardProfile {
   // Выражение урона (core/dice); пустое — клетка без урона.

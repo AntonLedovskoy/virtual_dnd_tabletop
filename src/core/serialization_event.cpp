@@ -1,4 +1,3 @@
-#include "core/serialization.h"
 #include <algorithm>
 #include <string>
 #include <type_traits>
@@ -9,10 +8,10 @@
 #include "core/levels.h"
 #include "core/map_background.h"
 #include "core/movement.h"
+#include "core/serialization.h"
+#include "core/serialization_internal.h"
 #include "core/skills.h"
 #include "core/spell.h"
-
-#include "core/serialization_internal.h"
 
 namespace dnd {
 
@@ -53,7 +52,6 @@ auto DecodeAoeUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   return Event{AoeUpdated{.aoe = aoe}};
 }
 
-
 auto DecodePingMarkerEvent(ByteReader& reader) -> std::optional<Event> {
   std::int32_t x = 0;
   std::int32_t y = 0;
@@ -66,7 +64,6 @@ auto DecodePingMarkerEvent(ByteReader& reader) -> std::optional<Event> {
       PingMarker{.cell = Cell{.x = x, .y = y}, .author = std::move(author)}};
 }
 
-
 auto DecodeMapBackgroundUpdatedEvent(ByteReader& reader)
     -> std::optional<Event> {
   MapBackground background;
@@ -75,7 +72,6 @@ auto DecodeMapBackgroundUpdatedEvent(ByteReader& reader)
   }
   return Event{MapBackgroundUpdated{.background = std::move(background)}};
 }
-
 
 auto DecodeRevealedUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   std::uint32_t count = 0;
@@ -99,7 +95,6 @@ auto DecodeRevealedUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   return Event{RevealedUpdated{.cells = std::move(cells)}};
 }
 
-
 auto DecodeFogChangedEvent(ByteReader& reader) -> std::optional<Event> {
   std::uint32_t count = 0;
   if (!reader.U32(count) || count > kMaxRevealedCells) {
@@ -120,8 +115,8 @@ auto DecodeFogChangedEvent(ByteReader& reader) -> std::optional<Event> {
     }
     cells.push_back(FogCell{
         .cell = cell,
-        .visible = (flags & 1) != 0,
-        .explored = (flags & 2) != 0,
+        .visible = (flags & 1U) != 0,
+        .explored = (flags & 2U) != 0,
         .light = light,
     });
   }
@@ -131,7 +126,6 @@ auto DecodeFogChangedEvent(ByteReader& reader) -> std::optional<Event> {
   return Event{FogChanged{.cells = std::move(cells)}};
 }
 
-
 auto DecodeEncounterUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   Encounter encounter;
   if (!ReadEncounter(reader, encounter) || !reader.Done()) {
@@ -139,7 +133,6 @@ auto DecodeEncounterUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   }
   return Event{EncounterUpdated{.encounter = std::move(encounter)}};
 }
-
 
 auto DecodeTokenMovedEvent(ByteReader& reader) -> std::optional<Event> {
   std::uint32_t id = 0;
@@ -151,7 +144,6 @@ auto DecodeTokenMovedEvent(ByteReader& reader) -> std::optional<Event> {
   }
   return Event{TokenMoved{.id = id, .from = from, .to = to}};
 }
-
 
 auto DecodeViewUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   std::uint32_t snapshot_size = 0;
@@ -183,7 +175,6 @@ auto DecodeViewUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   }};
 }
 
-
 auto DecodeLogLineEvent(ByteReader& reader) -> std::optional<Event> {
   std::string author;
   std::string text;
@@ -194,12 +185,14 @@ auto DecodeLogLineEvent(ByteReader& reader) -> std::optional<Event> {
     return std::nullopt;
   }
   return Event{LogLineAdded{
-      .line = LogLine{.author = std::move(author),
-                      .text = std::move(text),
-                      .timestamp = timestamp},
+      .line =
+          LogLine{
+              .author = std::move(author),
+              .text = std::move(text),
+              .timestamp = timestamp,
+          },
   }};
 }
-
 
 auto DecodeTokenAddedEvent(ByteReader& reader) -> std::optional<Event> {
   Token token;
@@ -209,7 +202,6 @@ auto DecodeTokenAddedEvent(ByteReader& reader) -> std::optional<Event> {
   return Event{TokenAdded{.token = std::move(token)}};
 }
 
-
 auto DecodeTokenRemovedEvent(ByteReader& reader) -> std::optional<Event> {
   std::uint32_t id = 0;
   if (!reader.U32(id) || !reader.Done()) {
@@ -217,7 +209,6 @@ auto DecodeTokenRemovedEvent(ByteReader& reader) -> std::optional<Event> {
   }
   return Event{TokenRemoved{.id = id}};
 }
-
 
 auto DecodeTokenUpdatedEvent(ByteReader& reader) -> std::optional<Event> {
   Token token;
@@ -290,8 +281,8 @@ auto EncodeEvent(const Event& event) -> std::vector<std::uint8_t> {
           for (const FogCell& cell : ev.cells) {
             writer.I32(cell.cell.x);
             writer.I32(cell.cell.y);
-            writer.U8(static_cast<std::uint8_t>((cell.visible ? 1 : 0) |
-                                                (cell.explored ? 2 : 0)));
+            writer.U8(static_cast<std::uint8_t>((cell.visible ? 1U : 0U) |
+                                                (cell.explored ? 2U : 0U)));
             writer.U8(cell.light);
           }
         }
@@ -299,7 +290,6 @@ auto EncodeEvent(const Event& event) -> std::vector<std::uint8_t> {
       event);
   return writer.Data();
 }
-
 
 auto DecodeEvent(const std::uint8_t* data, std::size_t size)
     -> std::optional<Event> {

@@ -311,8 +311,8 @@ class App {
   // Правка однострочного поля по клавише: каретка, выделение, буфер обмена,
   // Ctrl+Z (только текст поля).
   // true — клавиша обработана полем и дальше не идёт.
-  auto HandleFieldKey(TextFieldState& field, const SDL_KeyboardEvent& key)
-      -> bool;
+  static auto HandleFieldKey(TextFieldState& field,
+                             const SDL_KeyboardEvent& key) -> bool;
   // Активное текстовое поле сейчас: меню, чат, поля листа, редактора, условий
   // или журнала. nullptr — ввод идёт не в поле или панель его не держит.
   [[nodiscard]] auto ActiveTextField() -> TextFieldState*;

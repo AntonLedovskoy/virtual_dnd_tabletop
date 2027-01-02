@@ -89,7 +89,7 @@ void SDLCALL AppendToFile(void* /*userdata*/, int category,
   line += TimeText();
   line += "] ";
   line += PriorityName(priority);
-  line += " ";
+  line += ' ';
   if (message != nullptr) {
     line += message;
   }

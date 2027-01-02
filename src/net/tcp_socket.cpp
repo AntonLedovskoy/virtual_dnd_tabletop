@@ -20,14 +20,14 @@ constexpr std::size_t kReadChunk = 16384;
 auto ReadFrameSize(const std::vector<std::uint8_t>& buffer, std::size_t offset)
     -> std::uint32_t {
   return static_cast<std::uint32_t>(buffer[offset]) |
-         (static_cast<std::uint32_t>(buffer[offset + 1]) << 8) |
-         (static_cast<std::uint32_t>(buffer[offset + 2]) << 16) |
-         (static_cast<std::uint32_t>(buffer[offset + 3]) << 24);
+         (static_cast<std::uint32_t>(buffer[offset + 1]) << 8U) |
+         (static_cast<std::uint32_t>(buffer[offset + 2]) << 16U) |
+         (static_cast<std::uint32_t>(buffer[offset + 3]) << 24U);
 }
 
 auto AppendFrameSize(std::vector<std::uint8_t>& buffer, std::uint32_t size)
     -> void {
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     buffer.push_back(static_cast<std::uint8_t>((size >> shift) & 0xFFU));
   }
 }

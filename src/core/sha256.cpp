@@ -25,14 +25,14 @@ constexpr std::array<std::uint32_t, 64> kRoundConstants{
     0x90BEFFFAU, 0xA4506CEBU, 0xBEF9A3F7U, 0xC67178F2U,
 };
 
-auto RotateRight(std::uint32_t value, int bits) -> std::uint32_t {
-  return (value >> bits) | (value << (32 - bits));
+auto RotateRight(std::uint32_t value, unsigned bits) -> std::uint32_t {
+  return (value >> bits) | (value << (32U - bits));
 }
 
 auto ReadBigEndian32(const std::uint8_t* data) -> std::uint32_t {
-  return (static_cast<std::uint32_t>(data[0]) << 24) |
-         (static_cast<std::uint32_t>(data[1]) << 16) |
-         (static_cast<std::uint32_t>(data[2]) << 8) |
+  return (static_cast<std::uint32_t>(data[0]) << 24U) |
+         (static_cast<std::uint32_t>(data[1]) << 16U) |
+         (static_cast<std::uint32_t>(data[2]) << 8U) |
          static_cast<std::uint32_t>(data[3]);
 }
 
@@ -46,10 +46,10 @@ auto Compress(std::array<std::uint32_t, 8>& state, const std::uint8_t* block)
   for (std::size_t i = 16; i < 64; ++i) {
     const std::uint32_t s0 = RotateRight(schedule[i - 15], 7) ^
                              RotateRight(schedule[i - 15], 18) ^
-                             (schedule[i - 15] >> 3);
+                             (schedule[i - 15] >> 3U);
     const std::uint32_t s1 = RotateRight(schedule[i - 2], 17) ^
                              RotateRight(schedule[i - 2], 19) ^
-                             (schedule[i - 2] >> 10);
+                             (schedule[i - 2] >> 10U);
     schedule[i] = schedule[i - 16] + s0 + schedule[i - 7] + s1;
   }
 
@@ -106,7 +106,8 @@ auto Sha256(std::span<const std::uint8_t> data) -> Sha256Digest {
     padded.push_back(0);
   }
   for (int shift = 56; shift >= 0; shift -= 8) {
-    padded.push_back(static_cast<std::uint8_t>((bit_length >> shift) & 0xFFU));
+    padded.push_back(static_cast<std::uint8_t>(
+        (bit_length >> static_cast<unsigned>(shift)) & 0xFFU));
   }
 
   for (std::size_t offset = 0; offset < padded.size(); offset += kBlockSize) {
@@ -115,9 +116,9 @@ auto Sha256(std::span<const std::uint8_t> data) -> Sha256Digest {
 
   Sha256Digest digest{};
   for (std::size_t i = 0; i < state.size(); ++i) {
-    digest[(i * 4) + 0] = static_cast<std::uint8_t>(state[i] >> 24);
-    digest[(i * 4) + 1] = static_cast<std::uint8_t>(state[i] >> 16);
-    digest[(i * 4) + 2] = static_cast<std::uint8_t>(state[i] >> 8);
+    digest[(i * 4) + 0] = static_cast<std::uint8_t>(state[i] >> 24U);
+    digest[(i * 4) + 1] = static_cast<std::uint8_t>(state[i] >> 16U);
+    digest[(i * 4) + 2] = static_cast<std::uint8_t>(state[i] >> 8U);
     digest[(i * 4) + 3] = static_cast<std::uint8_t>(state[i]);
   }
   return digest;
@@ -129,14 +130,15 @@ auto Sha256(std::string_view text) -> Sha256Digest {
 }
 
 auto HexDigest(const Sha256Digest& digest) -> std::string {
-  constexpr std::array<char, 16> hex_digits = {'0', '1', '2', '3', '4', '5',
-                                               '6', '7', '8', '9', 'a', 'b',
-                                               'c', 'd', 'e', 'f'};
+  constexpr std::array<char, 16> hex_digits = {
+      '0', '1', '2', '3', '4', '5', '6', '7',
+      '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+  };
   std::string text;
   text.reserve(digest.size() * 2);
   for (const std::uint8_t byte : digest) {
-    text.push_back(hex_digits[byte >> 4]);
-    text.push_back(hex_digits[byte & 0x0F]);
+    text.push_back(hex_digits[byte >> 4U]);
+    text.push_back(hex_digits[byte & 0x0FU]);
   }
   return text;
 }

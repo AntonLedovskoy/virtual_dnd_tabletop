@@ -133,8 +133,10 @@ auto TextRenderer::MeasureText(TTF_Text* text) -> TextMetrics {
   if (text == nullptr || !TTF_GetTextSize(text, &width, &height)) {
     return {};
   }
-  return TextMetrics{.width = static_cast<float>(width),
-                     .height = static_cast<float>(height)};
+  return TextMetrics{
+      .width = static_cast<float>(width),
+      .height = static_cast<float>(height),
+  };
 }
 
 auto TextRenderer::Draw(std::string_view text, float x, float y,

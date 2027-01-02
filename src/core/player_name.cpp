@@ -46,7 +46,7 @@ auto DecodeCodePoint(std::string_view text, std::size_t& index)
       ++index;
       return DecodedCodePoint{.code = first, .valid = false};
     }
-    code = (code << 6) | (next & 0x3FU);
+    code = (code << 6U) | (next & 0x3FU);
   }
   index += length;
   return DecodedCodePoint{.code = code};
@@ -101,16 +101,16 @@ auto AppendCodePoint(std::string& out, char32_t code) -> void {
   if (code <= 0x7F) {
     out.push_back(static_cast<char>(code));
   } else if (code <= 0x7FF) {
-    out.push_back(static_cast<char>(0xC0U | (code >> 6)));
+    out.push_back(static_cast<char>(0xC0U | (code >> 6U)));
     out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
   } else if (code <= 0xFFFF) {
-    out.push_back(static_cast<char>(0xE0U | (code >> 12)));
-    out.push_back(static_cast<char>(0x80U | ((code >> 6) & 0x3FU)));
+    out.push_back(static_cast<char>(0xE0U | (code >> 12U)));
+    out.push_back(static_cast<char>(0x80U | ((code >> 6U) & 0x3FU)));
     out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
   } else {
-    out.push_back(static_cast<char>(0xF0U | (code >> 18)));
-    out.push_back(static_cast<char>(0x80U | ((code >> 12) & 0x3FU)));
-    out.push_back(static_cast<char>(0x80U | ((code >> 6) & 0x3FU)));
+    out.push_back(static_cast<char>(0xF0U | (code >> 18U)));
+    out.push_back(static_cast<char>(0x80U | ((code >> 12U) & 0x3FU)));
+    out.push_back(static_cast<char>(0x80U | ((code >> 6U) & 0x3FU)));
     out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
   }
 }

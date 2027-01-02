@@ -45,9 +45,11 @@ auto DrawSheetField(SDL_Renderer* renderer, TextRenderer* text,
   TextFieldState* field =
       (edit != nullptr && active && edit->focused) ? edit : nullptr;
   DrawFieldWidget(renderer, text, cache, rect, field, value, now,
-                  TextFieldWidgetOptions{.hovered = hovered,
-                                         .label = label,
-                                         .label_offset = kSheetLabelOffset});
+                  TextFieldWidgetOptions{
+                      .hovered = hovered,
+                      .label = label,
+                      .label_offset = kSheetLabelOffset,
+                  });
 }
 }  // namespace
 
@@ -127,23 +129,23 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const auto finish_page = [&]() -> void {
     SDL_SetRenderClipRect(renderer, nullptr);
     if (read_only) {
-      text->Draw(std::string(equipment_page ? strings::kSheetEquipViewHint
-                                            : strings::kSheetViewHint),
+      text->Draw(equipment_page ? strings::kSheetEquipViewHint
+                                : strings::kSheetViewHint,
                  left, y + height - 30.0F, kHintText, content_width);
     } else if (equipment_page) {
-      text->Draw(std::string(strings::kSheetEquipHint), left,
-                 y + height - 28.0F, kHintText, content_width);
+      text->Draw(strings::kSheetEquipHint, left, y + height - 28.0F, kHintText,
+                 content_width);
     } else {
       if (page == SheetPage::kMain) {
         // Отдельная строка: 0 в «Дальности» — ближний бой на 1 клетку.
-        text->Draw(std::string(strings::kSheetRangeHint), left,
-                   y + height - 48.0F, kHintText, content_width);
+        text->Draw(strings::kSheetRangeHint, left, y + height - 48.0F,
+                   kHintText, content_width);
       } else if (page == SheetPage::kSpells) {
         text->Draw("Enter — добавить заклинание по id в книгу токена", left,
                    y + height - 48.0F, kHintText, content_width);
       }
-      text->Draw(std::string(strings::kSheetHint), left, y + height - 28.0F,
-                 kHintText, content_width);
+      text->Draw(strings::kSheetHint, left, y + height - 28.0F, kHintText,
+                 content_width);
     }
     const float content_height =
         SheetContentBottom(active, line_height, token.spells.size()) -
@@ -274,8 +276,12 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   if (page == SheetPage::kSpells) {
     const SheetSpellsLayout spells_layout = ComputeSheetSpellsLayout(
         panel_layout, line_height, token.spells.size());
-    const SDL_FRect slots_field{spells_layout.slots.x, spells_layout.slots.y,
-                                spells_layout.slots.w, spells_layout.slots.h};
+    const SDL_FRect slots_field{
+        spells_layout.slots.x,
+        spells_layout.slots.y,
+        spells_layout.slots.w,
+        spells_layout.slots.h,
+    };
     draw_field(slots_field, std::string(strings::kSpellSlotsLabel),
                fields.spell_slots_raw, highlighted(SheetField::kSpellSlots),
                hovered_field(SheetField::kSpellSlots));
@@ -307,8 +313,12 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
       cursor_y += line_height + 2.0F;
     }
     cursor_y += 6.0F;
-    const SDL_FRect list_field{spells_layout.list.x, spells_layout.list.y,
-                               spells_layout.list.w, spells_layout.list.h};
+    const SDL_FRect list_field{
+        spells_layout.list.x,
+        spells_layout.list.y,
+        spells_layout.list.w,
+        spells_layout.list.h,
+    };
     draw_field(list_field, std::string(strings::kSpellListLabel) + " id",
                fields.spell_list_raw, highlighted(SheetField::kSpellList),
                hovered_field(SheetField::kSpellList));
@@ -487,11 +497,16 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
                                    int row) -> void {
     const int modifier =
         AbilityModifier(AbilityScore(preview.abilities, ability));
-    draw_field(SDL_FRect{column(col), grid_row(row), kSheetColumnWidth,
-                         kSheetFieldHeight},
-               std::string(AbilityName(ability)) + " (мод " +
-                   format_modifier(modifier) + ")",
-               value, highlighted(field), hovered_field(field));
+    draw_field(
+        SDL_FRect{
+            column(col),
+            grid_row(row),
+            kSheetColumnWidth,
+            kSheetFieldHeight,
+        },
+        std::string(AbilityName(ability)) + " (мод " +
+            format_modifier(modifier) + ")",
+        value, highlighted(field), hovered_field(field));
   };
   draw_ability_at(SheetField::kStrength, Ability::kStrength, fields.strength, 0,
                   0);
@@ -513,9 +528,14 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   // Производные значения идут четвёртой строкой сетки, под полями.
   auto info_y = grid_row(4);
   std::string modifiers = std::string(strings::kSheetModifiers) + ":";
-  for (const Ability ability :
-       {Ability::kStrength, Ability::kDexterity, Ability::kConstitution,
-        Ability::kIntelligence, Ability::kWisdom, Ability::kCharisma}) {
+  for (const Ability ability : {
+           Ability::kStrength,
+           Ability::kDexterity,
+           Ability::kConstitution,
+           Ability::kIntelligence,
+           Ability::kWisdom,
+           Ability::kCharisma,
+       }) {
     modifiers += " " + std::string(AbilityShortName(ability)) + " " +
                  format_modifier(
                      AbilityModifier(AbilityScore(preview.abilities, ability)));

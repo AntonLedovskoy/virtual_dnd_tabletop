@@ -12,15 +12,35 @@ namespace dnd {
 namespace {
 
 constexpr SDL_Color kPanelBackground{
-    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = 0xd0};
+    .r = 0x0c,
+    .g = 0x0c,
+    .b = 0x12,
+    .a = 0xd0,
+};
 constexpr SDL_Color kPanelBorder{
-    .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x3a,
+    .g = 0x3a,
+    .b = 0x48,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kTitleText{
-    .r = 0x9c, .g = 0xc8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x9c,
+    .g = 0xc8,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kText{
-    .r = 0xdc, .g = 0xdc, .b = 0xe4, .a = SDL_ALPHA_OPAQUE};
+    .r = 0xdc,
+    .g = 0xdc,
+    .b = 0xe4,
+    .a = SDL_ALPHA_OPAQUE,
+};
 constexpr SDL_Color kHint{
-    .r = 0x80, .g = 0x80, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x80,
+    .g = 0x80,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
 constexpr int kPanelX = 12;
 constexpr int kPanelY = 12;
@@ -67,10 +87,12 @@ auto BrushLabel(EditorBrush brush) -> std::string_view {
 }  // namespace
 
 auto EditorPanelBounds() -> SDL_FRect {
-  return SDL_FRect{.x = static_cast<float>(kPanelX),
-                   .y = static_cast<float>(kPanelY),
-                   .w = static_cast<float>(kPanelWidth),
-                   .h = static_cast<float>(kPanelHeight)};
+  return SDL_FRect{
+      .x = static_cast<float>(kPanelX),
+      .y = static_cast<float>(kPanelY),
+      .w = static_cast<float>(kPanelWidth),
+      .h = static_cast<float>(kPanelHeight),
+  };
 }
 
 auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
@@ -93,8 +115,7 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
   const int line_height = static_cast<int>(text->LineHeight()) + 4;
   auto y = static_cast<float>(kPanelY + kPadding);
 
-  text->Draw(std::string(strings::kEditorTitle), text_x, y, kTitleText,
-             max_text_width);
+  text->Draw(strings::kEditorTitle, text_x, y, kTitleText, max_text_width);
   y += static_cast<float>(line_height);
   const std::string map_name =
       scene_name.empty() ? std::string(strings::kEditorNoMap) : scene_name;
@@ -106,8 +127,8 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
   }
   text->Draw(map_line, text_x, y, kTitleText, max_text_width);
   y += static_cast<float>(line_height);
-  y = text->DrawWrapped(std::string(strings::kEditorDescription), text_x, y,
-                        kHint, max_text_width) +
+  y = text->DrawWrapped(strings::kEditorDescription, text_x, y, kHint,
+                        max_text_width) +
       8.0F;
 
   const std::string size = std::string(strings::kEditorSize) + ": " +
@@ -115,8 +136,7 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
                            std::to_string(scene.map.Height());
   text->Draw(size, text_x, y, kText, max_text_width);
   y += static_cast<float>(line_height);
-  text->Draw(std::string(strings::kEditorSizeHint), text_x, y, kHint,
-             max_text_width);
+  text->Draw(strings::kEditorSizeHint, text_x, y, kHint, max_text_width);
   y += static_cast<float>(line_height);
 
   std::string token_line = "Токенов: " + std::to_string(scene.tokens.size());
@@ -134,10 +154,10 @@ auto DrawEditorPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(brush_line, text_x, y, kTitleText, max_text_width);
   y += static_cast<float>(line_height) + 8.0F;
 
-  y = text->DrawWrapped(std::string(strings::kEditorMouseHint), text_x, y,
-                        kHint, max_text_width) +
+  y = text->DrawWrapped(strings::kEditorMouseHint, text_x, y, kHint,
+                        max_text_width) +
       6.0F;
-  y = text->DrawWrapped(std::string(strings::kEditorKeyHint), text_x, y, kHint,
+  y = text->DrawWrapped(strings::kEditorKeyHint, text_x, y, kHint,
                         max_text_width) +
       6.0F;
 
@@ -201,8 +221,7 @@ auto DrawEditorInspector(SDL_Renderer* renderer, TextRenderer* text,
                text_x, y, active ? kTitleText : kText, max_text_width);
     y += static_cast<float>(line_height);
   }
-  text->DrawWrapped(std::string(strings::kInspectorHint), text_x, y, kHint,
-                    max_text_width);
+  text->DrawWrapped(strings::kInspectorHint, text_x, y, kHint, max_text_width);
 }
 
 }  // namespace dnd

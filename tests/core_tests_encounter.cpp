@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestEncounter() -> void {
@@ -118,7 +118,6 @@ auto TestEncounter() -> void {
   Expect(!empty.StartEncounter(), "empty encounter is rejected");
 }
 
-
 auto TestEncounterComposition() -> void {
   // Герой видит двух монстров рядом; третий стоит за пределами обзора и в
   // бой при старте не попадает.
@@ -127,43 +126,51 @@ auto TestEncounterComposition() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 20,
-                         .max_hp = 20,
-                         .speed = 9,
-                         .attack_bonus = 100,
-                         .initiative_bonus = 100,
-                         .damage = "1d4",
-                         .attack_range = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .hp = 20,
-                         .max_hp = 20,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 3,
-                         .name = "orc",
-                         .owner = "dm",
-                         .hp = 20,
-                         .max_hp = 20,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 0)},
-              dnd::Token{.id = 4,
-                         .name = "far",
-                         .owner = "dm",
-                         .hp = 20,
-                         .max_hp = 20,
-                         .ac = 10,
-                         .conditions = {dnd::Condition{"застигнут врасплох"}},
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(8, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .speed = 9,
+                  .attack_bonus = 100,
+                  .initiative_bonus = 100,
+                  .damage = "1d4",
+                  .attack_range = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "orc",
+                  .owner = "dm",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 0),
+              },
+              dnd::Token{
+                  .id = 4,
+                  .name = "far",
+                  .owner = "dm",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .ac = 10,
+                  .conditions = {dnd::Condition{"застигнут врасплох"}},
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(8, 0),
+              },
           },
       .next_token_id = 5,
   };
@@ -226,13 +233,15 @@ auto TestEncounterComposition() -> void {
          "the removed monster leaves the order");
 
   // Новый токен в бою получает настоящий бросок, а не нулевую инициативу.
-  const dnd::CommandOutcome added =
-      server.HandleCommand(dnd::AddToken{.name = "troll",
-                                         .cell = CellAt(10, 3),
-                                         .owner = "dm",
-                                         .kind = dnd::TokenKind::kMonster,
-                                         .max_hp = 10},
-                           "", true);
+  const dnd::CommandOutcome added = server.HandleCommand(
+      dnd::AddToken{
+          .name = "troll",
+          .cell = CellAt(10, 3),
+          .owner = "dm",
+          .kind = dnd::TokenKind::kMonster,
+          .max_hp = 10,
+      },
+      "", true);
   Expect(added.accepted, "the DM adds a monster during the encounter");
   const dnd::Encounter with_troll = server.State().EncounterState();
   Expect(with_troll.order.size() == 4 && with_troll.order.back() == 5,
@@ -242,25 +251,28 @@ auto TestEncounterComposition() -> void {
          "the added monster gets a real initiative roll");
 }
 
-
 auto TestEncounterCommands() -> void {
   const dnd::GridMap map(10, 10);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .initiative = 5,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .initiative = 15,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .initiative = 5,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .initiative = 15,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -305,20 +317,21 @@ auto TestEncounterCommands() -> void {
   Expect(!server.State().EncounterState().active, "encounter is cleared");
 }
 
-
 auto TestMovementBudget() -> void {
   const dnd::GridMap map(12, 3);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .initiative = 15,
-                         .speed = 9,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .initiative = 15,
+                  .speed = 9,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
           },
       .next_token_id = 2,
   };
@@ -423,13 +436,15 @@ auto TestMovementBudget() -> void {
       .map = walled,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .initiative = 15,
-                         .speed = 9,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .initiative = 15,
+                  .speed = 9,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
           },
       .next_token_id = 2,
   };
@@ -443,34 +458,37 @@ auto TestMovementBudget() -> void {
          "player cannot jump over a sealed wall");
 }
 
-
 auto TestTurnEconomy() -> void {
   const dnd::GridMap map(16, 3);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .initiative = 20,
-                         .ac = 10,
-                         .speed = 9,
-                         .attack_bonus = 100,
-                         .initiative_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "rival",
-                         .owner = "bob",
-                         .initiative = 10,
-                         .ac = 1,
-                         .speed = 9,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .initiative = 20,
+                  .ac = 10,
+                  .speed = 9,
+                  .attack_bonus = 100,
+                  .initiative_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "rival",
+                  .owner = "bob",
+                  .initiative = 10,
+                  .ac = 1,
+                  .speed = 9,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 1),
+              },
           },
       .next_token_id = 3,
   };
@@ -568,7 +586,9 @@ auto TestTurnEconomy() -> void {
   Expect(server
              .HandleCommand(
                  dnd::UpdateTokenCombat{
-                     .id = 1, .conditions = {dnd::Condition{"оглушён"}}},
+                     .id = 1,
+                     .conditions = {dnd::Condition{"оглушён"}},
+                 },
                  "", true)
              .accepted,
          "the DM stuns the hero");

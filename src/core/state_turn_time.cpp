@@ -1,5 +1,3 @@
-#include "core/game_state.h"
-
 #include <algorithm>
 #include <iterator>
 #include <random>
@@ -9,6 +7,7 @@
 
 #include "core/abilities.h"
 #include "core/conditions.h"
+#include "core/game_state.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
 #include "core/movement.h"
@@ -33,7 +32,6 @@ auto GameState::JoinEncounter(TokenId id) -> bool {
   encounter_.order.push_back(id);
   return true;
 }
-
 
 auto GameState::LeaveEncounter(TokenId id) -> bool {
   if (!encounter_.active) {
@@ -64,12 +62,10 @@ auto GameState::LeaveEncounter(TokenId id) -> bool {
   return true;
 }
 
-
 auto GameState::IsEncounterParticipant(TokenId id) const -> bool {
   return encounter_.active &&
          std::ranges::find(encounter_.order, id) != encounter_.order.end();
 }
-
 
 auto GameState::EndEncounter() -> void {
   encounter_ = Encounter{};
@@ -77,7 +73,6 @@ auto GameState::EndEncounter() -> void {
     ResetTurnEconomy(token);
   }
 }
-
 
 auto GameState::SetAoe(AoeTemplate aoe) -> bool {
   if (!IsValidAoe(aoe) ||
@@ -88,7 +83,6 @@ auto GameState::SetAoe(AoeTemplate aoe) -> bool {
   return true;
 }
 
-
 auto GameState::SetBackground(MapBackground background) -> bool {
   if (!IsValidMapBackground(background)) {
     return false;
@@ -97,11 +91,9 @@ auto GameState::SetBackground(MapBackground background) -> bool {
   return true;
 }
 
-
 auto GameState::IsRevealed(Cell cell) const -> bool {
   return std::ranges::binary_search(revealed_, cell, CellOrder);
 }
-
 
 auto GameState::RevealArea(Cell center, int radius) -> bool {
   if (radius <= 0 || !map_.Contains(center)) {
@@ -119,7 +111,6 @@ auto GameState::RevealArea(Cell center, int radius) -> bool {
   return true;
 }
 
-
 auto GameState::HideArea(Cell center, int radius) -> bool {
   if (radius <= 0 || !map_.Contains(center)) {
     return false;
@@ -136,7 +127,6 @@ auto GameState::HideArea(Cell center, int radius) -> bool {
   return true;
 }
 
-
 auto GameState::ClearRevealed() -> bool {
   if (revealed_.empty()) {
     return false;
@@ -144,7 +134,6 @@ auto GameState::ClearRevealed() -> bool {
   revealed_.clear();
   return true;
 }
-
 
 auto GameState::NextTurn() -> bool {
   if (!encounter_.active || encounter_.order.empty()) {
@@ -165,7 +154,6 @@ auto GameState::NextTurn() -> bool {
   return true;
 }
 
-
 auto GameState::AdvanceTime(int seconds) -> std::vector<Token> {
   std::vector<Token> changed;
   for (Token& token : tokens_) {
@@ -177,7 +165,6 @@ auto GameState::AdvanceTime(int seconds) -> std::vector<Token> {
       std::min(kMaxGameTimeSeconds, game_time_seconds_ + std::max(0, seconds));
   return changed;
 }
-
 
 auto GameState::RebuildOrder(TokenId keep) -> void {
   // Порядок хранит только участников боя: токены вне его остаются вне боя,
@@ -213,7 +200,6 @@ auto GameState::RebuildOrder(TokenId keep) -> void {
           : 0;
 }
 
-
 auto GameState::ApplyCommand(const Command& command) -> std::optional<Event> {
   return std::visit(
       [this](const auto& cmd) -> std::optional<Event> {
@@ -235,7 +221,6 @@ auto GameState::ApplyCommand(const Command& command) -> std::optional<Event> {
       },
       command);
 }
-
 
 auto GameState::ApplyEvent(const Event& event) -> void {
   std::visit(

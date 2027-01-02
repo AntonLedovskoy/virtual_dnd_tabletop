@@ -63,9 +63,11 @@ auto ClientView::Apply(const Event& event) -> void {
         } else if constexpr (std::is_same_v<T, MapBackgroundUpdated>) {
           background_ = ev.background;
         } else if constexpr (std::is_same_v<T, PingMarker>) {
-          pings_.push_back(MapPing{.cell = ev.cell,
-                                   .author = ev.author,
-                                   .created_at = CurrentTimeSeconds()});
+          pings_.push_back(MapPing{
+              .cell = ev.cell,
+              .author = ev.author,
+              .created_at = CurrentTimeSeconds(),
+          });
           if (pings_.size() > kMaxMapPings) {
             pings_.erase(pings_.begin());
           }

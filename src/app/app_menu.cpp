@@ -53,30 +53,9 @@
 namespace dnd {
 
 namespace {
-constexpr int kWindowWidth = 1280;
-
-constexpr int kWindowHeight = 720;
-
 constexpr int kMapWidth = 24;
 
 constexpr int kMapHeight = 12;
-// В игре обзор не ограничен радиусом: предел есть только в тестах.
-
-constexpr int kSightRadius = 0;
-
-constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
-
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
-constexpr std::chrono::seconds kReconnectDelay{2};
-
-constexpr std::size_t kUndoDepth = 10;
 
 constexpr TokenId kHeroId = 1;
 
@@ -84,14 +63,16 @@ constexpr TokenId kGoblinId = 2;
 
 constexpr TokenId kAllyId = 3;
 
-constexpr std::array<std::uint32_t, 6> kTokenPalette{{
-    0xC85046U,
-    0x46A864U,
-    0x507AC8U,
-    0xC8A83CU,
-    0x9C6CC8U,
-    0x46B8B8U,
-}};
+constexpr std::array<std::uint32_t, 6> kTokenPalette{
+    {
+        0xC85046U,
+        0x46A864U,
+        0x507AC8U,
+        0xC8A83CU,
+        0x9C6CC8U,
+        0x46B8B8U,
+    },
+};
 
 constexpr std::size_t kAutoTokenColorCount = 4;
 // Предел подписи броска с именем токена: совпадает с kMaxRollLabel
@@ -140,8 +121,12 @@ auto App::MenuFieldCacheFor(MenuField field) -> TextFieldCache* {
 }
 
 auto App::BlurMenuFields() -> void {
-  for (const MenuField field : {MenuField::kAddress, MenuField::kPort,
-                                MenuField::kName, MenuField::kPassword}) {
+  for (const MenuField field : {
+           MenuField::kAddress,
+           MenuField::kPort,
+           MenuField::kName,
+           MenuField::kPassword,
+       }) {
     TextFieldState* edit = MenuFieldEdit(menu_, field);
     if (edit != nullptr) {
       edit->Blur();
@@ -160,8 +145,12 @@ auto App::FocusMenuField(MenuField field) -> void {
     BlurMenuFields();
     return;
   }
-  for (const MenuField other : {MenuField::kAddress, MenuField::kPort,
-                                MenuField::kName, MenuField::kPassword}) {
+  for (const MenuField other : {
+           MenuField::kAddress,
+           MenuField::kPort,
+           MenuField::kName,
+           MenuField::kPassword,
+       }) {
     if (other == field) {
       continue;
     }
@@ -178,8 +167,12 @@ auto App::FocusMenuField(MenuField field) -> void {
     return;
   }
   const SDL_FRect rect = MenuFieldRect(layout, field);
-  SDL_Rect area{static_cast<int>(rect.x), static_cast<int>(rect.y),
-                static_cast<int>(rect.w), static_cast<int>(rect.h)};
+  const SDL_Rect area{
+      static_cast<int>(rect.x),
+      static_cast<int>(rect.y),
+      static_cast<int>(rect.w),
+      static_cast<int>(rect.h),
+  };
   SDL_SetTextInputArea(window_, &area, static_cast<int>(kTextFieldPaddingX));
 }
 
@@ -349,11 +342,11 @@ auto App::HandleMenuKeyDown(const SDL_KeyboardEvent& key) -> void {
   // Поле в фокусе забирает клавиши правки раньше горячих клавиш меню: стрелки
   // двигают каретку, Ctrl+A/C/X/V работают с выделением, а фокус переводит
   // только Tab.
-  if (TextFieldState* edit = ActiveMenuEdit(menu_); edit != nullptr) {
-    if (HandleFieldKey(*edit, key)) {
-      return;
-    }
+  if (TextFieldState* edit = ActiveMenuEdit(menu_);
+      edit != nullptr && HandleFieldKey(*edit, key)) {
+    return;
   }
+
   if (key.key == SDLK_TAB) {
     const std::span<const MenuFocusItem> chain = MenuFocusChain(menu_.tab);
     const FocusDirection direction = (key.mod & SDL_KMOD_SHIFT) != 0

@@ -40,17 +40,17 @@ auto AppendCodePoint(std::string& out, std::uint32_t code_point) -> void {
   if (code_point <= 0x7F) {
     out.push_back(static_cast<char>(code_point));
   } else if (code_point <= 0x7FF) {
-    out.push_back(static_cast<char>(0xC0 | (code_point >> 6)));
-    out.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+    out.push_back(static_cast<char>(0xC0U | (code_point >> 6U)));
+    out.push_back(static_cast<char>(0x80U | (code_point & 0x3FU)));
   } else if (code_point <= 0xFFFF) {
-    out.push_back(static_cast<char>(0xE0 | (code_point >> 12)));
-    out.push_back(static_cast<char>(0x80 | ((code_point >> 6) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+    out.push_back(static_cast<char>(0xE0U | (code_point >> 12U)));
+    out.push_back(static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU)));
+    out.push_back(static_cast<char>(0x80U | (code_point & 0x3FU)));
   } else {
-    out.push_back(static_cast<char>(0xF0 | (code_point >> 18)));
-    out.push_back(static_cast<char>(0x80 | ((code_point >> 12) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | ((code_point >> 6) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | (code_point & 0x3F)));
+    out.push_back(static_cast<char>(0xF0U | (code_point >> 18U)));
+    out.push_back(static_cast<char>(0x80U | ((code_point >> 12U) & 0x3FU)));
+    out.push_back(static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU)));
+    out.push_back(static_cast<char>(0x80U | (code_point & 0x3FU)));
   }
 }
 
@@ -134,7 +134,7 @@ class Reader {
               }
               if (low >= 0xDC00 && low <= 0xDFFF) {
                 code_point =
-                    0x10000 + ((code_point - 0xD800) << 10) + (low - 0xDC00);
+                    0x10000 + ((code_point - 0xD800) << 10U) + (low - 0xDC00);
               } else {
                 code_point = 0xFFFD;
               }
@@ -307,7 +307,7 @@ class Reader {
       if (!IsHexDigit(c)) {
         return false;
       }
-      value = (value << 4) | static_cast<std::uint32_t>(HexValue(c));
+      value = (value << 4U) | static_cast<std::uint32_t>(HexValue(c));
     }
     return true;
   }

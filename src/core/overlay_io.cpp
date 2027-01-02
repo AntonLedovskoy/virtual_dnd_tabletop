@@ -22,11 +22,11 @@ constexpr std::uint8_t kFlagName = 2;
 constexpr std::uint8_t kFlagNote = 4;
 constexpr std::uint8_t kFlagSnapshot = 8;
 constexpr std::uint8_t kKnownFlags =
-    kFlagDeleted | kFlagName | kFlagNote | kFlagSnapshot;
+    static_cast<unsigned>(kFlagDeleted) | kFlagName | kFlagNote | kFlagSnapshot;
 
 auto ReadU32(std::istream& in, std::uint32_t& value) -> bool {
   std::uint32_t result = 0;
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     const int byte = in.get();
     if (byte < 0) {
       return false;
@@ -39,7 +39,7 @@ auto ReadU32(std::istream& in, std::uint32_t& value) -> bool {
 }
 
 auto WriteU32(std::ostream& out, std::uint32_t value) -> void {
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     out.put(static_cast<char>((value >> shift) & 0xFFU));
   }
 }
@@ -133,8 +133,8 @@ auto DecodeOverlay(const std::uint8_t* data, std::size_t size,
     if (!reader.U64(raw_id) || !reader.U8(flags)) {
       return std::nullopt;
     }
-    if (raw_id == 0 || (flags & ~kKnownFlags) != 0 ||
-        ((flags & kFlagDeleted) != 0 && (flags & ~kFlagDeleted) != 0)) {
+    if (raw_id == 0 || (flags & ~static_cast<unsigned>(kKnownFlags)) != 0 ||
+        ((flags & kFlagDeleted) != 0 && flags != kFlagDeleted)) {
       return std::nullopt;
     }
     OverlayScene scene;
@@ -308,9 +308,11 @@ auto CampaignFingerprint(const Campaign& campaign) -> std::uint64_t {
 }
 
 auto FreshOverlay(const Campaign& campaign) -> Overlay {
-  return Overlay{.campaign_fingerprint = CampaignFingerprint(campaign),
-                 .active = 0,
-                 .next_scene_id = kOverlaySceneIdBase};
+  return Overlay{
+      .campaign_fingerprint = CampaignFingerprint(campaign),
+      .active = 0,
+      .next_scene_id = kOverlaySceneIdBase,
+  };
 }
 
 auto OverlayPath(const std::filesystem::path& campaign_path)

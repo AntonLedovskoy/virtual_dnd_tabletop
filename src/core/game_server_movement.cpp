@@ -26,38 +26,6 @@
 
 namespace dnd {
 
-namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
-constexpr std::size_t kMaxDamageExpression = 64;
-
-constexpr std::size_t kMaxRollLabel = 64;
-
-constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
-}  // namespace
-
 auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
                             bool can_control_all) -> CommandOutcome {
   const Token* token = FindToken(command.id);
@@ -93,7 +61,8 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
     if (source != nullptr &&
         IsApproaching(token->cell, command.target, source->cell)) {
       return CommandOutcome{
-          .reject_reason = "испуган: нельзя приближаться к источнику страха"};
+          .reject_reason = "испуган: нельзя приближаться к источнику страха",
+      };
     }
   }
 
@@ -121,15 +90,17 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   // в них нельзя, это проверит ApplyCommand.
   if (command.jump) {
     if (prone) {
-      return CommandOutcome{.reject_reason =
-                                "сначала встаньте из положения «сбит с ног»"};
+      return CommandOutcome{
+          .reject_reason = "сначала встаньте из положения «сбит с ног»",
+      };
     }
     const int distance = JumpDistanceCells(token->cell, command.target);
     const int reach = JumpReachCells(*token, true);
     if (distance <= 0 || distance > reach) {
-      return CommandOutcome{.reject_reason = "прыжок только по прямой до " +
-                                             std::to_string(reach * 5) +
-                                             " футов"};
+      return CommandOutcome{
+          .reject_reason = "прыжок только по прямой до " +
+                           std::to_string(reach * 5) + " футов",
+      };
     }
     if (!IsJumpPathClear(state_.Map(), token->cell, command.target)) {
       return CommandOutcome{.reject_reason = "стену не перепрыгнуть"};
@@ -155,10 +126,13 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
       }
     }
     jump_outcome.events.emplace_back(LogLineAdded{
-        .line = LogLine{.author = AuthorName(actor),
-                        .text = token->name + " прыгнул на " +
-                                std::to_string(distance * 5) + " футов",
-                        .timestamp = CurrentTimeSeconds()},
+        .line =
+            LogLine{
+                .author = AuthorName(actor),
+                .text = token->name + " прыгнул на " +
+                        std::to_string(distance * 5) + " футов",
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
     TryCurrent(command.id, actor, jump_outcome.events);
     TriggerHazards(command.id, kHazardEnter, actor, jump_outcome.events);
@@ -209,7 +183,7 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
   CollectOpportunities(command.id, move_from, outcome.events);
   std::optional<Token> updated;
   if (prone && !crawl) {
-    updated = state_.RemoveTokenCondition(command.id, std::string(kProne));
+    updated = state_.RemoveTokenCondition(command.id, kProne);
   }
   if (budgeted) {
     updated = state_.SpendMovement(command.id, move_cost + stand_cost);
@@ -234,10 +208,12 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
                  "проверка Ловкости", &outcome.events);
     outcome.events.emplace_back(LogLineAdded{
         .line =
-            LogLine{.author = AuthorName(actor),
-                    .text = token->name + ": " + save.text +
-                            (save.success ? " — удержался" : " — сбит с ног"),
-                    .timestamp = CurrentTimeSeconds()},
+            LogLine{
+                .author = AuthorName(actor),
+                .text = token->name + ": " + save.text +
+                        (save.success ? " — удержался" : " — сбит с ног"),
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
     if (!save.success) {
       if (std::optional<Token> slipped = state_.AddTokenCondition(
@@ -278,8 +254,10 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
     if (moving == nullptr) {
       break;
     }
-    const Cell next{.x = moving->cell.x + offset.x,
-                    .y = moving->cell.y + offset.y};
+    const Cell next{
+        .x = moving->cell.x + offset.x,
+        .y = moving->cell.y + offset.y,
+    };
     if (!state_.Map().Contains(next) || state_.Map().IsBlocked(next)) {
       break;
     }
@@ -310,9 +288,12 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
     text << " прижало к препятствию";
   }
   events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   if (shifted > 0) {
     TriggerHazards(id, kHazardEnter, actor, events);

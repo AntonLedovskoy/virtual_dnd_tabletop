@@ -35,27 +35,9 @@ constexpr int kMaxDiceSides = 100;
 
 constexpr std::size_t kMaxChatLength = 256;
 
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
 constexpr std::size_t kMaxDamageExpression = 64;
 
 constexpr std::size_t kMaxRollLabel = 64;
-
-constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
 }  // namespace
 
 auto GameServer::HandleSay(const Say& command, const std::string& actor)
@@ -66,9 +48,12 @@ auto GameServer::HandleSay(const Say& command, const std::string& actor)
   CommandOutcome outcome;
   outcome.accepted = true;
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = command.text,
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = command.text,
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -97,9 +82,12 @@ auto GameServer::HandleRoll(const RollDice& command, const std::string& actor)
   CommandOutcome outcome;
   outcome.accepted = true;
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -130,9 +118,12 @@ auto GameServer::HandleRollExpression(const RollExpression& command,
   CommandOutcome outcome;
   outcome.accepted = true;
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -159,7 +150,8 @@ auto GameServer::HandleSkillCheck(const SkillCheck& command,
       .sides = 20,
       .modifier = bonus,
       .advantage = helped,
-      .disadvantage = SkillCheckDisadvantage(*token, command.skill)};
+      .disadvantage = SkillCheckDisadvantage(*token, command.skill),
+  };
   CommandOutcome outcome;
   outcome.accepted = true;
   const DiceRollResult roll =
@@ -179,9 +171,12 @@ auto GameServer::HandleSkillCheck(const SkillCheck& command,
   text << ", " << FormatD20Roll(bonus, roll) << " против КС " << command.dc
        << " — " << CheckOutcomeWord(roll.total, command.dc);
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
@@ -268,9 +263,12 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
             << command.amount << " опыта";
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = "DM",
-                      .text = summary.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = "DM",
+              .text = summary.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
 
   for (const TokenId id : targets) {
@@ -298,9 +296,12 @@ auto GameServer::HandleAwardXp(const AwardXp& command, bool can_control_all)
         line << ", эпический дар";
       }
       outcome.events.emplace_back(LogLineAdded{
-          .line = LogLine{.author = "DM",
-                          .text = line.str(),
-                          .timestamp = CurrentTimeSeconds()},
+          .line =
+              LogLine{
+                  .author = "DM",
+                  .text = line.str(),
+                  .timestamp = CurrentTimeSeconds(),
+              },
       });
     }
   }

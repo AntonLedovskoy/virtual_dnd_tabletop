@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestEquipmentRules() -> void {
@@ -120,12 +120,14 @@ auto TestEquipmentRules() -> void {
 
   // КД из доспеха и щита; старый лист остаётся ручным.
   dnd::Token hero;
-  hero.abilities = dnd::AbilityScores{.strength = 10,
-                                      .dexterity = 16,
-                                      .constitution = 12,
-                                      .intelligence = 10,
-                                      .wisdom = 10,
-                                      .charisma = 10};
+  hero.abilities = dnd::AbilityScores{
+      .strength = 10,
+      .dexterity = 16,
+      .constitution = 12,
+      .intelligence = 10,
+      .wisdom = 10,
+      .charisma = 10,
+  };
   hero.ability_mode = true;
   hero.ac = 13;
   Expect(dnd::EffectiveArmorClass(hero) == 13,
@@ -134,21 +136,29 @@ auto TestEquipmentRules() -> void {
   Expect(dnd::EffectiveArmorClass(hero) == 13,
          "an unarmoured character uses 10 + Dexterity");
   hero.armor = dnd::ArmorProfile{
-      .name = "Кожаный доспех", .ac_base = 11, .dex_cap = -1, .weight_lb = 10};
+      .name = "Кожаный доспех",
+      .ac_base = 11,
+      .dex_cap = -1,
+      .weight_lb = 10,
+  };
   Expect(dnd::EffectiveArmorClass(hero) == 14,
          "light armour keeps the full Dexterity modifier");
-  hero.armor = dnd::ArmorProfile{.name = "Кольчужная рубаха",
-                                 .ac_base = 13,
-                                 .dex_cap = 2,
-                                 .weight_lb = 20};
+  hero.armor = dnd::ArmorProfile{
+      .name = "Кольчужная рубаха",
+      .ac_base = 13,
+      .dex_cap = 2,
+      .weight_lb = 20,
+  };
   Expect(dnd::EffectiveArmorClass(hero) == 15,
          "medium armour caps the Dexterity modifier");
-  hero.armor = dnd::ArmorProfile{.name = "Кольчуга",
-                                 .ac_base = 16,
-                                 .dex_cap = 0,
-                                 .strength_req = 13,
-                                 .stealth_disadvantage = true,
-                                 .weight_lb = 55};
+  hero.armor = dnd::ArmorProfile{
+      .name = "Кольчуга",
+      .ac_base = 16,
+      .dex_cap = 0,
+      .strength_req = 13,
+      .stealth_disadvantage = true,
+      .weight_lb = 55,
+  };
   Expect(dnd::EffectiveArmorClass(hero) == 16 &&
              dnd::ArmorSpeedPenaltyCells(hero) == 1,
          "heavy armour ignores Dexterity and slows a weak wearer");
@@ -167,12 +177,15 @@ auto TestEquipmentRules() -> void {
   fighter.shield = false;
   fighter.armor = dnd::ArmorProfile{};
   fighter.attacks = {
-      dnd::AttackProfile{.name = "Рапира",
-                         .ability = dnd::WeaponAbility::kFinesse,
-                         .damage = "1d8",
-                         .damage_type = dnd::DamageType::kPiercing,
-                         .reach_cells = 1,
-                         .weight_lb = 2}};
+      dnd::AttackProfile{
+          .name = "Рапира",
+          .ability = dnd::WeaponAbility::kFinesse,
+          .damage = "1d8",
+          .damage_type = dnd::DamageType::kPiercing,
+          .reach_cells = 1,
+          .weight_lb = 2,
+      },
+  };
   fighter.attack_index = 0;
   fighter.xp = 0;
   const dnd::AttackDamageProfile rapier = dnd::AttackDamageFor(fighter);
@@ -192,7 +205,8 @@ auto TestEquipmentRules() -> void {
       .reach_cells = 2,
       .properties = static_cast<dnd::WeaponProperties>(
           dnd::WeaponProperty::kReach | dnd::WeaponProperty::kTwoHanded),
-      .weight_lb = 6};
+      .weight_lb = 6,
+  };
   Expect(dnd::IsAttackInReach(fighter, 2) && !dnd::IsAttackInReach(fighter, 3),
          "the Reach property adds a second cell");
   Expect(dnd::AttackNormalRangeCells(fighter) == 0,
@@ -208,7 +222,8 @@ auto TestEquipmentRules() -> void {
       .long_range_cells = 64,
       .properties = static_cast<dnd::WeaponProperties>(
           dnd::WeaponProperty::kAmmunition | dnd::WeaponProperty::kTwoHanded),
-      .weight_lb = 2};
+      .weight_lb = 2,
+  };
   Expect(dnd::AttackNormalRangeCells(fighter) == 16 &&
              dnd::IsAttackInReach(fighter, 64) &&
              !dnd::IsAttackInReach(fighter, 65),
@@ -236,15 +251,18 @@ auto TestEquipmentRules() -> void {
   dnd::Token light = fighter;
   light.abilities.strength = 14;
   light.abilities.dexterity = 10;
-  light.attacks = {dnd::AttackProfile{
-      .name = "Кинжал",
-      .ability = dnd::WeaponAbility::kFinesse,
-      .damage = "1d4",
-      .damage_type = dnd::DamageType::kPiercing,
-      .reach_cells = 1,
-      .properties =
-          static_cast<dnd::WeaponProperties>(dnd::WeaponProperty::kLight),
-      .weight_lb = 1}};
+  light.attacks = {
+      dnd::AttackProfile{
+          .name = "Кинжал",
+          .ability = dnd::WeaponAbility::kFinesse,
+          .damage = "1d4",
+          .damage_type = dnd::DamageType::kPiercing,
+          .reach_cells = 1,
+          .properties =
+              static_cast<dnd::WeaponProperties>(dnd::WeaponProperty::kLight),
+          .weight_lb = 1,
+      },
+  };
   light.attack_index = 0;
   const dnd::AttackDamageProfile swing = dnd::AttackDamageFor(light);
   const dnd::AttackDamageProfile off_hand = dnd::AttackDamageFor(light, true);
@@ -254,14 +272,17 @@ auto TestEquipmentRules() -> void {
   // Перегруз: сверх 15 × Сила фунтов.
   dnd::Token loaded = hero;
   loaded.abilities.strength = 10;
-  loaded.armor = dnd::ArmorProfile{.name = "Латы",
-                                   .ac_base = 18,
-                                   .dex_cap = 0,
-                                   .strength_req = 15,
-                                   .weight_lb = 65};
+  loaded.armor = dnd::ArmorProfile{
+      .name = "Латы",
+      .ac_base = 18,
+      .dex_cap = 0,
+      .strength_req = 15,
+      .weight_lb = 65,
+  };
   loaded.shield = true;
   loaded.items = {
-      dnd::ItemEntry{.name = "Мешок", .quantity = 2, .weight_lb = 40}};
+      dnd::ItemEntry{.name = "Мешок", .quantity = 2, .weight_lb = 40},
+  };
   Expect(dnd::CarriedWeightPounds(loaded) == 151 && dnd::IsEncumbered(loaded),
          "armour, shield and items count toward the carried weight");
 
@@ -276,33 +297,45 @@ auto TestEquipmentRules() -> void {
   const dnd::WeaponTemplate club{
       .id = "club",
       .profile =
-          dnd::AttackProfile{.name = "Дубина",
-                             .damage = "1d4",
-                             .damage_type = dnd::DamageType::kBludgeoning,
-                             .reach_cells = 1,
-                             .weight_lb = 2}};
+          dnd::AttackProfile{
+              .name = "Дубина",
+              .damage = "1d4",
+              .damage_type = dnd::DamageType::kBludgeoning,
+              .reach_cells = 1,
+              .weight_lb = 2,
+          },
+  };
   dnd::ApplyWeaponTemplate(edited, club);
   dnd::ApplyWeaponTemplate(edited, club);
   Expect(edited.attacks.size() == 1 && edited.attack_index == 0,
          "the editor selects an already held weapon instead of duplicating it");
   const dnd::ArmorTemplate leather{
       .id = "leather",
-      .profile = dnd::ArmorProfile{.name = "Кожаный доспех",
-                                   .ac_base = 11,
-                                   .dex_cap = -1,
-                                   .weight_lb = 10}};
+      .profile =
+          dnd::ArmorProfile{
+              .name = "Кожаный доспех",
+              .ac_base = 11,
+              .dex_cap = -1,
+              .weight_lb = 10,
+          },
+  };
   dnd::ApplyArmorTemplate(edited, leather);
   Expect(edited.armor.name == "Кожаный доспех" && edited.auto_ac,
          "the editor turns on the automatic armour class");
   const dnd::ArmorTemplate shield_item{
       .id = "shield",
-      .profile = dnd::ArmorProfile{
-          .name = "Щит", .ac_base = 2, .shield = true, .weight_lb = 6}};
+      .profile =
+          dnd::ArmorProfile{
+              .name = "Щит",
+              .ac_base = 2,
+              .shield = true,
+              .weight_lb = 6,
+          },
+  };
   dnd::ApplyArmorTemplate(edited, shield_item);
   Expect(edited.shield && edited.armor.name == "Кожаный доспех",
          "the shield is a separate slot from the armour");
 }
-
 
 auto TestEquipmentCommands() -> void {
   // Игрок с характеристиками, без оружия и доспеха.
@@ -310,29 +343,36 @@ auto TestEquipmentCommands() -> void {
       .map = dnd::GridMap(6, 3),
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "hero",
-                         .hp = 30,
-                         .max_hp = 30,
-                         .attack_bonus = 0,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0),
-                         .abilities = dnd::AbilityScores{.strength = 16,
-                                                         .dexterity = 14,
-                                                         .constitution = 12,
-                                                         .intelligence = 10,
-                                                         .wisdom = 10,
-                                                         .charisma = 10},
-                         .ability_mode = true},
-              dnd::Token{.id = 2,
-                         .name = "dummy",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 5,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "hero",
+                  .hp = 30,
+                  .max_hp = 30,
+                  .attack_bonus = 0,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+                  .abilities =
+                      dnd::AbilityScores{
+                          .strength = 16,
+                          .dexterity = 14,
+                          .constitution = 12,
+                          .intelligence = 10,
+                          .wisdom = 10,
+                          .charisma = 10,
+                      },
+                  .ability_mode = true,
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "dummy",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 5,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -378,7 +418,11 @@ auto TestEquipmentCommands() -> void {
   // Доспех в бою не меняется.
   dnd::GameSnapshot combat = base;
   combat.encounter = dnd::Encounter{
-      .active = true, .round = 1, .order = {1, 2}, .turn_index = 0};
+      .active = true,
+      .round = 1,
+      .order = {1, 2},
+      .turn_index = 0,
+  };
   dnd::GameServer combat_server(combat, 6, 12);
   const dnd::CommandOutcome combat_armor = combat_server.HandleCommand(
       dnd::SetArmor{.id = 1, .item_id = "leather", .shield = false}, "hero",
@@ -394,17 +438,21 @@ auto TestEquipmentCommands() -> void {
 
   // Лук: выстрел тратит боеприпас, второй без стрел запрещён.
   dnd::GameSnapshot archer = base;
-  archer.tokens[0].attacks = {dnd::AttackProfile{
-      .name = "Короткий лук",
-      .ability = dnd::WeaponAbility::kDexterity,
-      .damage = "1d6",
-      .damage_type = dnd::DamageType::kPiercing,
-      .reach_cells = 1,
-      .normal_range_cells = 16,
-      .long_range_cells = 64,
-      .properties = static_cast<dnd::WeaponProperties>(
-          dnd::WeaponProperty::kAmmunition | dnd::WeaponProperty::kTwoHanded),
-      .weight_lb = 2}};
+  archer.tokens[0].attacks = {
+      dnd::AttackProfile{
+          .name = "Короткий лук",
+          .ability = dnd::WeaponAbility::kDexterity,
+          .damage = "1d6",
+          .damage_type = dnd::DamageType::kPiercing,
+          .reach_cells = 1,
+          .normal_range_cells = 16,
+          .long_range_cells = 64,
+          .properties = static_cast<dnd::WeaponProperties>(
+              dnd::WeaponProperty::kAmmunition |
+              dnd::WeaponProperty::kTwoHanded),
+          .weight_lb = 2,
+      },
+  };
   archer.tokens[0].ammo = 1;
   dnd::GameServer archer_server(archer, 6, 13);
   const dnd::CommandOutcome shot = archer_server.HandleCommand(
@@ -420,15 +468,18 @@ auto TestEquipmentCommands() -> void {
 
   // Лёгкое оружие: вторая атака бонусным действием после атаки действием.
   dnd::GameSnapshot light = combat;
-  light.tokens[0].attacks = {dnd::AttackProfile{
-      .name = "Кинжал",
-      .ability = dnd::WeaponAbility::kFinesse,
-      .damage = "1d4",
-      .damage_type = dnd::DamageType::kPiercing,
-      .reach_cells = 1,
-      .properties =
-          static_cast<dnd::WeaponProperties>(dnd::WeaponProperty::kLight),
-      .weight_lb = 1}};
+  light.tokens[0].attacks = {
+      dnd::AttackProfile{
+          .name = "Кинжал",
+          .ability = dnd::WeaponAbility::kFinesse,
+          .damage = "1d4",
+          .damage_type = dnd::DamageType::kPiercing,
+          .reach_cells = 1,
+          .properties =
+              static_cast<dnd::WeaponProperties>(dnd::WeaponProperty::kLight),
+          .weight_lb = 1,
+      },
+  };
   light.tokens[0].action_used = true;
   light.tokens[1].cell = CellAt(1, 0);
   dnd::GameServer light_server(light, 6, 14);

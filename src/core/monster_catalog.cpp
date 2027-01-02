@@ -78,7 +78,7 @@ auto ReadOptionalInt(const ContentSection& section, std::string_view key,
 }
 
 auto ParseHitDie(std::string_view text, int& sides) -> bool {
-  if (text.starts_with("d") || text.starts_with("D")) {
+  if (text.starts_with('d') || text.starts_with('D')) {
     text.remove_prefix(1);
   }
   int parsed = 0;

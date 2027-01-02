@@ -13,29 +13,33 @@
 namespace dnd {
 namespace {
 
-constexpr std::array<Cell, 8> kNeighbours{{
-    {-1, -1},
-    {0, -1},
-    {1, -1},
-    {-1, 0},
-    {1, 0},
-    {-1, 1},
-    {0, 1},
-    {1, 1},
-}};
+constexpr std::array<Cell, 8> kNeighbours{
+    {
+        {-1, -1},
+        {0, -1},
+        {1, -1},
+        {-1, 0},
+        {1, 0},
+        {-1, 1},
+        {0, 1},
+        {1, 1},
+    },
+};
 
 // Смещение течения по часам от востока: индекс 1 — восток, 3 — юг.
-constexpr std::array<Cell, 9> kCurrentOffsets{{
-    {0, 0},
-    {1, 0},
-    {1, 1},
-    {0, 1},
-    {-1, 1},
-    {-1, 0},
-    {-1, -1},
-    {0, -1},
-    {1, -1},
-}};
+constexpr std::array<Cell, 9> kCurrentOffsets{
+    {
+        {0, 0},
+        {1, 0},
+        {1, 1},
+        {0, 1},
+        {-1, 1},
+        {-1, 0},
+        {-1, -1},
+        {0, -1},
+        {1, -1},
+    },
+};
 
 // Дополнительные занятые клетки: токены, которые нельзя проходить насквозь.
 auto BuildBlocked(const GridMap& map, std::span<const Cell> blocked)
@@ -115,8 +119,10 @@ auto RunPaths(const GridMap& map, Cell origin,
       continue;
     }
     for (const Cell& direction : kNeighbours) {
-      const Cell next{.x = current.cell.x + direction.x,
-                      .y = current.cell.y + direction.y};
+      const Cell next{
+          .x = current.cell.x + direction.x,
+          .y = current.cell.y + direction.y,
+      };
       if (!map.Contains(next) || map.IsBlocked(next) ||
           extra_blocked_at(next)) {
         continue;
@@ -125,10 +131,14 @@ auto RunPaths(const GridMap& map, Cell origin,
       if (diagonal) {
         // Угол между двумя препятствиями не прорезаем: стены и занятые
         // токенами клетки считаются одинаково.
-        const Cell horizontal{.x = current.cell.x + direction.x,
-                              .y = current.cell.y};
-        const Cell vertical{.x = current.cell.x,
-                            .y = current.cell.y + direction.y};
+        const Cell horizontal{
+            .x = current.cell.x + direction.x,
+            .y = current.cell.y,
+        };
+        const Cell vertical{
+            .x = current.cell.x,
+            .y = current.cell.y + direction.y,
+        };
         const auto blocked_at = [&map, &extra_blocked_at](Cell cell) -> bool {
           return map.IsBlocked(cell) || extra_blocked_at(cell);
         };
@@ -163,15 +173,16 @@ auto CoverOnSide(std::uint8_t sides, int side) -> CoverLevel {
   if (side < 0 || side >= kCoverSides) {
     return CoverLevel::kNone;
   }
-  const int shift = side * 2;
-  return static_cast<CoverLevel>((sides >> shift) & 0x3U);
+  const auto shift = static_cast<unsigned>(side) * 2U;
+  return static_cast<CoverLevel>((static_cast<unsigned>(sides) >> shift) &
+                                 0x3U);
 }
 
 auto SetCoverOnSide(std::uint8_t& sides, int side, CoverLevel level) -> void {
   if (side < 0 || side >= kCoverSides) {
     return;
   }
-  const int shift = side * 2;
+  const auto shift = static_cast<unsigned>(side) * 2U;
   sides = static_cast<std::uint8_t>(
       (sides & ~(0x3U << shift)) |
       ((static_cast<std::uint32_t>(level) & 0x3U) << shift));
@@ -258,31 +269,39 @@ auto DefaultHazards() -> std::vector<HazardProfile> {
   std::vector<HazardProfile> hazards;
   hazards.push_back(HazardProfile{});
   // Лава по DMG 2024: 10d10 огня при входе и в начале хода.
-  hazards.push_back(HazardProfile{.damage = "10d10",
-                                  .type = DamageType::kFire,
-                                  .triggers = kHazardEnter | kHazardTurnStart,
-                                  .save_dc = 0,
-                                  .half_on_success = true});
-  hazards.push_back(HazardProfile{.damage = "2d6",
-                                  .type = DamageType::kAcid,
-                                  .triggers = kHazardEnter | kHazardTurnStart,
-                                  .save_dc = 0,
-                                  .half_on_success = true});
-  hazards.push_back(HazardProfile{.damage = "1d10",
-                                  .type = DamageType::kPiercing,
-                                  .triggers = kHazardEnter,
-                                  .save_dc = 0,
-                                  .half_on_success = true});
-  hazards.push_back(HazardProfile{.damage = "2d6",
-                                  .type = DamageType::kFire,
-                                  .triggers = kHazardEnter | kHazardTurnStart,
-                                  .save_dc = 0,
-                                  .half_on_success = true});
+  hazards.push_back(HazardProfile{
+      .damage = "10d10",
+      .type = DamageType::kFire,
+      .triggers = static_cast<unsigned>(kHazardEnter) | kHazardTurnStart,
+      .save_dc = 0,
+      .half_on_success = true,
+  });
+  hazards.push_back(HazardProfile{
+      .damage = "2d6",
+      .type = DamageType::kAcid,
+      .triggers = static_cast<unsigned>(kHazardEnter) | kHazardTurnStart,
+      .save_dc = 0,
+      .half_on_success = true,
+  });
+  hazards.push_back(HazardProfile{
+      .damage = "1d10",
+      .type = DamageType::kPiercing,
+      .triggers = kHazardEnter,
+      .save_dc = 0,
+      .half_on_success = true,
+  });
+  hazards.push_back(HazardProfile{
+      .damage = "2d6",
+      .type = DamageType::kFire,
+      .triggers = static_cast<unsigned>(kHazardEnter) | kHazardTurnStart,
+      .save_dc = 0,
+      .half_on_success = true,
+  });
   return hazards;
 }
 
 auto IsValidHazardTriggers(std::uint8_t triggers) -> bool {
-  return (triggers & ~kHazardAllTriggers) == 0;
+  return (triggers & ~static_cast<unsigned>(kHazardAllTriggers)) == 0;
 }
 
 auto CurrentDirectionOffset(std::uint8_t direction) -> Cell {

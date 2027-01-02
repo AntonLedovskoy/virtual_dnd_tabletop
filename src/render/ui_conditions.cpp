@@ -125,7 +125,7 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
         line += ", КС " + std::to_string(found->save_dc) + " " +
                 std::string(AbilityShortName(found->save_ability));
       }
-      line += ")";
+      line += ')';
     }
     text->Draw(line, left, row_y, active ? kAuthorText : kLogText, left_width);
     row_y += text->LineHeight() + 2.0F;
@@ -176,8 +176,8 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
   }
 
   if (read_only) {
-    text->Draw(std::string(strings::kConditionsViewHint), left,
-               y + height - 30.0F, kHintText, content_width);
+    text->Draw(strings::kConditionsViewHint, left, y + height - 30.0F,
+               kHintText, content_width);
     return;
   }
   // Поля КС и своего состояния — общий виджет поля ввода: подпись сверху,
@@ -185,20 +185,23 @@ auto DrawConditionsPanel(SDL_Renderer* renderer, TextRenderer* text,
   const SDL_FRect field_rect{left, y + height - 100.0F, 280.0F, 24.0F};
   if (edit_dc) {
     DrawFieldWidget(renderer, text, cache, field_rect, dc_field, {}, now,
-                    TextFieldWidgetOptions{.label = strings::kConditionDcPrompt,
-                                           .label_offset = 20.0F});
+                    TextFieldWidgetOptions{
+                        .label = strings::kConditionDcPrompt,
+                        .label_offset = 20.0F,
+                    });
   } else if (edit_custom) {
-    DrawFieldWidget(
-        renderer, text, cache, field_rect, custom_field, {}, now,
-        TextFieldWidgetOptions{.label = strings::kConditionCustomPrompt,
-                               .label_offset = 20.0F});
+    DrawFieldWidget(renderer, text, cache, field_rect, custom_field, {}, now,
+                    TextFieldWidgetOptions{
+                        .label = strings::kConditionCustomPrompt,
+                        .label_offset = 20.0F,
+                    });
   }
-  text->Draw(std::string(strings::kConditionsPanelHint), left,
-             y + height - 70.0F, kHintText, content_width);
-  text->Draw(std::string(strings::kConditionsPanelHint2), left,
-             y + height - 46.0F, kHintText, content_width);
-  text->Draw(std::string(strings::kConditionsPanelHint3), left,
-             y + height - 22.0F, kHintText, content_width);
+  text->Draw(strings::kConditionsPanelHint, left, y + height - 70.0F, kHintText,
+             content_width);
+  text->Draw(strings::kConditionsPanelHint2, left, y + height - 46.0F,
+             kHintText, content_width);
+  text->Draw(strings::kConditionsPanelHint3, left, y + height - 22.0F,
+             kHintText, content_width);
 }
 
 auto DrawActionsPanel(SDL_Renderer* renderer, TextRenderer* text,
@@ -233,7 +236,7 @@ auto DrawActionsPanel(SDL_Renderer* renderer, TextRenderer* text,
   } else if (!own_turn) {
     status = strings::kActionNotTurn;
   }
-  text->Draw(std::string(status), left, cursor_y,
+  text->Draw(status, left, cursor_y,
              token.action_used || !own_turn ? kHintText : kLogText,
              content_width);
   cursor_y += text->LineHeight() + 4.0F;
@@ -263,8 +266,8 @@ auto DrawActionsPanel(SDL_Renderer* renderer, TextRenderer* text,
     text->Draw(line, left, cursor_y, kLogText, content_width);
     cursor_y += text->LineHeight() + 2.0F;
   }
-  text->Draw(std::string(strings::kActionsHint), left, y + height - 30.0F,
-             kHintText, content_width);
+  text->Draw(strings::kActionsHint, left, y + height - 30.0F, kHintText,
+             content_width);
 }
 
 }  // namespace dnd

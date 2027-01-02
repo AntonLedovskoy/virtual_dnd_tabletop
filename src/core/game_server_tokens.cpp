@@ -1,4 +1,3 @@
-#include "core/game_server.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
@@ -14,35 +13,25 @@
 #include "core/clock.h"
 #include "core/conditions.h"
 #include "core/dice.h"
+#include "core/game_server.h"
 #include "core/levels.h"
 #include "core/movement.h"
 #include "core/ownership.h"
 #include "core/player_name.h"
 #include "core/scene_light.h"
+#include "core/server_text.h"
 #include "core/skills.h"
 #include "core/spell.h"
 #include "core/units.h"
 
-#include "core/server_text.h"
-
 namespace dnd {
 
 namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
 constexpr std::size_t kMaxTokenName = 64;
 
 constexpr std::size_t kMaxNotes = 512;
 
 constexpr std::size_t kMaxDamageExpression = 64;
-
-constexpr std::size_t kMaxRollLabel = 64;
 
 constexpr int kMaxHp = 1000000;
 
@@ -66,8 +55,9 @@ auto GameServer::HandleAddToken(const AddToken& command, bool can_control_all)
   }
   if (!state_.Map().Contains(command.cell) ||
       state_.Map().IsBlocked(command.cell)) {
-    return CommandOutcome{.reject_reason =
-                              "нельзя создать токен в этой клетке"};
+    return CommandOutcome{
+        .reject_reason = "нельзя создать токен в этой клетке",
+    };
   }
   if (!IsValidKind(command.kind)) {
     return CommandOutcome{.reject_reason = "некорректный тип токена"};
@@ -87,8 +77,9 @@ auto GameServer::HandleAddToken(const AddToken& command, bool can_control_all)
   }
   if (command.con_modifier < -kMaxConModifier ||
       command.con_modifier > kMaxConModifier) {
-    return CommandOutcome{.reject_reason =
-                              "некорректный модификатор Телосложения"};
+    return CommandOutcome{
+        .reject_reason = "некорректный модификатор Телосложения",
+    };
   }
   if (command.hit_dice_count < 0 || command.hit_dice_count > 1000) {
     return CommandOutcome{.reject_reason = "некорректное число костей хитов"};
@@ -155,7 +146,6 @@ auto GameServer::HandleAddToken(const AddToken& command, bool can_control_all)
   return outcome;
 }
 
-
 auto GameServer::HandleRemoveToken(const RemoveToken& command,
                                    bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
@@ -183,7 +173,6 @@ auto GameServer::HandleRemoveToken(const RemoveToken& command,
   return outcome;
 }
 
-
 auto GameServer::HandleSetHp(const SetTokenHp& command,
                              const std::string& actor, bool can_control_all)
     -> CommandOutcome {
@@ -204,7 +193,6 @@ auto GameServer::HandleSetHp(const SetTokenHp& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   return outcome;
 }
-
 
 auto GameServer::HandleEquipWeapon(const EquipWeapon& command,
                                    const std::string& actor,
@@ -244,8 +232,9 @@ auto GameServer::HandleEquipWeapon(const EquipWeapon& command,
     }
     if (HasWeaponProperty(weapon->profile, WeaponProperty::kTwoHanded) &&
         token->shield) {
-      return CommandOutcome{.reject_reason =
-                                "двуручное оружие не сочетается со щитом"};
+      return CommandOutcome{
+          .reject_reason = "двуручное оружие не сочетается со щитом",
+      };
     }
     // Один и тот же предмет не дублируется: повторный /equip только выбирает
     // его профиль.
@@ -293,13 +282,15 @@ auto GameServer::HandleEquipWeapon(const EquipWeapon& command,
     outcome.events.emplace_back(TokenUpdated{.token = *updated});
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = std::move(action_text),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = std::move(action_text),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
-
 
 auto GameServer::HandleSetArmor(const SetArmor& command,
                                 const std::string& actor, bool can_control_all)
@@ -335,15 +326,17 @@ auto GameServer::HandleSetArmor(const SetArmor& command,
       return CommandOutcome{.reject_reason = "доспех не найден в контенте"};
     }
     if (item->profile.shield != command.shield) {
-      return CommandOutcome{.reject_reason =
-                                command.shield ? "это не щит" : "это щит"};
+      return CommandOutcome{
+          .reject_reason = command.shield ? "это не щит" : "это щит",
+      };
     }
     if (command.shield) {
       if (const AttackProfile* weapon = ActiveAttackProfile(*token);
           weapon != nullptr &&
           HasWeaponProperty(*weapon, WeaponProperty::kTwoHanded)) {
-        return CommandOutcome{.reject_reason =
-                                  "двуручное оружие не сочетается со щитом"};
+        return CommandOutcome{
+            .reject_reason = "двуручное оружие не сочетается со щитом",
+        };
       }
       shield = true;
       auto_ac = true;
@@ -363,24 +356,28 @@ auto GameServer::HandleSetArmor(const SetArmor& command,
     outcome.events.emplace_back(TokenUpdated{.token = *updated});
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = std::move(action_text),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = std::move(action_text),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
-
 
 auto GameServer::HandleSetShield(const SetShield& command,
                                  const std::string& actor, bool can_control_all)
     -> CommandOutcome {
   // Щит — отдельный слот той же команды доспеха: id ищется в каталоге.
-  return HandleSetArmor(SetArmor{.id = command.id,
-                                 .item_id = command.on ? "shield" : "",
-                                 .shield = true},
-                        actor, can_control_all);
+  return HandleSetArmor(
+      SetArmor{
+          .id = command.id,
+          .item_id = command.on ? "shield" : "",
+          .shield = true,
+      },
+      actor, can_control_all);
 }
-
 
 auto GameServer::HandleSelectAttack(const SelectAttack& command,
                                     const std::string& actor,
@@ -406,7 +403,6 @@ auto GameServer::HandleSelectAttack(const SelectAttack& command,
   }
   return outcome;
 }
-
 
 auto GameServer::HandleClaimToken(const ClaimToken& command,
                                   const std::string& actor) -> CommandOutcome {
@@ -434,7 +430,8 @@ auto GameServer::HandleClaimToken(const ClaimToken& command,
   const bool already_owned = SamePlayerName(token->owner, actor);
   if (!already_owned && claimed_players_.contains(PlayerNameKey(actor))) {
     return CommandOutcome{
-        .reject_reason = "персонажа выбирают один раз, дальше назначает DM"};
+        .reject_reason = "персонажа выбирают один раз, дальше назначает DM",
+    };
   }
   const std::optional<Token> updated = state_.SetTokenOwner(command.id, actor);
   if (!updated.has_value()) {
@@ -447,7 +444,6 @@ auto GameServer::HandleClaimToken(const ClaimToken& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   return outcome;
 }
-
 
 auto GameServer::HandleReleaseToken(const ReleaseToken& command,
                                     bool can_control_all) -> CommandOutcome {
@@ -473,7 +469,6 @@ auto GameServer::HandleReleaseToken(const ReleaseToken& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   return outcome;
 }
-
 
 auto GameServer::HandleSetTokenOwner(const SetTokenOwner& command,
                                      bool can_control_all) -> CommandOutcome {
@@ -509,7 +504,6 @@ auto GameServer::HandleSetTokenOwner(const SetTokenOwner& command,
   return outcome;
 }
 
-
 auto GameServer::HandleRenameToken(const RenameToken& command,
                                    bool can_control_all) -> CommandOutcome {
   if (!can_control_all) {
@@ -536,7 +530,6 @@ auto GameServer::HandleRenameToken(const RenameToken& command,
   return outcome;
 }
 
-
 auto GameServer::HandleSetTokenMaxHp(const SetTokenMaxHp& command,
                                      const std::string& actor,
                                      bool can_control_all) -> CommandOutcome {
@@ -548,8 +541,9 @@ auto GameServer::HandleSetTokenMaxHp(const SetTokenMaxHp& command,
     return CommandOutcome{.reject_reason = ControlRejectReason(*token)};
   }
   if (token->auto_hp) {
-    return CommandOutcome{.reject_reason =
-                              "максимум HP считается по костям (лист L)"};
+    return CommandOutcome{
+        .reject_reason = "максимум HP считается по костям (лист L)",
+    };
   }
   if (command.max_hp <= 0 || command.max_hp > kMaxHp) {
     return CommandOutcome{.reject_reason = "некорректный максимум HP"};
@@ -564,7 +558,6 @@ auto GameServer::HandleSetTokenMaxHp(const SetTokenMaxHp& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   return outcome;
 }
-
 
 auto GameServer::HandleSetTokenColor(const SetTokenColor& command,
                                      bool can_control_all) -> CommandOutcome {
@@ -585,7 +578,6 @@ auto GameServer::HandleSetTokenColor(const SetTokenColor& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   return outcome;
 }
-
 
 auto GameServer::HandleSetTokenPortrait(const SetTokenPortrait& command,
                                         const std::string& actor,
@@ -608,7 +600,6 @@ auto GameServer::HandleSetTokenPortrait(const SetTokenPortrait& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   return outcome;
 }
-
 
 auto GameServer::HandleSetTokenLight(const SetTokenLight& command,
                                      const std::string& actor,
@@ -637,18 +628,18 @@ auto GameServer::HandleSetTokenLight(const SetTokenLight& command,
   outcome.events.emplace_back(TokenUpdated{.token = *updated});
   outcome.events.emplace_back(LogLineAdded{
       .line =
-          LogLine{.author = actor,
-                  .text = command.bright_cells > 0
-                              ? token->name + ": свет " +
-                                    std::to_string(command.bright_cells) + "/" +
-                                    std::to_string(command.dim_cells) +
-                                    " клеток"
-                              : token->name + ": свет выключен",
-                  .timestamp = CurrentTimeSeconds()},
+          LogLine{
+              .author = actor,
+              .text = command.bright_cells > 0
+                          ? token->name + ": свет " +
+                                std::to_string(command.bright_cells) + "/" +
+                                std::to_string(command.dim_cells) + " клеток"
+                          : token->name + ": свет выключен",
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   return outcome;
 }
-
 
 auto GameServer::HandleUpdateTokenSheet(const UpdateTokenSheet& command,
                                         bool can_control_all)
@@ -720,13 +711,15 @@ auto GameServer::HandleUpdateTokenSheet(const UpdateTokenSheet& command,
   }
   if (command.con_modifier < -kMaxConModifier ||
       command.con_modifier > kMaxConModifier) {
-    return CommandOutcome{.reject_reason =
-                              "некорректный модификатор Телосложения"};
+    return CommandOutcome{
+        .reject_reason = "некорректный модификатор Телосложения",
+    };
   }
   if (command.swim_speed < 0 || command.swim_speed > kMaxSpeed ||
       command.climb_speed < 0 || command.climb_speed > kMaxSpeed) {
-    return CommandOutcome{.reject_reason =
-                              "некорректная скорость плавания или лазания"};
+    return CommandOutcome{
+        .reject_reason = "некорректная скорость плавания или лазания",
+    };
   }
   if (command.darkvision_cells < 0 ||
       command.darkvision_cells > kMaxLightCells) {
@@ -837,14 +830,15 @@ auto GameServer::HandleUpdateTokenSheet(const UpdateTokenSheet& command,
   if (!changes.empty()) {
     outcome.events.emplace_back(LogLineAdded{
         .line =
-            LogLine{.author = "DM",
-                    .text = "Лист " + before.name + ": " + JoinChanges(changes),
-                    .timestamp = CurrentTimeSeconds()},
+            LogLine{
+                .author = "DM",
+                .text = "Лист " + before.name + ": " + JoinChanges(changes),
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
   }
   return outcome;
 }
-
 
 auto GameServer::HandleUpdateTokenCombat(const UpdateTokenCombat& command,
                                          bool can_control_all)
@@ -925,7 +919,7 @@ auto GameServer::HandleUpdateTokenCombat(const UpdateTokenCombat& command,
           condition.source_id != 0 && source != nullptr) {
         entry += ", источник: " + source->name;
       }
-      entry += ")";
+      entry += ')';
       changes.push_back(std::move(entry));
       continue;
     }
@@ -964,19 +958,25 @@ auto GameServer::HandleUpdateTokenCombat(const UpdateTokenCombat& command,
   }
   if (!changes.empty()) {
     outcome.events.emplace_back(LogLineAdded{
-        .line = LogLine{.author = "DM",
-                        .text = "Состояния " + before.name + ": " +
-                                JoinChanges(changes),
-                        .timestamp = CurrentTimeSeconds()},
+        .line =
+            LogLine{
+                .author = "DM",
+                .text =
+                    "Состояния " + before.name + ": " + JoinChanges(changes),
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
   }
   // Шестой уровень истощения убивает: состояние выставили через панель, а
   // смерть ставит GameState. Сообщаем об этом отдельной строкой.
   if (!HasCondition(before, kDead) && HasCondition(*updated, kDead)) {
     outcome.events.emplace_back(LogLineAdded{
-        .line = LogLine{.author = "DM",
-                        .text = before.name + ": истощение 6 — смерть",
-                        .timestamp = CurrentTimeSeconds()},
+        .line =
+            LogLine{
+                .author = "DM",
+                .text = before.name + ": истощение 6 — смерть",
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
   }
   return outcome;

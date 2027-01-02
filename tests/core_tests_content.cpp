@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -74,6 +73,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestBestiary() -> void {
@@ -132,7 +132,8 @@ auto TestBestiary() -> void {
   dnd::GridMap map(6, 6);
   map.SetBlocked(CellAt(1, 1), true);
   const std::vector<dnd::Token> tokens{
-      dnd::Token{.id = 1, .name = "hero", .cell = CellAt(3, 3)}};
+      dnd::Token{.id = 1, .name = "hero", .cell = CellAt(3, 3)},
+  };
   const std::vector<dnd::Cell> cells =
       dnd::MonsterGroupCells(map, CellAt(3, 3), 3, tokens);
   Expect(cells.empty(), "a group cannot start on an occupied cell");
@@ -211,7 +212,6 @@ auto TestContentParser() -> void {
          "a repeated key is rejected");
 }
 
-
 auto TestMonsterCatalog() -> void {
   const std::string shipped = ReadContentAsset();
   std::string error;
@@ -239,7 +239,7 @@ auto TestMonsterCatalog() -> void {
            "shipped defences are parsed");
   }
 
-  const std::string minimal = MinimalMonsterContent();
+  const std::string minimal{MinimalMonsterContent()};
   const auto parsed = dnd::ParseMonsterContent(minimal, error);
   Expect(parsed.has_value() && parsed->size() == 1 &&
              parsed->front().id == "x" && parsed->front().hit_die == 8,
@@ -265,7 +265,6 @@ auto TestMonsterCatalog() -> void {
   empty_name.replace(empty_name.find("name = X"), 8, "name = ");
   Expect(fails(empty_name), "empty monster names are rejected");
 }
-
 
 auto TestBuiltinMatchesShipped() -> void {
   const std::string shipped = ReadContentAsset();
@@ -299,7 +298,9 @@ auto TestClassCatalog() -> void {
   const auto classes = dnd::ParseClassContent(text, error);
   Expect(classes && classes->size() == 3 && error.empty(),
          "Три класса поставки");
-  if (!classes || classes->size() != 3) return;
+  if (!classes || classes->size() != 3) {
+    return;
+  }
   const auto& fighter = classes->at(0);
   Expect(
       fighter.id == "fighter" && fighter.hit_die == 10 &&
@@ -323,7 +324,7 @@ auto TestClassCatalog() -> void {
     auto bad = text;
     bad.replace(bad.find(from), from.size(), to);
     Expect(!dnd::ParseClassContent(bad, error) &&
-               error.find("строка") != error.npos,
+               error.find("строка") != std::string::npos,
            "Ошибка класса с номером строки");
   };
   reject("barbarian", "fighter");
@@ -393,8 +394,8 @@ auto TestContentLibrary() -> void {
         ReadContentAsset("equipment.dndcontent"));
   write("assets/content/spells.dndcontent",
         ReadContentAsset("spells.dndcontent"));
-  Expect(missing.classes.size()==3,"Встроенные классы без файлов");
-  auto classes=ReadContentAsset("classes.dndcontent");
+  Expect(missing.classes.size() == 3, "Встроенные классы без файлов");
+  auto classes = ReadContentAsset("classes.dndcontent");
   write("assets/content/classes.dndcontent", classes);
   const dnd::ContentLibrary shipped = dnd::LoadContentLibrary(directory);
   Expect(shipped.warning.empty(), "a valid shipped file has no warning");

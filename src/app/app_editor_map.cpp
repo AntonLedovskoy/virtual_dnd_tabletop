@@ -54,30 +54,9 @@
 namespace dnd {
 
 namespace {
-constexpr int kWindowWidth = 1280;
-
-constexpr int kWindowHeight = 720;
-
 constexpr int kMapWidth = 24;
 
 constexpr int kMapHeight = 12;
-// В игре обзор не ограничен радиусом: предел есть только в тестах.
-
-constexpr int kSightRadius = 0;
-
-constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
-
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
-constexpr std::chrono::seconds kReconnectDelay{2};
-
-constexpr std::size_t kUndoDepth = 10;
 
 constexpr TokenId kHeroId = 1;
 
@@ -85,14 +64,16 @@ constexpr TokenId kGoblinId = 2;
 
 constexpr TokenId kAllyId = 3;
 
-constexpr std::array<std::uint32_t, 6> kTokenPalette{{
-    0xC85046U,
-    0x46A864U,
-    0x507AC8U,
-    0xC8A83CU,
-    0x9C6CC8U,
-    0x46B8B8U,
-}};
+constexpr std::array<std::uint32_t, 6> kTokenPalette{
+    {
+        0xC85046U,
+        0x46A864U,
+        0x507AC8U,
+        0xC8A83CU,
+        0x9C6CC8U,
+        0x46B8B8U,
+    },
+};
 
 constexpr std::size_t kAutoTokenColorCount = 4;
 // Предел подписи броска с именем токена: совпадает с kMaxRollLabel
@@ -405,7 +386,8 @@ auto App::EditorInspectorFields() const
       break;
   }
   constexpr std::array<std::string_view, 9> directions{
-      "нет", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ", "С", "СВ"};
+      "нет", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ", "С", "СВ",
+  };
   add(strings::kInspectorCurrent,
       std::string(directions[props.current_dir % directions.size()]));
   add(strings::kInspectorCurrentStrength,
@@ -429,21 +411,36 @@ auto App::EditorInspectorFields() const
   add(strings::kInspectorSlippery, props.slippery_dc > 0
                                        ? std::to_string(props.slippery_dc)
                                        : std::string(strings::kInspectorNo));
-  constexpr std::array<std::string_view, kCoverSides> sides{"север", "восток",
-                                                            "юг", "запад"};
+  constexpr std::array<std::string_view, kCoverSides> sides{
+      "север",
+      "восток",
+      "юг",
+      "запад",
+  };
   add(strings::kInspectorCoverSide,
       std::string(sides[editor_state_.inspector_cover_side_ % kCoverSides]));
-  constexpr std::array<std::string_view, 4> levels{"нет", "половина",
-                                                   "три четверти", "полное"};
+  constexpr std::array<std::string_view, 4> levels{
+      "нет",
+      "половина",
+      "три четверти",
+      "полное",
+  };
   add(strings::kInspectorCoverLevel,
       std::string(
           levels[static_cast<int>(editor_state_.inspector_cover_level_) % 4]));
-  constexpr std::array<std::string_view, 4> light_names{"тёмный", "тусклый",
-                                                        "яркий", "как сцена"};
+  constexpr std::array<std::string_view, 4> light_names{
+      "тёмный",
+      "тусклый",
+      "яркий",
+      "как сцена",
+  };
   add(strings::kInspectorLight,
       std::string(light_names[props.light % light_names.size()]));
-  constexpr std::array<std::string_view, 3> obscurement_names{"нет", "слабое",
-                                                              "сильное"};
+  constexpr std::array<std::string_view, 3> obscurement_names{
+      "нет",
+      "слабое",
+      "сильное",
+  };
   add(strings::kInspectorObscurement,
       std::string(obscurement_names[static_cast<int>(props.obscurement) % 3]));
   return fields;
@@ -722,9 +719,11 @@ auto App::CreateEditorScene() -> void {
     editor_state_.scenes_status_.Set(std::string(strings::kSceneNameTaken));
     return;
   }
-  Scene scene{.id = NextSceneId(campaign_),
-              .name = std::move(name),
-              .snapshot = scene_};
+  Scene scene{
+      .id = NextSceneId(campaign_),
+      .name = std::move(name),
+      .snapshot = scene_,
+  };
   scene.snapshot.encounter = Encounter{};
   campaign_.scenes.push_back(std::move(scene));
   campaign_.active = campaign_.scenes.size() - 1;

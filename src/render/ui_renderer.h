@@ -164,7 +164,7 @@ auto DrawCombatPanel(SDL_Renderer* renderer, TextRenderer* text,
                      ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Токен из панели инициативы под точкой; 0 — мимо панели.
-auto InitiativeTokenAt(SDL_Renderer* renderer, TextRenderer* text,
+auto InitiativeTokenAt(SDL_Renderer* renderer, const TextRenderer* text,
                        const std::vector<Token>& tokens,
                        const Encounter& encounter, float px, float py)
     -> TokenId;
@@ -201,7 +201,7 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
 // Номер строки игрока под точкой в панели, нарисованной на panel_y с
 // первой видимой строкой first_row и окном visible_rows; -1 — мимо.
 // Раскладка та же, что у DrawPlayersPanel.
-auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
+auto PlayerRowAt(const SDL_Renderer* renderer, const TextRenderer* text,
                  std::size_t players, float panel_y, std::size_t first_row,
                  std::size_t visible_rows, float px, float py) -> int;
 
@@ -286,7 +286,7 @@ auto DrawScenesPanel(SDL_Renderer* renderer, TextRenderer* text,
                      ScrollbarMetrics* scrollbar = nullptr) -> void;
 
 // Сцена под точкой в модальной панели сцен; kNoScene — мимо списка.
-auto SceneRowAt(SDL_Renderer* renderer, TextRenderer* text,
+auto SceneRowAt(SDL_Renderer* renderer, const TextRenderer* text,
                 const std::vector<Scene>& scenes, std::size_t first_row,
                 float px, float py) -> std::size_t;
 
@@ -300,8 +300,8 @@ auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
 
 // Прямоугольник панели справки: общий с отрисовкой, чтобы клик мимо
 // закрывал справку. Пустой прямоугольник — размеров окна ещё нет.
-auto HelpPanelBounds(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
-    -> SDL_FRect;
+auto HelpPanelBounds(SDL_Renderer* renderer, const TextRenderer* text,
+                     bool is_dm) -> SDL_FRect;
 
 // Геометрия диалога подтверждения выхода: одна для отрисовки и попадания
 // мышью. Пустой optional — размеров окна ещё нет (или нет текста).

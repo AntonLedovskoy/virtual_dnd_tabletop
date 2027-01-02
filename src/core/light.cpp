@@ -101,8 +101,7 @@ auto ComputeLightField(const GridMap& map,
       }
     }
   }
-  const auto raise = [&field, &index, &map](Cell cell,
-                                            LightLevel level) -> void {
+  const auto raise = [&field, &index](Cell cell, LightLevel level) -> void {
     const auto value = static_cast<std::uint8_t>(level);
     field.levels[index(cell)] = std::max(field.levels[index(cell)], value);
   };

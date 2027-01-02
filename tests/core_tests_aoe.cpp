@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestAoe() -> void {
@@ -165,27 +165,34 @@ auto TestAoe() -> void {
          "hidden template has no cells");
 }
 
-
 auto TestAoeCommands() -> void {
   const dnd::GridMap map(10, 10);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 6, 1);
 
-  const dnd::SetAoe set{.aoe = dnd::AoeTemplate{
-                            .shape = dnd::AoeShape::kCircle,
-                            .origin = CellAt(3, 3),
-                            .direction = 0,
-                            .radius = 3,
-                            .width = 1,
-                        }};
+  const dnd::SetAoe set{
+      .aoe =
+          dnd::AoeTemplate{
+              .shape = dnd::AoeShape::kCircle,
+              .origin = CellAt(3, 3),
+              .direction = 0,
+              .radius = 3,
+              .width = 1,
+          },
+  };
   Expect(!server.HandleCommand(set, "alice", false).accepted,
          "players cannot place a template");
 

@@ -56,30 +56,9 @@
 namespace dnd {
 
 namespace {
-constexpr int kWindowWidth = 1280;
-
-constexpr int kWindowHeight = 720;
-
 constexpr int kMapWidth = 24;
 
 constexpr int kMapHeight = 12;
-// В игре обзор не ограничен радиусом: предел есть только в тестах.
-
-constexpr int kSightRadius = 0;
-
-constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
-
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
-constexpr std::chrono::seconds kReconnectDelay{2};
-
-constexpr std::size_t kUndoDepth = 10;
 
 constexpr TokenId kHeroId = 1;
 
@@ -87,14 +66,16 @@ constexpr TokenId kGoblinId = 2;
 
 constexpr TokenId kAllyId = 3;
 
-constexpr std::array<std::uint32_t, 6> kTokenPalette{{
-    0xC85046U,
-    0x46A864U,
-    0x507AC8U,
-    0xC8A83CU,
-    0x9C6CC8U,
-    0x46B8B8U,
-}};
+constexpr std::array<std::uint32_t, 6> kTokenPalette{
+    {
+        0xC85046U,
+        0x46A864U,
+        0x507AC8U,
+        0xC8A83CU,
+        0x9C6CC8U,
+        0x46B8B8U,
+    },
+};
 
 constexpr std::size_t kAutoTokenColorCount = 4;
 // Предел подписи броска с именем токена: совпадает с kMaxRollLabel
@@ -112,13 +93,13 @@ auto App::OpenSheet() -> void {
   const Token* token =
       in_editor_ ? FindEditorToken(selected_id_) : FindSelectedToken();
   if (token == nullptr) {
-    ShowStatus(std::string(strings::kSelectToken));
+    ShowStatus(strings::kSelectToken);
     return;
   }
   // Чужой лист персонажа открыт на просмотр: правит листы только DM.
   // В редакторе лист всегда правит DM.
   if (!in_editor_ && !CanOpenSheet(*token)) {
-    ShowStatus(std::string(strings::kSheetNoAccess));
+    ShowStatus(strings::kSheetNoAccess);
     return;
   }
   sheet_state_.active_ = true;
@@ -542,7 +523,8 @@ auto App::SaveSheet() -> void {
       .skill_proficiency = values.proficiencies,
       .abilities = values.abilities,
       .ability_mode = values.ability_mode,
-      .save_proficiency = values.save_proficiencies});
+      .save_proficiency = values.save_proficiencies,
+  });
   CloseSheet();
 }
 
@@ -552,52 +534,52 @@ auto App::ReadSheetValues(SheetValues& values) -> bool {
     case SheetError::kNone:
       return true;
     case SheetError::kNumber:
-      ShowStatus(std::string(strings::kSheetBadNumber));
+      ShowStatus(strings::kSheetBadNumber);
       return false;
     case SheetError::kHitDie:
-      ShowStatus(std::string(strings::kSheetBadHitDie));
+      ShowStatus(strings::kSheetBadHitDie);
       return false;
     case SheetError::kCon:
-      ShowStatus(std::string(strings::kSheetBadCon));
+      ShowStatus(strings::kSheetBadCon);
       return false;
     case SheetError::kRange:
-      ShowStatus(std::string(strings::kSheetBadRange));
+      ShowStatus(strings::kSheetBadRange);
       return false;
     case SheetError::kDarkvision:
-      ShowStatus(std::string(strings::kSheetBadDarkvision));
+      ShowStatus(strings::kSheetBadDarkvision);
       return false;
     case SheetError::kMaxHp:
-      ShowStatus(std::string(strings::kSheetBadMaxHp));
+      ShowStatus(strings::kSheetBadMaxHp);
       return false;
     case SheetError::kAutoHp:
-      ShowStatus(std::string(strings::kSheetBadAutoHp));
+      ShowStatus(strings::kSheetBadAutoHp);
       return false;
     case SheetError::kHitDiceCount:
-      ShowStatus(std::string(strings::kSheetBadHitDiceCount));
+      ShowStatus(strings::kSheetBadHitDiceCount);
       return false;
     case SheetError::kDamage:
-      ShowStatus(std::string(strings::kSheetBadDamage));
+      ShowStatus(strings::kSheetBadDamage);
       return false;
     case SheetError::kDamageType:
-      ShowStatus(std::string(strings::kSheetBadDamageType));
+      ShowStatus(strings::kSheetBadDamageType);
       return false;
     case SheetError::kSkill:
-      ShowStatus(std::string(strings::kSheetBadSkill));
+      ShowStatus(strings::kSheetBadSkill);
       return false;
     case SheetError::kProficiency:
-      ShowStatus(std::string(strings::kSheetBadProficiency));
+      ShowStatus(strings::kSheetBadProficiency);
       return false;
     case SheetError::kAbilityScore:
-      ShowStatus(std::string(strings::kSheetBadAbilityScore));
+      ShowStatus(strings::kSheetBadAbilityScore);
       return false;
     case SheetError::kAbilityMode:
-      ShowStatus(std::string(strings::kSheetBadAbilityMode));
+      ShowStatus(strings::kSheetBadAbilityMode);
       return false;
     case SheetError::kSaveProficiency:
-      ShowStatus(std::string(strings::kSheetBadSaveProficiency));
+      ShowStatus(strings::kSheetBadSaveProficiency);
       return false;
     case SheetError::kSpellSlots:
-      ShowStatus(std::string(strings::kSheetBadSpellSlots));
+      ShowStatus(strings::kSheetBadSpellSlots);
       return false;
   }
   return false;
@@ -649,12 +631,14 @@ auto App::AttackTarget(bool advantage, bool disadvantage, bool knockout)
     view_.AddLocalLine(std::string(strings::kAttackOutOfReach));
     return;
   }
-  SendCommand(AttackToken{.attacker = attacker->id,
-                          .target = target_id,
-                          .advantage = advantage,
-                          .disadvantage = disadvantage,
-                          .reaction = reaction,
-                          .knockout = knockout});
+  SendCommand(AttackToken{
+      .attacker = attacker->id,
+      .target = target_id,
+      .advantage = advantage,
+      .disadvantage = disadvantage,
+      .reaction = reaction,
+      .knockout = knockout,
+  });
 }
 
 auto App::UseInspiration() -> void {
@@ -721,9 +705,10 @@ auto App::RollInitiative() -> void {
     view_.AddLocalLine(std::string(strings::kSelectToken));
     return;
   }
-  SendCommand(
-      RollExpression{.expression = "d20" + FormatBonus(InitiativeBonus(*token)),
-                     .label = RollLabel("Инициатива", token->name)});
+  SendCommand(RollExpression{
+      .expression = "d20" + FormatBonus(InitiativeBonus(*token)),
+      .label = RollLabel("Инициатива", token->name),
+  });
 }
 
 auto App::HandleSheetTextInput(const char* text) -> void {
@@ -767,9 +752,10 @@ auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
         return;
       }
       if (!sheet_state_.text_.spell_list_raw.empty()) {
-        SendCommand(
-            AddSpell{.id = token->id,
-                     .spell_id = std::move(sheet_state_.text_.spell_list_raw)});
+        SendCommand(AddSpell{
+            .id = token->id,
+            .spell_id = std::move(sheet_state_.text_.spell_list_raw),
+        });
         sheet_state_.text_.spell_list_raw.clear();
         sheet_state_.edit_.edit.SetText(std::string_view{});
       }
@@ -874,8 +860,10 @@ auto App::ApplySheetEquipmentRow() -> void {
     if (sheet_state_.weapon_row_ >= weapons_.size()) {
       return;
     }
-    SendCommand(EquipWeapon{.id = token->id,
-                            .item_id = weapons_[sheet_state_.weapon_row_].id});
+    SendCommand(EquipWeapon{
+        .id = token->id,
+        .item_id = weapons_[sheet_state_.weapon_row_].id,
+    });
     return;
   }
   if (sheet_state_.armor_row_ >= armors_.size()) {
@@ -884,13 +872,18 @@ auto App::ApplySheetEquipmentRow() -> void {
   const ArmorTemplate& armor = armors_[sheet_state_.armor_row_];
   // Повторный Enter на надетом доспехе снимает его: возвращается ручной КД.
   if (HasArmorEquipped(*token, armor)) {
-    SendCommand(SetArmor{.id = token->id,
-                         .item_id = std::string{},
-                         .shield = armor.profile.shield});
+    SendCommand(SetArmor{
+        .id = token->id,
+        .item_id = std::string{},
+        .shield = armor.profile.shield,
+    });
     return;
   }
   SendCommand(SetArmor{
-      .id = token->id, .item_id = armor.id, .shield = armor.profile.shield});
+      .id = token->id,
+      .item_id = armor.id,
+      .shield = armor.profile.shield,
+  });
 }
 
 }  // namespace dnd

@@ -99,7 +99,7 @@ struct CommandLine {
   bool show_version = false;
 };
 
-auto ParseOptions(int argc, char** argv) -> CommandLine {
+auto ParseOptions(int argc, const char* const* argv) -> CommandLine {
   CommandLine command_line;
   dnd::AppOptions& options = command_line.options;
   bool force_menu = false;
@@ -222,6 +222,8 @@ auto SDL_AppInit(void** appstate, int argc, char* argv[]) -> SDL_AppResult {
   return SDL_APP_CONTINUE;
 }
 
+// Сигнатуру обратного вызова задаёт SDL.
+// NOLINTNEXTLINE(misc-const-correctness)
 auto SDL_AppEvent(void* appstate, SDL_Event* event) -> SDL_AppResult {
   if (event->type == SDL_EVENT_QUIT) {
     return SDL_APP_SUCCESS;

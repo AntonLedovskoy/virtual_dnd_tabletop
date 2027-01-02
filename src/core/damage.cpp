@@ -16,22 +16,24 @@ struct DamageTypeNameEntry {
 };
 
 // Порядок совпадает со значениями enum: индекс — static_cast типа.
-constexpr std::array<DamageTypeNameEntry, kDamageTypeCount> kDamageTypeNames{{
-    {DamageType::kNone, "", ""},
-    {DamageType::kBludgeoning, "дробящий", "bludgeoning"},
-    {DamageType::kPiercing, "колющий", "piercing"},
-    {DamageType::kSlashing, "рубящий", "slashing"},
-    {DamageType::kAcid, "кислота", "acid"},
-    {DamageType::kCold, "холод", "cold"},
-    {DamageType::kFire, "огонь", "fire"},
-    {DamageType::kForce, "силовой", "force"},
-    {DamageType::kLightning, "электричество", "lightning"},
-    {DamageType::kNecrotic, "некротический", "necrotic"},
-    {DamageType::kPoison, "яд", "poison"},
-    {DamageType::kPsychic, "психический", "psychic"},
-    {DamageType::kRadiant, "излучение", "radiant"},
-    {DamageType::kThunder, "звук", "thunder"},
-}};
+constexpr std::array<DamageTypeNameEntry, kDamageTypeCount> kDamageTypeNames{
+    {
+        {DamageType::kNone, "", ""},
+        {DamageType::kBludgeoning, "дробящий", "bludgeoning"},
+        {DamageType::kPiercing, "колющий", "piercing"},
+        {DamageType::kSlashing, "рубящий", "slashing"},
+        {DamageType::kAcid, "кислота", "acid"},
+        {DamageType::kCold, "холод", "cold"},
+        {DamageType::kFire, "огонь", "fire"},
+        {DamageType::kForce, "силовой", "force"},
+        {DamageType::kLightning, "электричество", "lightning"},
+        {DamageType::kNecrotic, "некротический", "necrotic"},
+        {DamageType::kPoison, "яд", "poison"},
+        {DamageType::kPsychic, "психический", "psychic"},
+        {DamageType::kRadiant, "излучение", "radiant"},
+        {DamageType::kThunder, "звук", "thunder"},
+    },
+};
 
 constexpr auto IsSpace(char symbol) -> bool {
   return symbol == ' ' || symbol == '\t' || symbol == '\n' || symbol == '\r';

@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestPendingMove() -> void {
@@ -80,18 +80,25 @@ auto TestPendingMove() -> void {
   const auto snapshot = [&map](dnd::Cell cell) -> dnd::GameSnapshot {
     return dnd::GameSnapshot{
         .map = map,
-        .tokens = {dnd::Token{.id = 1,
-                              .name = "hero",
-                              .owner = "alice",
-                              .kind = dnd::TokenKind::kPlayer,
-                              .cell = cell}},
+        .tokens =
+            {
+                dnd::Token{
+                    .id = 1,
+                    .name = "hero",
+                    .owner = "alice",
+                    .kind = dnd::TokenKind::kPlayer,
+                    .cell = cell,
+                },
+            },
         .next_token_id = 2,
     };
   };
-  const dnd::FogSnapshot fog{.width = 8,
-                             .height = 1,
-                             .visible = std::vector<std::uint8_t>(8, 1),
-                             .explored = std::vector<std::uint8_t>(8, 1)};
+  const dnd::FogSnapshot fog{
+      .width = 8,
+      .height = 1,
+      .visible = std::vector<std::uint8_t>(8, 1),
+      .explored = std::vector<std::uint8_t>(8, 1),
+  };
   dnd::ClientView view;
   view.Reset(snapshot(CellAt(0, 0)), fog);
 
@@ -129,27 +136,32 @@ auto TestPendingMove() -> void {
          "a full resync clears the prediction");
 }
 
-
 auto TestOwnership() -> void {
   const dnd::GridMap map(20, 1);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(15, 0)},
-              dnd::Token{.id = 3,
-                         .name = "ally",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(4, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(15, 0),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "ally",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(4, 0),
+              },
           },
       .next_token_id = 4,
   };
@@ -202,26 +214,31 @@ auto TestOwnership() -> void {
   Expect(!other_move.accepted, "players cannot move somebody else's token");
 }
 
-
 auto TestClaimAndTokenAdmin() -> void {
   const dnd::GridMap map(12, 12);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 2)},
-              dnd::Token{.id = 3,
-                         .name = "second",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(3, 3)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 2),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "second",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(3, 3),
+              },
           },
       .next_token_id = 4,
   };
@@ -333,27 +350,32 @@ auto TestClaimAndTokenAdmin() -> void {
 
   // Лист и состояния правит только DM: игрок их лишь смотрит.
   Expect(!server
-              .HandleCommand(dnd::UpdateTokenSheet{.id = 1,
-                                                   .ac = 16,
-                                                   .speed = 9,
-                                                   .notes = "Атака: +5, 1d8+3",
-                                                   .attack_bonus = 5,
-                                                   .save_bonus = 2,
-                                                   .damage = "1d8+3",
-                                                   .temp_hp = 4},
-                             "alice", false)
+              .HandleCommand(
+                  dnd::UpdateTokenSheet{
+                      .id = 1,
+                      .ac = 16,
+                      .speed = 9,
+                      .notes = "Атака: +5, 1d8+3",
+                      .attack_bonus = 5,
+                      .save_bonus = 2,
+                      .damage = "1d8+3",
+                      .temp_hp = 4,
+                  },
+                  "alice", false)
               .accepted,
          "players cannot edit the character sheet");
-  const dnd::CommandOutcome sheet =
-      server.HandleCommand(dnd::UpdateTokenSheet{.id = 1,
-                                                 .ac = 16,
-                                                 .speed = 9,
-                                                 .notes = "Атака: +5, 1d8+3",
-                                                 .attack_bonus = 5,
-                                                 .save_bonus = 2,
-                                                 .damage = "1d8+3",
-                                                 .temp_hp = 4},
-                           "", true);
+  const dnd::CommandOutcome sheet = server.HandleCommand(
+      dnd::UpdateTokenSheet{
+          .id = 1,
+          .ac = 16,
+          .speed = 9,
+          .notes = "Атака: +5, 1d8+3",
+          .attack_bonus = 5,
+          .save_bonus = 2,
+          .damage = "1d8+3",
+          .temp_hp = 4,
+      },
+      "", true);
   Expect(sheet.accepted, "the DM can edit the character sheet");
   Expect(TokenOf(server.State(), 1).ac == 16, "КД сохраняется");
   Expect(TokenOf(server.State(), 1).speed == 9, "speed is stored");
@@ -373,7 +395,11 @@ auto TestClaimAndTokenAdmin() -> void {
   Expect(!server
               .HandleCommand(
                   dnd::UpdateTokenSheet{
-                      .id = 1, .ac = 12, .speed = 9, .notes = "чужое"},
+                      .id = 1,
+                      .ac = 12,
+                      .speed = 9,
+                      .notes = "чужое",
+                  },
                   "bob", false)
               .accepted,
          "other players cannot edit the sheet");
@@ -387,7 +413,11 @@ auto TestClaimAndTokenAdmin() -> void {
   Expect(!server
               .HandleCommand(
                   dnd::UpdateTokenSheet{
-                      .id = 1, .ac = 12, .speed = 9, .temp_hp = 1001},
+                      .id = 1,
+                      .ac = 12,
+                      .speed = 9,
+                      .temp_hp = 1001,
+                  },
                   "", true)
               .accepted,
          "too much temporary HP is rejected");
@@ -396,15 +426,24 @@ auto TestClaimAndTokenAdmin() -> void {
               .HandleCommand(
                   dnd::UpdateTokenCombat{
                       .id = 1,
-                      .conditions = {dnd::Condition{"сбит с ног"},
-                                     dnd::Condition{"отравлен"}}},
+                      .conditions =
+                          {
+                              dnd::Condition{"сбит с ног"},
+                              dnd::Condition{"отравлен"},
+                          },
+                  },
                   "alice", false)
               .accepted,
          "players cannot update conditions");
   const dnd::CommandOutcome conditions = server.HandleCommand(
-      dnd::UpdateTokenCombat{.id = 1,
-                             .conditions = {dnd::Condition{"сбит с ног"},
-                                            dnd::Condition{"отравлен"}}},
+      dnd::UpdateTokenCombat{
+          .id = 1,
+          .conditions =
+              {
+                  dnd::Condition{"сбит с ног"},
+                  dnd::Condition{"отравлен"},
+              },
+      },
       "", true);
   Expect(conditions.accepted, "the DM can update conditions");
   Expect(TokenOf(server.State(), 1).conditions.size() == 2,
@@ -418,14 +457,18 @@ auto TestClaimAndTokenAdmin() -> void {
   Expect(!server
               .HandleCommand(
                   dnd::UpdateTokenCombat{
-                      .id = 1, .conditions = {dnd::Condition{"чужое"}}},
+                      .id = 1,
+                      .conditions = {dnd::Condition{"чужое"}},
+                  },
                   "bob", false)
               .accepted,
          "other players cannot update conditions");
   Expect(!server
               .HandleCommand(
-                  dnd::UpdateTokenCombat{.id = 1,
-                                         .conditions = {dnd::Condition{""}}},
+                  dnd::UpdateTokenCombat{
+                      .id = 1,
+                      .conditions = {dnd::Condition{""}},
+                  },
                   "", true)
               .accepted,
          "empty condition is rejected");
@@ -447,16 +490,20 @@ auto TestClaimAndTokenAdmin() -> void {
          "the DM assigns another character instead");
 }
 
-
 auto TestCaseInsensitiveOwnership() -> void {
   const dnd::GridMap map(10, 1);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(3, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(3, 0),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 2, 7);
@@ -474,11 +521,14 @@ auto TestCaseInsensitiveOwnership() -> void {
          "another player still cannot move the character");
 
   Expect(server
-             .HandleCommand(dnd::AddToken{.name = "scout",
-                                          .cell = CellAt(6, 0),
-                                          .kind = dnd::TokenKind::kPlayer,
-                                          .max_hp = 10},
-                            "", true)
+             .HandleCommand(
+                 dnd::AddToken{
+                     .name = "scout",
+                     .cell = CellAt(6, 0),
+                     .kind = dnd::TokenKind::kPlayer,
+                     .max_hp = 10,
+                 },
+                 "", true)
              .accepted,
          "the DM adds a second character");
   Expect(
@@ -495,16 +545,20 @@ auto TestCaseInsensitiveOwnership() -> void {
       "the assigned player claims the character in another case");
 }
 
-
 auto TestTokenManagement() -> void {
   const dnd::GridMap map(20, 20);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 4, 3);

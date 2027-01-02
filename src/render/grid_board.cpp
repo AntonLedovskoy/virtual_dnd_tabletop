@@ -188,7 +188,11 @@ auto DrawTerrain(SDL_Renderer* renderer, const GridMap& map, float cell_size,
             const float spot_y =
                 rect.y + (rect.h * (spot % 2 == 0 ? 0.4F : 0.7F));
             const SDL_FRect speck{
-                .x = spot_x, .y = spot_y, .w = 3.0F, .h = 3.0F};
+                .x = spot_x,
+                .y = spot_y,
+                .w = 3.0F,
+                .h = 3.0F,
+            };
             SDL_RenderFillRect(renderer, &speck);
           }
           break;

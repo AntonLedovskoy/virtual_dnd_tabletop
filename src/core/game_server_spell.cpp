@@ -26,38 +26,6 @@
 
 namespace dnd {
 
-namespace {
-constexpr int kMaxDiceCount = 20;
-
-constexpr int kMinDiceSides = 2;
-
-constexpr int kMaxDiceSides = 100;
-
-constexpr std::size_t kMaxChatLength = 256;
-
-constexpr std::size_t kMaxTokenName = 64;
-
-constexpr std::size_t kMaxNotes = 512;
-
-constexpr std::size_t kMaxDamageExpression = 64;
-
-constexpr std::size_t kMaxRollLabel = 64;
-
-constexpr int kMaxHp = 1000000;
-
-constexpr int kMaxAc = 1000;
-
-constexpr int kMaxSpeed = 1000;
-
-constexpr int kMaxBonus = 100;
-
-constexpr int kMaxTempHp = 1000;
-
-constexpr std::size_t kMaxConditions = 16;
-
-constexpr std::size_t kMaxConditionLength = 32;
-}  // namespace
-
 auto GameServer::ActiveEffectFromSpell(  // NOLINT
     const SpellProfile&
         profile,  // NOLINT(readability-convert-member-functions-to-static)
@@ -106,15 +74,19 @@ auto GameServer::HandleAddSpell(const AddSpell& command,
     outcome.accepted = true;
     outcome.events.emplace_back(TokenUpdated{.token = std::move(*updated)});
     outcome.events.emplace_back(LogLineAdded{
-        .line = LogLine{.author = AuthorName(actor),
-                        .text = token->name + " запоминает заклинание «" +
-                                profile.name + "»",
-                        .timestamp = CurrentTimeSeconds()},
+        .line =
+            LogLine{
+                .author = AuthorName(actor),
+                .text = token->name + " запоминает заклинание «" +
+                        profile.name + "»",
+                .timestamp = CurrentTimeSeconds(),
+            },
     });
     return outcome;
   }
-  return CommandOutcome{.reject_reason =
-                            "не удалось изменить книгу заклинаний"};
+  return CommandOutcome{
+      .reject_reason = "не удалось изменить книгу заклинаний",
+  };
 }
 
 auto GameServer::HandleCastSpell(const CastSpell& command,
@@ -146,8 +118,9 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
   } else {
     const SpellTemplate* found = FindSpell(command.spell_id);
     if (found == nullptr) {
-      return CommandOutcome{.reject_reason =
-                                "заклинание не найдено в каталоге"};
+      return CommandOutcome{
+          .reject_reason = "заклинание не найдено в каталоге",
+      };
     }
     bool known = false;
     for (const SpellProfile& existing : token->spells) {
@@ -161,8 +134,9 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
       std::vector<SpellProfile> spells = token->spells;
       spells.push_back(found->profile);
       if (!state_.SetTokenSpells(command.token, spells).has_value()) {
-        return CommandOutcome{.reject_reason =
-                                  "не удалось изменить книгу заклинаний"};
+        return CommandOutcome{
+            .reject_reason = "не удалось изменить книгу заклинаний",
+        };
       }
       // Свежая копия токена: список мог измениться.
       token = FindToken(command.token);
@@ -313,10 +287,12 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
   // крита и без сам-поражения заклинателя (упрощение: self_only без площади).
   if (!spell.damage.empty() && spell.area != SpellAreaKind::kNone &&
       target != token) {
-    const AoeTemplate area{.shape = static_cast<AoeShape>(spell.area),
-                           .origin = cast_cell,
-                           .radius = spell.area_size_cells,
-                           .width = spell.area_width_cells};
+    const AoeTemplate area{
+        .shape = static_cast<AoeShape>(spell.area),
+        .origin = cast_cell,
+        .radius = spell.area_size_cells,
+        .width = spell.area_width_cells,
+    };
     for (const Cell& cell : AoeCells(state_.Map(), area)) {
       for (const Token& victim : state_.Tokens()) {
         if (victim.cell != cell || victim.id == token->id) {
@@ -358,10 +334,12 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
 
   // Длительный эффект: концентрация или длительность > 0.
   if (spell.concentration || spell.duration_seconds > 0) {
-    const AoeTemplate effect_area{.shape = static_cast<AoeShape>(spell.area),
-                                  .origin = cast_cell,
-                                  .radius = spell.area_size_cells,
-                                  .width = spell.area_width_cells};
+    const AoeTemplate effect_area{
+        .shape = static_cast<AoeShape>(spell.area),
+        .origin = cast_cell,
+        .radius = spell.area_size_cells,
+        .width = spell.area_width_cells,
+    };
     const Cell effect_cell = [&]() -> Cell {
       if (spell.self_only) {
         return token != nullptr ? token->cell : Cell{};
@@ -382,9 +360,12 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
     outcome.events.emplace_back(TokenUpdated{.token = std::move(*updated)});
   }
   outcome.events.emplace_back(LogLineAdded{
-      .line = LogLine{.author = AuthorName(actor),
-                      .text = dice_text.str(),
-                      .timestamp = CurrentTimeSeconds()},
+      .line =
+          LogLine{
+              .author = AuthorName(actor),
+              .text = dice_text.str(),
+              .timestamp = CurrentTimeSeconds(),
+          },
   });
   outcome.events.emplace_back(ViewUpdated{.snapshot = ClientSnapshot(actor)});
   return outcome;

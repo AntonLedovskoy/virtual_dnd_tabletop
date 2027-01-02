@@ -4,22 +4,25 @@
 #include <optional>
 #include <vector>
 
+#include "core/aoe.h"
 #include "core/byte_io.h"
 #include "core/cell.h"
+#include "core/map_background.h"
 #include "core/serialization.h"
 #include "core/token.h"
-#include "core/aoe.h"
-#include "core/map_background.h"
 
 namespace dnd {
 
-auto WriteToken(ByteWriter& writer, const Token& token, const SnapshotFormat& format) -> void;
-auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format) -> bool;
+auto WriteToken(ByteWriter& writer, const Token& token,
+                const SnapshotFormat& format) -> void;
+auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
+    -> bool;
 auto WriteEncounter(ByteWriter& writer, const Encounter& encounter) -> void;
 auto ReadEncounter(ByteReader& reader, Encounter& encounter) -> bool;
 auto WriteAoe(ByteWriter& writer, const AoeTemplate& aoe) -> void;
 auto ReadAoe(ByteReader& reader, AoeTemplate& aoe) -> bool;
-auto WriteMapBackground(ByteWriter& writer, const MapBackground& background) -> void;
+auto WriteMapBackground(ByteWriter& writer, const MapBackground& background)
+    -> void;
 auto ReadMapBackground(ByteReader& reader, MapBackground& background) -> bool;
 auto ReadPosition(ByteReader& reader, Cell& cell) -> bool;
 

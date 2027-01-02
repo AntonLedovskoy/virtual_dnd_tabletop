@@ -29,55 +29,85 @@
 #include "render/text_renderer.h"
 #include "render/ui_renderer.h"
 
-namespace {
-constexpr SDL_Color kPanelBackground{
-    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = 0xd0};
+inline constexpr SDL_Color kPanelBackground{
+    .r = 0x0c,
+    .g = 0x0c,
+    .b = 0x12,
+    .a = 0xd0,
+};
 
-constexpr SDL_Color kModalBackground{
-    .r = 0x0c, .g = 0x0c, .b = 0x12, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kModalBackground{
+    .r = 0x0c,
+    .g = 0x0c,
+    .b = 0x12,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr SDL_Color kPanelBorder{
-    .r = 0x3a, .g = 0x3a, .b = 0x48, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kPanelBorder{
+    .r = 0x3a,
+    .g = 0x3a,
+    .b = 0x48,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr SDL_Color kLogText{
-    .r = 0xdc, .g = 0xdc, .b = 0xe4, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kLogText{
+    .r = 0xdc,
+    .g = 0xdc,
+    .b = 0xe4,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr SDL_Color kAuthorText{
-    .r = 0x9c, .g = 0xc8, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kAuthorText{
+    .r = 0x9c,
+    .g = 0xc8,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr SDL_Color kInputText{
-    .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kInputText{
+    .r = 0xff,
+    .g = 0xff,
+    .b = 0xff,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr SDL_Color kHintText{
-    .r = 0x80, .g = 0x80, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kHintText{
+    .r = 0x80,
+    .g = 0x80,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr SDL_Color kErrorText{
-    .r = 0xff, .g = 0x90, .b = 0x90, .a = SDL_ALPHA_OPAQUE};
+inline constexpr SDL_Color kErrorText{
+    .r = 0xff,
+    .g = 0x90,
+    .b = 0x90,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
-constexpr int kPadding = 12;
+inline constexpr int kPadding = 12;
 
-constexpr int kLineSpacing = 4;
+inline constexpr int kLineSpacing = 4;
 // Геометрия панелей общая для отрисовки и попадания мышью.
 
-constexpr int kInitiativePanelWidth = 230;
+inline constexpr int kInitiativePanelWidth = 230;
 
-constexpr int kInitiativePanelTop = 12;
+inline constexpr int kInitiativePanelTop = 12;
 
-constexpr int kInitiativeMaxRows = 10;
+inline constexpr int kInitiativeMaxRows = 10;
 
-constexpr float kScenesPanelWidth = 760.0F;
+inline constexpr float kScenesPanelWidth = 760.0F;
 
-constexpr float kScenesPanelHeight = 420.0F;
+inline constexpr float kScenesPanelHeight = 420.0F;
 
-constexpr float kCombatPanelWidth = 640.0F;
+inline constexpr float kCombatPanelWidth = 640.0F;
 
-constexpr float kCombatPanelHeight = 460.0F;
+inline constexpr float kCombatPanelHeight = 460.0F;
 
-constexpr float kHistoryPadding = 24.0F;
+inline constexpr float kHistoryPadding = 24.0F;
 
 // Раскладка модального журнала: панель ужимается под высоту окна, поэтому
 // на маленьком логическом экране видно меньше строк, а подсказка не обрезана.
-}  // namespace
 
 inline auto ParticipantsInTurnOrder(const std::vector<Token>& tokens,
                                     const Encounter& encounter)
@@ -201,8 +231,7 @@ inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
     *scrollbar = ScrollbarMetrics{};
   }
   auto cursor_y = start_y;
-  text->Draw(std::string(title), x, cursor_y, active ? kAuthorText : kHintText,
-             width);
+  text->Draw(title, x, cursor_y, active ? kAuthorText : kHintText, width);
   cursor_y += text->LineHeight() + 4.0F;
   const std::size_t max_first = rows.size() > kEquipmentVisibleRows
                                     ? rows.size() - kEquipmentVisibleRows
@@ -222,9 +251,17 @@ inline auto DrawEquipList(SDL_Renderer* renderer, TextRenderer* text, float x,
     if (is_selected) {
       // Подсветка строки под курсором: полупрозрачная плашка на всю ширину.
       constexpr SDL_Color selected_row{
-          .r = 0x2a, .g = 0x36, .b = 0x4c, .a = 0xc0};
-      const SDL_FRect bar_rect{x - 4.0F, cursor_y - 1.0F, row_width + 8.0F,
-                               text->LineHeight() + 2.0F};
+          .r = 0x2a,
+          .g = 0x36,
+          .b = 0x4c,
+          .a = 0xc0,
+      };
+      const SDL_FRect bar_rect{
+          x - 4.0F,
+          cursor_y - 1.0F,
+          row_width + 8.0F,
+          text->LineHeight() + 2.0F,
+      };
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
       FillRoundedRect(renderer, bar_rect, kChipRadius, selected_row);
       SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);

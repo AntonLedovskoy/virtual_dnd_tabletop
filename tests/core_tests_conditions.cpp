@@ -78,14 +78,16 @@ namespace {
 auto TestStableRecovery() -> void {
   const auto downed = [](dnd::TokenId id, const char* name, int x,
                          int y) -> dnd::Token {
-    return dnd::Token{.id = id,
-                      .name = name,
-                      .owner = "party",
-                      .hp = 0,
-                      .max_hp = 12,
-                      .conditions = {dnd::Condition{"без сознания"}},
-                      .kind = dnd::TokenKind::kPlayer,
-                      .cell = CellAt(x, y)};
+    return dnd::Token{
+        .id = id,
+        .name = name,
+        .owner = "party",
+        .hp = 0,
+        .max_hp = 12,
+        .conditions = {dnd::Condition{"без сознания"}},
+        .kind = dnd::TokenKind::kPlayer,
+        .cell = CellAt(x, y),
+    };
   };
   const dnd::GameSnapshot snapshot{
       .map = dnd::GridMap(6, 6),
@@ -145,14 +147,16 @@ auto TestAutoDeathSave() -> void {
       .map = dnd::GridMap(6, 6),
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "dying",
-                         .owner = "alice",
-                         .hp = 0,
-                         .max_hp = 10,
-                         .conditions = {dnd::Condition{"без сознания"}},
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "dying",
+                  .owner = "alice",
+                  .hp = 0,
+                  .max_hp = 10,
+                  .conditions = {dnd::Condition{"без сознания"}},
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
           },
       .next_token_id = 2,
   };
@@ -185,13 +189,15 @@ auto TestUnconsciousProne() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 5,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 5,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
           },
       .next_token_id = 2,
   };
@@ -212,8 +218,10 @@ auto TestUnconsciousProne() -> void {
 
   // Панель K не может оставить бессознательного персонажа стоящим.
   (void)server.HandleCommand(
-      dnd::UpdateTokenCombat{.id = 1,
-                             .conditions = {dnd::Condition{"без сознания"}}},
+      dnd::UpdateTokenCombat{
+          .id = 1,
+          .conditions = {dnd::Condition{"без сознания"}},
+      },
       "", true);
   const dnd::Token panel = TokenOf(server.State(), 1);
   Expect(HasCondition(panel, dnd::kUnconscious) &&
@@ -223,14 +231,18 @@ auto TestUnconsciousProne() -> void {
   // Старый файл мог сохранить только «без сознания»: загрузка добавляет
   // «сбит с ног».
   dnd::GameSnapshot old = snapshot;
-  old.tokens = {dnd::Token{.id = 1,
-                           .name = "old",
-                           .owner = "alice",
-                           .hp = 0,
-                           .max_hp = 10,
-                           .conditions = {dnd::Condition{"без сознания"}},
-                           .kind = dnd::TokenKind::kPlayer,
-                           .cell = CellAt(1, 1)}};
+  old.tokens = {
+      dnd::Token{
+          .id = 1,
+          .name = "old",
+          .owner = "alice",
+          .hp = 0,
+          .max_hp = 10,
+          .conditions = {dnd::Condition{"без сознания"}},
+          .kind = dnd::TokenKind::kPlayer,
+          .cell = CellAt(1, 1),
+      },
+  };
   const dnd::GameState loaded(old);
   const std::optional<dnd::Token> old_token = loaded.TokenCopy(1);
   Expect(old_token.has_value() && HasCondition(*old_token, dnd::kProne),
@@ -243,41 +255,50 @@ auto TestAoeDamage() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "brute",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .save_bonus = -100,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "rogue",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .save_bonus = 100,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 2)},
-              dnd::Token{.id = 3,
-                         .name = "far",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(6, 6)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "brute",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .save_bonus = -100,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "rogue",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .save_bonus = 100,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 2),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "far",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(6, 6),
+              },
           },
       .next_token_id = 4,
   };
   dnd::GameServer server(snapshot, 6, 5);
   Expect(server
-             .HandleCommand(dnd::SetAoe{.aoe =
-                                            dnd::AoeTemplate{
-                                                .shape = dnd::AoeShape::kCircle,
-                                                .origin = CellAt(1, 1),
-                                                .radius = 2,
-                                            }},
-                            "", true)
+             .HandleCommand(
+                 dnd::SetAoe{
+                     .aoe =
+                         dnd::AoeTemplate{
+                             .shape = dnd::AoeShape::kCircle,
+                             .origin = CellAt(1, 1),
+                             .radius = 2,
+                         },
+                 },
+                 "", true)
              .accepted,
          "the DM places an area template");
   Expect(server
@@ -297,14 +318,16 @@ auto TestDeathSaves() -> void {
   const dnd::GridMap map(8, 8);
   const auto downed = [](dnd::TokenId id, const char* name, int x,
                          int y) -> dnd::Token {
-    return dnd::Token{.id = id,
-                      .name = name,
-                      .owner = "party",
-                      .hp = 0,
-                      .max_hp = 10,
-                      .conditions = {dnd::Condition{"без сознания"}},
-                      .kind = dnd::TokenKind::kPlayer,
-                      .cell = CellAt(x, y)};
+    return dnd::Token{
+        .id = id,
+        .name = name,
+        .owner = "party",
+        .hp = 0,
+        .max_hp = 10,
+        .conditions = {dnd::Condition{"без сознания"}},
+        .kind = dnd::TokenKind::kPlayer,
+        .cell = CellAt(x, y),
+    };
   };
   const dnd::GameSnapshot snapshot{
       .map = map,
@@ -316,20 +339,24 @@ auto TestDeathSaves() -> void {
               downed(4, "hurt", 4, 4),
               downed(5, "smashed", 5, 5),
               downed(6, "critical", 6, 6),
-              dnd::Token{.id = 7,
-                         .name = "standing",
-                         .owner = "party",
-                         .hp = 10,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(7, 1)},
-              dnd::Token{.id = 8,
-                         .name = "bruised",
-                         .owner = "party",
-                         .hp = 5,
-                         .max_hp = 20,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(7, 2)},
+              dnd::Token{
+                  .id = 7,
+                  .name = "standing",
+                  .owner = "party",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(7, 1),
+              },
+              dnd::Token{
+                  .id = 8,
+                  .name = "bruised",
+                  .owner = "party",
+                  .hp = 5,
+                  .max_hp = 20,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(7, 2),
+              },
           },
       .next_token_id = 9,
   };
@@ -397,19 +424,23 @@ auto TestConditionDurationAndInitiative() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .initiative = 20,
-                         .initiative_bonus = 5,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .initiative = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .initiative = 20,
+                  .initiative_bonus = 5,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .initiative = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -433,8 +464,12 @@ auto TestConditionDurationAndInitiative() -> void {
   const dnd::CommandOutcome timed = server.HandleCommand(
       dnd::UpdateTokenCombat{
           .id = 1,
-          .conditions = {dnd::Condition{"отравлен", dnd::kSecondsPerRound},
-                         dnd::Condition{"без сознания"}}},
+          .conditions =
+              {
+                  dnd::Condition{"отравлен", dnd::kSecondsPerRound},
+                  dnd::Condition{"без сознания"},
+              },
+      },
       "", true);
   Expect(timed.accepted, "the DM sets a timed condition");
   const dnd::Token timed_token = TokenOf(server.State(), 1);
@@ -469,8 +504,12 @@ auto TestConditionDurationAndInitiative() -> void {
              .HandleCommand(
                  dnd::UpdateTokenCombat{
                      .id = 1,
-                     .conditions = {dnd::Condition{"отравлен", 120},
-                                    dnd::Condition{"без сознания"}}},
+                     .conditions =
+                         {
+                             dnd::Condition{"отравлен", 120},
+                             dnd::Condition{"без сознания"},
+                         },
+                 },
                  "", true)
              .accepted,
          "the DM sets long and permanent conditions");
@@ -518,20 +557,24 @@ auto TestConditionSaves() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .initiative = 20,
-                         .save_bonus = 100,
-                         .initiative_bonus = 100,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "weak",
-                         .initiative = 10,
-                         .save_bonus = -100,
-                         .initiative_bonus = -100,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .initiative = 20,
+                  .save_bonus = 100,
+                  .initiative_bonus = 100,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "weak",
+                  .initiative = 10,
+                  .save_bonus = -100,
+                  .initiative_bonus = -100,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -543,8 +586,12 @@ auto TestConditionSaves() -> void {
              .HandleCommand(
                  dnd::UpdateTokenCombat{
                      .id = 1,
-                     .conditions = {dnd::Condition{"отравлен", 0, 15},
-                                    dnd::Condition{"испуган"}}},
+                     .conditions =
+                         {
+                             dnd::Condition{"отравлен", 0, 15},
+                             dnd::Condition{"испуган"},
+                         },
+                 },
                  "", true)
              .accepted,
          "the DM sets a condition with a save DC");
@@ -567,14 +614,15 @@ auto TestConditionSaves() -> void {
              }),
          "the save roll is written to the log with КС");
 
-  Expect(
-      server
-          .HandleCommand(
-              dnd::UpdateTokenCombat{
-                  .id = 2, .conditions = {dnd::Condition{"захвачен", 0, 15}}},
-              "", true)
-          .accepted,
-      "the DM sets a condition on the failed saver");
+  Expect(server
+             .HandleCommand(
+                 dnd::UpdateTokenCombat{
+                     .id = 2,
+                     .conditions = {dnd::Condition{"захвачен", 0, 15}},
+                 },
+                 "", true)
+             .accepted,
+         "the DM sets a condition on the failed saver");
   Expect(server.HandleCommand(dnd::NextTurn{}, "", true).accepted,
          "the turn ends again");
   const dnd::Token after_failure = TokenOf(server.State(), 2);
@@ -583,8 +631,10 @@ auto TestConditionSaves() -> void {
          "a failed save keeps the condition");
 
   const dnd::CommandOutcome dc_changed = server.HandleCommand(
-      dnd::UpdateTokenCombat{.id = 2,
-                             .conditions = {dnd::Condition{"захвачен", 0, 18}}},
+      dnd::UpdateTokenCombat{
+          .id = 2,
+          .conditions = {dnd::Condition{"захвачен", 0, 18}},
+      },
       "", true);
   Expect(dc_changed.accepted &&
              std::ranges::any_of(
@@ -598,24 +648,38 @@ auto TestConditionSaves() -> void {
                  }),
          "changing the save DC is written to the log");
 
-  Expect(
-      !server
-           .HandleCommand(
-               dnd::UpdateTokenCombat{
-                   .id = 1, .conditions = {dnd::Condition{"отравлен", 0, 31}}},
-               "", true)
-           .accepted,
-      "a save DC above 30 is rejected");
+  Expect(!server
+              .HandleCommand(
+                  dnd::UpdateTokenCombat{
+                      .id = 1,
+                      .conditions = {dnd::Condition{"отравлен", 0, 31}},
+                  },
+                  "", true)
+              .accepted,
+         "a save DC above 30 is rejected");
 }
 
 auto TestConditionPaletteAndExhaustion() -> void {
   const auto& palette = dnd::DefaultConditions();
   bool all_listed = true;
-  for (const char* name :
-       {"ослеплён", "очарован", "оглох", "испуган", "захвачен",
-        "выведен из строя", "невидим", "парализован", "окаменел", "отравлен",
-        "сбит с ног", "опутан", "оглушён", "без сознания", "истощение",
-        "застигнут врасплох"}) {
+  for (const char* name : {
+           "ослеплён",
+           "очарован",
+           "оглох",
+           "испуган",
+           "захвачен",
+           "выведен из строя",
+           "невидим",
+           "парализован",
+           "окаменел",
+           "отравлен",
+           "сбит с ног",
+           "опутан",
+           "оглушён",
+           "без сознания",
+           "истощение",
+           "застигнут врасплох",
+       }) {
     all_listed =
         all_listed && std::ranges::find(palette, name) != palette.end();
   }
@@ -645,20 +709,24 @@ auto TestConditionPaletteAndExhaustion() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 10,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "double",
-                         .owner = "dm",
-                         .hp = 10,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(4, 4)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "double",
+                  .owner = "dm",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(4, 4),
+              },
           },
       .next_token_id = 3,
   };
@@ -706,21 +774,30 @@ auto TestConditionPaletteAndExhaustion() -> void {
   Expect(server
              .HandleCommand(
                  dnd::UpdateTokenCombat{
-                     .id = 1, .conditions = {dnd::Condition{"истощение"}}},
+                     .id = 1,
+                     .conditions = {dnd::Condition{"истощение"}},
+                 },
                  "", true)
              .accepted,
          "the DM applies one exhaustion level");
   const dnd::CommandOutcome raised = server.HandleCommand(
-      dnd::UpdateTokenCombat{.id = 1,
-                             .conditions = {dnd::Condition{"истощение"},
-                                            dnd::Condition{"истощение"}}},
+      dnd::UpdateTokenCombat{
+          .id = 1,
+          .conditions =
+              {
+                  dnd::Condition{"истощение"},
+                  dnd::Condition{"истощение"},
+              },
+      },
       "", true);
   Expect(raised.accepted, "the DM raises exhaustion to two levels");
   Expect(log_has(raised, "истощение 2/6"),
          "raising exhaustion is written to the log");
   const dnd::CommandOutcome lowered = server.HandleCommand(
-      dnd::UpdateTokenCombat{.id = 1,
-                             .conditions = {dnd::Condition{"истощение"}}},
+      dnd::UpdateTokenCombat{
+          .id = 1,
+          .conditions = {dnd::Condition{"истощение"}},
+      },
       "", true);
   Expect(lowered.accepted, "the DM lowers exhaustion to one level");
   Expect(log_has(lowered, "истощение 1/6"),
@@ -729,8 +806,12 @@ auto TestConditionPaletteAndExhaustion() -> void {
              .HandleCommand(
                  dnd::UpdateTokenCombat{
                      .id = 1,
-                     .conditions = {dnd::Condition{"истощение"},
-                                    dnd::Condition{"истощение"}}},
+                     .conditions =
+                         {
+                             dnd::Condition{"истощение"},
+                             dnd::Condition{"истощение"},
+                         },
+                 },
                  "", true)
              .accepted,
          "the DM applies two exhaustion levels");
@@ -743,14 +824,22 @@ auto TestConditionPaletteAndExhaustion() -> void {
   // Истощение вычитается и из спасброска от смерти: 10 при −2 — провал.
   const dnd::GameSnapshot dying{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "dying",
-                            .hp = 0,
-                            .max_hp = 10,
-                            .conditions = {dnd::Condition{"без сознания"},
-                                           dnd::Condition{"истощение"}},
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "dying",
+                  .hp = 0,
+                  .max_hp = 10,
+                  .conditions =
+                      {
+                          dnd::Condition{"без сознания"},
+                          dnd::Condition{"истощение"},
+                      },
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameState dying_state(dying);
@@ -779,8 +868,10 @@ auto TestConditionAttackModifiers() -> void {
 
   const dnd::Token plain_attacker;
   dnd::Token unconscious_target;
-  unconscious_target.conditions = {dnd::Condition{"без сознания"},
-                                   dnd::Condition{"сбит с ног"}};
+  unconscious_target.conditions = {
+      dnd::Condition{"без сознания"},
+      dnd::Condition{"сбит с ног"},
+  };
   Expect(dnd::AttackRollModesFor(plain_attacker, unconscious_target, 1, 0,
                                  false, true, true)
                  .Net() == 1,
@@ -850,25 +941,29 @@ auto TestConditionAttackModifiers() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 30,
-                         .max_hp = 30,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .conditions = {dnd::Condition{"ослеплён"}},
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .hp = 1000,
-                         .max_hp = 1000,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 30,
+                  .max_hp = 30,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .conditions = {dnd::Condition{"ослеплён"}},
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .hp = 1000,
+                  .max_hp = 1000,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -891,15 +986,20 @@ auto TestConditionAttackModifiers() -> void {
   // захваченному.
   const dnd::GameSnapshot prone_snapshot{
       .map = dnd::GridMap(10, 1),
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .hp = 10,
-                            .max_hp = 10,
-                            .speed = 9,
-                            .conditions = {dnd::Condition{"сбит с ног"}},
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .speed = 9,
+                  .conditions = {dnd::Condition{"сбит с ног"}},
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
       .encounter = dnd::Encounter{.active = true, .order = {1}},
   };
@@ -924,14 +1024,19 @@ auto TestConditionAttackModifiers() -> void {
 
   const dnd::GameSnapshot grappled_snapshot{
       .map = dnd::GridMap(10, 1),
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .hp = 10,
-                            .max_hp = 10,
-                            .conditions = {dnd::Condition{"захвачен"}},
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 10,
+                  .max_hp = 10,
+                  .conditions = {dnd::Condition{"захвачен"}},
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
       .encounter = dnd::Encounter{.active = true, .order = {1}},
   };
@@ -993,58 +1098,69 @@ auto TestCharmAndFear() -> void {
       .map = dnd::GridMap(8, 3),
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 30,
-                         .max_hp = 30,
-                         .ac = 10,
-                         .attack_bonus = 0,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(3, 2)},
-              dnd::Token{.id = 2,
-                         .name = "mage",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 3,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(4, 2)},
-              dnd::Token{.id = 4,
-                         .name = "wolf",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(3, 1)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 30,
+                  .max_hp = 30,
+                  .ac = 10,
+                  .attack_bonus = 0,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(3, 2),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "mage",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(4, 2),
+              },
+              dnd::Token{
+                  .id = 4,
+                  .name = "wolf",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(3, 1),
+              },
           },
       .next_token_id = 5,
   };
   dnd::GameServer server(snapshot, 12, 11);
   const dnd::CommandOutcome self_source = server.HandleCommand(
       dnd::UpdateTokenCombat{
-          .id = 3, .conditions = {dnd::Condition{"испуган", 0, 0, 3}}},
+          .id = 3,
+          .conditions = {dnd::Condition{"испуган", 0, 0, 3}},
+      },
       "dm", true);
   Expect(!self_source.accepted && !self_source.reject_reason.empty(),
          "a condition cannot name its own token as the source");
-  Expect(
-      server
-          .HandleCommand(
-              dnd::UpdateTokenCombat{
-                  .id = 1, .conditions = {dnd::Condition{"очарован", 0, 0, 2}}},
-              "dm", true)
-          .accepted,
-      "the charmed condition is applied to the hero");
+  Expect(server
+             .HandleCommand(
+                 dnd::UpdateTokenCombat{
+                     .id = 1,
+                     .conditions = {dnd::Condition{"очарован", 0, 0, 2}},
+                 },
+                 "dm", true)
+             .accepted,
+         "the charmed condition is applied to the hero");
   const dnd::CommandOutcome charmed_attack = server.HandleCommand(
       dnd::AttackToken{.attacker = 1, .target = 2}, "alice", false);
   Expect(!charmed_attack.accepted &&
@@ -1056,14 +1172,15 @@ auto TestCharmAndFear() -> void {
              .accepted,
          "the charmed hero still attacks another creature");
 
-  Expect(
-      server
-          .HandleCommand(
-              dnd::UpdateTokenCombat{
-                  .id = 3, .conditions = {dnd::Condition{"испуган", 0, 0, 2}}},
-              "dm", true)
-          .accepted,
-      "the frightened condition is applied to the goblin");
+  Expect(server
+             .HandleCommand(
+                 dnd::UpdateTokenCombat{
+                     .id = 3,
+                     .conditions = {dnd::Condition{"испуган", 0, 0, 2}},
+                 },
+                 "dm", true)
+             .accepted,
+         "the frightened condition is applied to the goblin");
   const dnd::CommandOutcome toward = server.HandleCommand(
       dnd::MoveToken{.id = 3, .target = CellAt(2, 2)}, "dm", true);
   Expect(!toward.accepted &&
@@ -1080,10 +1197,14 @@ auto TestConcealmentAttacks() -> void {
   dnd::GridMap map(6, 1);
   map.SetProps(CellAt(1, 0),
                dnd::CellProps{.obscurement = dnd::Obscurement::kHeavy});
-  map.SetProps(CellAt(3, 0), dnd::CellProps{.light = static_cast<std::uint8_t>(
-                                                dnd::LightLevel::kDark)});
-  map.SetProps(CellAt(4, 0), dnd::CellProps{.light = static_cast<std::uint8_t>(
-                                                dnd::LightLevel::kDark)});
+  map.SetProps(CellAt(3, 0),
+               dnd::CellProps{
+                   .light = static_cast<std::uint8_t>(dnd::LightLevel::kDark),
+               });
+  map.SetProps(CellAt(4, 0),
+               dnd::CellProps{
+                   .light = static_cast<std::uint8_t>(dnd::LightLevel::kDark),
+               });
   const dnd::LightField light = dnd::ComputeLightField(map, {});
 
   dnd::Token observer;
@@ -1113,27 +1234,31 @@ auto TestConcealmentAttacks() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "drow",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .darkvision_cells = 6,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(3, 0)},
-              dnd::Token{.id = 2,
-                         .name = "human",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(4, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "drow",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .darkvision_cells = 6,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(3, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "human",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(4, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -1170,26 +1295,30 @@ auto TestConcealmentAttacks() -> void {
       .map = smoke,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "a",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "b",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .attack_bonus = 100,
-                         .damage = "1d4",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "a",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "b",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .attack_bonus = 100,
+                  .damage = "1d4",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -1208,22 +1337,26 @@ auto TestHeroicInspiration() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .hp = 20,
-                         .max_hp = 20,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "target",
-                         .owner = "dm",
-                         .hp = 100,
-                         .max_hp = 100,
-                         .ac = 10,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .hp = 20,
+                  .max_hp = 20,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "target",
+                  .owner = "dm",
+                  .hp = 100,
+                  .max_hp = 100,
+                  .ac = 10,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -1281,8 +1414,8 @@ auto TestHeroicInspiration() -> void {
   // Вдохновение перебрасывает d20 и берёт лучший результат: среднее такого
   // броска заметно выше 10.5.
   int total = 0;
-  constexpr int kTrials = 200;
-  for (int i = 0; i < kTrials; ++i) {
+  constexpr int k_trials = 200;
+  for (int i = 0; i < k_trials; ++i) {
     (void)server.HandleCommand(dnd::SetInspiration{.id = 1, .on = true}, "",
                                true);
     (void)server.HandleCommand(dnd::SpendInspiration{.id = 1}, "alice", false);
@@ -1298,7 +1431,7 @@ auto TestHeroicInspiration() -> void {
     const std::size_t at = text.rfind(" = ");
     total += at == std::string::npos ? 0 : std::stoi(text.substr(at + 3));
   }
-  Expect(total > kTrials * 12,
+  Expect(total > k_trials * 12,
          "an inspired d20 roll takes the higher of two rolls");
 
   // Атака тоже тратит вдохновение, даже если бросок промахнулся.
@@ -1328,8 +1461,10 @@ auto TestInitiativeConditions() -> void {
   Expect(dnd::InitiativeRollModesFor(token).Net() == -1,
          "a surprised token rolls initiative with disadvantage");
 
-  token.conditions = {dnd::Condition{"невидим"},
-                      dnd::Condition{std::string(dnd::kSurprised)}};
+  token.conditions = {
+      dnd::Condition{"невидим"},
+      dnd::Condition{std::string(dnd::kSurprised)},
+  };
   Expect(dnd::InitiativeRollModesFor(token).Net() == 0,
          "advantage and disadvantage cancel on initiative");
 
@@ -1411,23 +1546,27 @@ auto TestSaveAutoFailAndDodge() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "paralyzed",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .save_bonus = 100,
-                         .conditions = {dnd::Condition{"парализован"}},
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 1)},
-              dnd::Token{.id = 2,
-                         .name = "nimble",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .save_bonus = 100,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "paralyzed",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .save_bonus = 100,
+                  .conditions = {dnd::Condition{"парализован"}},
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 1),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "nimble",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .save_bonus = 100,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
@@ -1440,13 +1579,16 @@ auto TestSaveAutoFailAndDodge() -> void {
       server.HandleCommand(dnd::SpendInspiration{.id = 1}, "", true).accepted,
       "inspiration is armed before the save");
   Expect(server
-             .HandleCommand(dnd::SetAoe{.aoe =
-                                            dnd::AoeTemplate{
-                                                .shape = dnd::AoeShape::kCircle,
-                                                .origin = CellAt(1, 1),
-                                                .radius = 2,
-                                            }},
-                            "", true)
+             .HandleCommand(
+                 dnd::SetAoe{
+                     .aoe =
+                         dnd::AoeTemplate{
+                             .shape = dnd::AoeShape::kCircle,
+                             .origin = CellAt(1, 1),
+                             .radius = 2,
+                         },
+                 },
+                 "", true)
              .accepted,
          "the DM places an area template");
   const dnd::CommandOutcome aoe = server.HandleCommand(
@@ -1478,34 +1620,40 @@ auto TestSaveAutoFailAndDodge() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "dancer",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(1, 1),
-                         .dodging = true},
-              dnd::Token{.id = 2,
-                         .name = "bound",
-                         .owner = "dm",
-                         .hp = 50,
-                         .max_hp = 50,
-                         .save_bonus = 100,
-                         .conditions = {dnd::Condition{"опутан"}},
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 2)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "dancer",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(1, 1),
+                  .dodging = true,
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "bound",
+                  .owner = "dm",
+                  .hp = 50,
+                  .max_hp = 50,
+                  .save_bonus = 100,
+                  .conditions = {dnd::Condition{"опутан"}},
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 2),
+              },
           },
       .next_token_id = 3,
   };
   dnd::GameServer dodge_server(dodge_snapshot, 6, 11);
   (void)dodge_server.HandleCommand(
-      dnd::SetAoe{.aoe =
-                      dnd::AoeTemplate{
-                          .shape = dnd::AoeShape::kCircle,
-                          .origin = CellAt(1, 1),
-                          .radius = 2,
-                      }},
+      dnd::SetAoe{
+          .aoe =
+              dnd::AoeTemplate{
+                  .shape = dnd::AoeShape::kCircle,
+                  .origin = CellAt(1, 1),
+                  .radius = 2,
+              },
+      },
       "", true);
   bool saw_advantage = false;
   bool saw_disadvantage = false;

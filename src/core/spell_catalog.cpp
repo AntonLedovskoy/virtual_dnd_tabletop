@@ -241,17 +241,15 @@ auto ParseSpellProfile(const ContentSection& section, SpellProfile& profile,
   profile.attack_roll = attack != 0;
 
   if (const ContentEntry* save_entry = section.Find("save");
-      save_entry != nullptr) {
-    if (!save_entry->value.empty()) {
-      const std::optional<Ability> ability = ParseAbility(save_entry->value);
-      if (!ability.has_value()) {
-        return SpellError(section,
-                          "неизвестная характеристика спасброска: «" +
-                              std::string(save_entry->value) + "»",
-                          error);
-      }
-      profile.save_ability = *ability;
+      (save_entry != nullptr) && (!save_entry->value.empty())) {
+    const std::optional<Ability> ability = ParseAbility(save_entry->value);
+    if (!ability.has_value()) {
+      return SpellError(section,
+                        "неизвестная характеристика спасброска: «" +
+                            std::string(save_entry->value) + "»",
+                        error);
     }
+    profile.save_ability = *ability;
   }
 
   if (const ContentEntry* damage_entry = section.Find("damage");
@@ -270,17 +268,15 @@ auto ParseSpellProfile(const ContentSection& section, SpellProfile& profile,
   }
 
   if (const ContentEntry* type_entry = section.Find("damage_type");
-      type_entry != nullptr) {
-    if (!type_entry->value.empty()) {
-      const std::optional<DamageType> type = ParseDamageType(type_entry->value);
-      if (!type.has_value()) {
-        return SpellError(
-            section,
-            "неизвестный тип урона: «" + std::string(type_entry->value) + "»",
-            error);
-      }
-      profile.damage_type = *type;
+      (type_entry != nullptr) && (!type_entry->value.empty())) {
+    const std::optional<DamageType> type = ParseDamageType(type_entry->value);
+    if (!type.has_value()) {
+      return SpellError(
+          section,
+          "неизвестный тип урона: «" + std::string(type_entry->value) + "»",
+          error);
     }
+    profile.damage_type = *type;
   }
 
   bool half_on_save = false;
@@ -385,17 +381,17 @@ auto ParseSpellProfile(const ContentSection& section, SpellProfile& profile,
   }
 
   if (const ContentEntry* classes_entry = section.Find("classes");
-      classes_entry != nullptr) {
-    if (classes_entry->value.size() > kMaxSpellClassesLength) {
-      return SpellError(section, "слишком длинный список классов", error);
-    }
+      (classes_entry != nullptr) &&
+      (classes_entry->value.size() > kMaxSpellClassesLength)) {
+    return SpellError(section, "слишком длинный список классов", error);
   }
+
   if (const ContentEntry* description_entry = section.Find("description");
-      description_entry != nullptr) {
-    if (description_entry->value.size() > kMaxSpellDescriptionLength) {
-      return SpellError(section, "слишком длинное описание", error);
-    }
+      (description_entry != nullptr) &&
+      (description_entry->value.size() > kMaxSpellDescriptionLength)) {
+    return SpellError(section, "слишком длинное описание", error);
   }
+
   if (const ContentEntry* notes_entry = section.Find("notes");
       notes_entry != nullptr) {
     if (notes_entry->value.size() > kMaxSpellNotesLength) {
@@ -419,10 +415,13 @@ auto SpellContentSchemas() -> std::span<const ContentSchema> {
       "damage_2",      "damage_3", "damage_4",   "damage_5",
       "damage_6",      "damage_7", "damage_8",   "damage_9",
       "obscurement",   "light",    "classes",    "description",
-      "notes"};
-  static constexpr std::array<ContentSchema, 1> spell_schemas{{
-      ContentSchema{.type = "spell", .keys = spell_keys},
-  }};
+      "notes",
+  };
+  static constexpr std::array<ContentSchema, 1> spell_schemas{
+      {
+          ContentSchema{.type = "spell", .keys = spell_keys},
+      },
+  };
   return spell_schemas;
 }
 
@@ -447,8 +446,7 @@ auto ParseSpellCatalog(const ContentFile& file, std::string& error)
     if (!ParseSpellProfile(section, profile, error)) {
       return std::nullopt;
     }
-    if (std::find(ids.begin(), ids.end(), section.id) !=  // NOLINT(modernize-use-ranges)
-        ids.end()) {  // NOLINT(modernize-use-ranges)
+    if (std::ranges::find(ids, section.id) != ids.end()) {
       error =
           ErrorAt(section, section.line, "повтор id «[" + section.id + "]»");
       return std::nullopt;
@@ -474,104 +472,151 @@ auto DefaultSpells() -> const std::vector<SpellTemplate>& {
   static const std::vector<SpellTemplate> kSpells{
       // Заговор: атака 1d10 огонь, дистанция 6. Усиление по уровню заклинателя
       // (5/11/17) без ячеек — множитель костей в GameServer::CastSpellLevel.
-      SpellTemplate{.id = "fire_bolt",
-                    .profile = SpellProfile{.name = "Огненный снаряд",
-                                            .level = 0,
-                                            .school = SpellSchool::kEvocation,
-                                            .range_cells = 6,
-                                            .damage = "1d10",
-                                            .damage_type = DamageType::kFire,
-                                            .attack_roll = true,
-                                            .cantrip = true}},
+      SpellTemplate{
+          .id = "fire_bolt",
+          .profile =
+              SpellProfile{
+                  .name = "Огненный снаряд",
+                  .level = 0,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 6,
+                  .damage = "1d10",
+                  .damage_type = DamageType::kFire,
+                  .attack_roll = true,
+                  .cantrip = true,
+              },
+      },
       // Заговор: атака 1d8 холод, дистанция 3.
-      SpellTemplate{.id = "ray_of_frost",
-                    .profile = SpellProfile{.name = "Луч холода",
-                                            .level = 0,
-                                            .school = SpellSchool::kEvocation,
-                                            .range_cells = 3,
-                                            .damage = "1d8",
-                                            .damage_type = DamageType::kCold,
-                                            .attack_roll = true,
-                                            .cantrip = true}},
+      SpellTemplate{
+          .id = "ray_of_frost",
+          .profile =
+              SpellProfile{
+                  .name = "Луч холода",
+                  .level = 0,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 3,
+                  .damage = "1d8",
+                  .damage_type = DamageType::kCold,
+                  .attack_roll = true,
+                  .cantrip = true,
+              },
+      },
       // Заговор без урона: «рука мага», дистанция 6 — только эффект.
-      SpellTemplate{.id = "mage_hand",
-                    .profile = SpellProfile{.name = "Рука мага",
-                                            .level = 0,
-                                            .school = SpellSchool::kConjuration,
-                                            .range_cells = 6,
-                                            .cantrip = true}},
+      SpellTemplate{
+          .id = "mage_hand",
+          .profile =
+              SpellProfile{
+                  .name = "Рука мага",
+                  .level = 0,
+                  .school = SpellSchool::kConjuration,
+                  .range_cells = 6,
+                  .cantrip = true,
+              },
+      },
       // Заговор света: яркий свет на клетке (для тумана войны).
       SpellTemplate{
           .id = "light",
-          .profile = SpellProfile{.name = "Свет",
-                                  .level = 0,
-                                  .school = SpellSchool::kEvocation,
-                                  .range_cells = 6,
-                                  .cantrip = true,
-                                  .light_override = static_cast<std::uint8_t>(
-                                      LightLevel::kBright)}},
+          .profile =
+              SpellProfile{
+                  .name = "Свет",
+                  .level = 0,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 6,
+                  .cantrip = true,
+                  .light_override =
+                      static_cast<std::uint8_t>(LightLevel::kBright),
+              },
+      },
       // 1-й уровень: 3×1d4+1 силой, без атаки и спасброска — всегда попадает.
-      SpellTemplate{.id = "magic_missile",
-                    .profile = SpellProfile{.name = "Магический снаряд",
-                                            .level = 1,
-                                            .school = SpellSchool::kEvocation,
-                                            .range_cells = 6,
-                                            .damage = "1d4+1",
-                                            .damage_type = DamageType::kForce}},
+      SpellTemplate{
+          .id = "magic_missile",
+          .profile =
+              SpellProfile{
+                  .name = "Магический снаряд",
+                  .level = 1,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 6,
+                  .damage = "1d4+1",
+                  .damage_type = DamageType::kForce,
+              },
+      },
       // 1-й уровень: лечение 1d8 + мод характеристики колдовства.
-      SpellTemplate{.id = "cure_wounds",
-                    .profile = SpellProfile{.name = "Лечение ран",
-                                            .level = 1,
-                                            .school = SpellSchool::kEvocation,
-                                            .range_cells = 1,
-                                            .damage = "1d8",
-                                            .healing = true,
-                                            .self_only = true}},
+      SpellTemplate{
+          .id = "cure_wounds",
+          .profile =
+              SpellProfile{
+                  .name = "Лечение ран",
+                  .level = 1,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 1,
+                  .damage = "1d8",
+                  .healing = true,
+                  .self_only = true,
+              },
+      },
       // 1-й уровень: конус 2 клетки, 3d6 огонь, спас Ловкости, половина.
-      SpellTemplate{.id = "burning_hands",
-                    .profile = SpellProfile{.name = "Горящие руки",
-                                            .level = 1,
-                                            .school = SpellSchool::kEvocation,
-                                            .range_cells = 1,
-                                            .area = SpellAreaKind::kCone,
-                                            .area_size_cells = 2,
-                                            .damage = "3d6",
-                                            .damage_type = DamageType::kFire,
-                                            .save_ability = Ability::kDexterity,
-                                            .half_on_save = true}},
+      SpellTemplate{
+          .id = "burning_hands",
+          .profile =
+              SpellProfile{
+                  .name = "Горящие руки",
+                  .level = 1,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 1,
+                  .area = SpellAreaKind::kCone,
+                  .area_size_cells = 2,
+                  .damage = "3d6",
+                  .damage_type = DamageType::kFire,
+                  .save_ability = Ability::kDexterity,
+                  .half_on_save = true,
+              },
+      },
       // 3-й уровень: сфера радиусом 4 клетки, 8d6 огонь, спас Ловкости.
-      SpellTemplate{.id = "fireball",
-                    .profile = SpellProfile{.name = "Огненный шар",
-                                            .level = 3,
-                                            .school = SpellSchool::kEvocation,
-                                            .range_cells = 6,
-                                            .area = SpellAreaKind::kCircle,
-                                            .area_size_cells = 4,
-                                            .damage = "8d6",
-                                            .damage_type = DamageType::kFire,
-                                            .save_ability = Ability::kDexterity,
-                                            .half_on_save = true}},
+      SpellTemplate{
+          .id = "fireball",
+          .profile =
+              SpellProfile{
+                  .name = "Огненный шар",
+                  .level = 3,
+                  .school = SpellSchool::kEvocation,
+                  .range_cells = 6,
+                  .area = SpellAreaKind::kCircle,
+                  .area_size_cells = 4,
+                  .damage = "8d6",
+                  .damage_type = DamageType::kFire,
+                  .save_ability = Ability::kDexterity,
+                  .half_on_save = true,
+              },
+      },
       // 3-й уровень: концентрация, «себя», 60 секунд (10 раундов), без урона.
       SpellTemplate{
           .id = "haste",
-          .profile = SpellProfile{.name = "Ускорение",
-                                  .level = 3,
-                                  .school = SpellSchool::kTransmutation,
-                                  .range_cells = 0,
-                                  .duration_seconds = 60,
-                                  .concentration = true,
-                                  .self_only = true}},
+          .profile =
+              SpellProfile{
+                  .name = "Ускорение",
+                  .level = 3,
+                  .school = SpellSchool::kTransmutation,
+                  .range_cells = 0,
+                  .duration_seconds = 60,
+                  .concentration = true,
+                  .self_only = true,
+              },
+      },
       // 7-й уровень: 7d8+30 некротика, спас Телосложения, половина.
       SpellTemplate{
           .id = "finger_of_death",
-          .profile = SpellProfile{.name = "Палец смерти",
-                                  .level = 7,
-                                  .school = SpellSchool::kNecromancy,
-                                  .range_cells = 6,
-                                  .damage = "7d8+30",
-                                  .damage_type = DamageType::kNecrotic,
-                                  .save_ability = Ability::kConstitution,
-                                  .half_on_save = true}},
+          .profile =
+              SpellProfile{
+                  .name = "Палец смерти",
+                  .level = 7,
+                  .school = SpellSchool::kNecromancy,
+                  .range_cells = 6,
+                  .damage = "7d8+30",
+                  .damage_type = DamageType::kNecrotic,
+                  .save_ability = Ability::kConstitution,
+                  .half_on_save = true,
+              },
+      },
   };
   return kSpells;
 }

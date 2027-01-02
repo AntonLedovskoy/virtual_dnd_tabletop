@@ -9,8 +9,12 @@
 namespace dnd {
 namespace {
 
-constexpr std::array<std::string_view, 4> kAllowedExtensions{".png", ".jpg",
-                                                             ".jpeg", ".bmp"};
+constexpr std::array<std::string_view, 4> kAllowedExtensions{
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".bmp",
+};
 
 auto LowerAscii(std::string_view text) -> std::string {
   std::string lowered;

@@ -23,14 +23,14 @@ enum class WeaponAbility : std::uint8_t {
 inline constexpr int kWeaponAbilityCount = 3;
 
 enum class WeaponProperty : std::uint8_t {
-  kReach = 1U << 0,
-  kTwoHanded = 1U << 1,
-  kLight = 1U << 2,
-  kHeavy = 1U << 3,
-  kThrown = 1U << 4,
-  kAmmunition = 1U << 5,
-  kLoading = 1U << 6,
-  kVersatile = 1U << 7,
+  kReach = 1U << 0U,
+  kTwoHanded = 1U << 1U,
+  kLight = 1U << 2U,
+  kHeavy = 1U << 3U,
+  kThrown = 1U << 4U,
+  kAmmunition = 1U << 5U,
+  kLoading = 1U << 6U,
+  kVersatile = 1U << 7U,
 };
 using WeaponProperties = std::uint16_t;
 inline constexpr WeaponProperties kAllWeaponProperties = 0x00FFU;
@@ -102,7 +102,8 @@ inline constexpr int kMaxArmorStrengthReq = 30;
          profile.normal_range_cells <= kMaxWeaponRangeCells &&
          profile.long_range_cells >= profile.normal_range_cells &&
          profile.long_range_cells <= kMaxWeaponRangeCells &&
-         (profile.properties & ~kAllWeaponProperties) == 0 &&
+         (profile.properties & ~static_cast<unsigned>(kAllWeaponProperties)) ==
+             0 &&
          profile.weight_lb >= 0 && profile.weight_lb <= kMaxItemWeightLb;
 }
 

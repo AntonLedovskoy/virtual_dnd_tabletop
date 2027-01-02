@@ -91,7 +91,8 @@ constexpr float kHelpPadding = 24.0F;
 constexpr float kHelpColumnGap = 28.0F;
 
 auto ComputeHelpPanelLayout(int window_width, int window_height,
-                            TextRenderer* text, bool is_dm) -> HelpPanelLayout {
+                            const TextRenderer* text, bool is_dm)
+    -> HelpPanelLayout {
   const std::span<const std::string_view> role_lines =
       is_dm ? std::span<const std::string_view>(strings::kHelpDm)
             : std::span<const std::string_view>(strings::kHelpPlayer);
@@ -113,8 +114,8 @@ auto ComputeHelpPanelLayout(int window_width, int window_height,
 
 }  // namespace
 
-auto HelpPanelBounds(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
-    -> SDL_FRect {
+auto HelpPanelBounds(SDL_Renderer* renderer, const TextRenderer* text,
+                     bool is_dm) -> SDL_FRect {
   if (renderer == nullptr || text == nullptr) {
     return SDL_FRect{};
   }

@@ -20,14 +20,16 @@ struct AbilityInfo {
   const char* english_short;
 };
 
-constexpr std::array<AbilityInfo, kAbilityCount> kAbilities{{
-    {Ability::kStrength, "Сила", "СИЛ", "strength", "str"},
-    {Ability::kDexterity, "Ловкость", "ЛОВ", "dexterity", "dex"},
-    {Ability::kConstitution, "Телосложение", "ТЕЛ", "constitution", "con"},
-    {Ability::kIntelligence, "Интеллект", "ИНТ", "intelligence", "int"},
-    {Ability::kWisdom, "Мудрость", "МДР", "wisdom", "wis"},
-    {Ability::kCharisma, "Харизма", "ХАР", "charisma", "cha"},
-}};
+constexpr std::array<AbilityInfo, kAbilityCount> kAbilities{
+    {
+        {Ability::kStrength, "Сила", "СИЛ", "strength", "str"},
+        {Ability::kDexterity, "Ловкость", "ЛОВ", "dexterity", "dex"},
+        {Ability::kConstitution, "Телосложение", "ТЕЛ", "constitution", "con"},
+        {Ability::kIntelligence, "Интеллект", "ИНТ", "intelligence", "int"},
+        {Ability::kWisdom, "Мудрость", "МДР", "wisdom", "wis"},
+        {Ability::kCharisma, "Харизма", "ХАР", "charisma", "cha"},
+    },
+};
 
 auto Trim(std::string_view text) -> std::string_view {
   while (!text.empty() &&

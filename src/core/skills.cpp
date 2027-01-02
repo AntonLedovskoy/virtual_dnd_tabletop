@@ -22,29 +22,48 @@ struct SkillInfo {
   const char* english;
 };
 
-constexpr std::array<SkillInfo, kSkillCount> kSkills{{
-    {Skill::kAcrobatics, Ability::kDexterity, "Акробатика", "acrobatics"},
-    {Skill::kAnimalHandling, Ability::kWisdom, "Уход за животными",
-     "animal handling"},
-    {Skill::kArcana, Ability::kIntelligence, "Магия", "arcana"},
-    {Skill::kAthletics, Ability::kStrength, "Атлетика", "athletics"},
-    {Skill::kDeception, Ability::kCharisma, "Обман", "deception"},
-    {Skill::kHistory, Ability::kIntelligence, "История", "history"},
-    {Skill::kInsight, Ability::kWisdom, "Проницательность", "insight"},
-    {Skill::kIntimidation, Ability::kCharisma, "Запугивание", "intimidation"},
-    {Skill::kInvestigation, Ability::kIntelligence, "Расследование",
-     "investigation"},
-    {Skill::kMedicine, Ability::kWisdom, "Медицина", "medicine"},
-    {Skill::kNature, Ability::kIntelligence, "Природа", "nature"},
-    {Skill::kPerception, Ability::kWisdom, "Восприятие", "perception"},
-    {Skill::kPerformance, Ability::kCharisma, "Выступление", "performance"},
-    {Skill::kPersuasion, Ability::kCharisma, "Убеждение", "persuasion"},
-    {Skill::kReligion, Ability::kIntelligence, "Религия", "religion"},
-    {Skill::kSleightOfHand, Ability::kDexterity, "Ловкость рук",
-     "sleight of hand"},
-    {Skill::kStealth, Ability::kDexterity, "Скрытность", "stealth"},
-    {Skill::kSurvival, Ability::kWisdom, "Выживание", "survival"},
-}};
+constexpr std::array<SkillInfo, kSkillCount> kSkills{
+    {
+        {Skill::kAcrobatics, Ability::kDexterity, "Акробатика", "acrobatics"},
+        {
+            Skill::kAnimalHandling,
+            Ability::kWisdom,
+            "Уход за животными",
+            "animal handling",
+        },
+        {Skill::kArcana, Ability::kIntelligence, "Магия", "arcana"},
+        {Skill::kAthletics, Ability::kStrength, "Атлетика", "athletics"},
+        {Skill::kDeception, Ability::kCharisma, "Обман", "deception"},
+        {Skill::kHistory, Ability::kIntelligence, "История", "history"},
+        {Skill::kInsight, Ability::kWisdom, "Проницательность", "insight"},
+        {
+            Skill::kIntimidation,
+            Ability::kCharisma,
+            "Запугивание",
+            "intimidation",
+        },
+        {
+            Skill::kInvestigation,
+            Ability::kIntelligence,
+            "Расследование",
+            "investigation",
+        },
+        {Skill::kMedicine, Ability::kWisdom, "Медицина", "medicine"},
+        {Skill::kNature, Ability::kIntelligence, "Природа", "nature"},
+        {Skill::kPerception, Ability::kWisdom, "Восприятие", "perception"},
+        {Skill::kPerformance, Ability::kCharisma, "Выступление", "performance"},
+        {Skill::kPersuasion, Ability::kCharisma, "Убеждение", "persuasion"},
+        {Skill::kReligion, Ability::kIntelligence, "Религия", "religion"},
+        {
+            Skill::kSleightOfHand,
+            Ability::kDexterity,
+            "Ловкость рук",
+            "sleight of hand",
+        },
+        {Skill::kStealth, Ability::kDexterity, "Скрытность", "stealth"},
+        {Skill::kSurvival, Ability::kWisdom, "Выживание", "survival"},
+    },
+};
 
 auto Trim(std::string_view text) -> std::string_view {
   while (!text.empty() &&

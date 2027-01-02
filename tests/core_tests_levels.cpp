@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestLevels() -> void {
@@ -152,28 +152,33 @@ auto TestLevels() -> void {
   Expect(dnd::kEpicBoonLevel == 19, "the epic boon comes at level 19");
 }
 
-
 auto TestExperience() -> void {
   const dnd::GridMap map(12, 1);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "ally",
-                         .owner = "bob",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 0)},
-              dnd::Token{.id = 3,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(2, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "ally",
+                  .owner = "bob",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 0),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(2, 0),
+              },
           },
       .next_token_id = 4,
   };
@@ -254,22 +259,26 @@ auto TestExperience() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "tank",
-                         .owner = "alice",
-                         .hp = 12,
-                         .max_hp = 20,
-                         .hit_die = 12,
-                         .con_modifier = 2,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "downed",
-                         .owner = "bob",
-                         .hp = 0,
-                         .max_hp = 10,
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(1, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "tank",
+                  .owner = "alice",
+                  .hp = 12,
+                  .max_hp = 20,
+                  .hit_die = 12,
+                  .con_modifier = 2,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "downed",
+                  .owner = "bob",
+                  .hp = 0,
+                  .max_hp = 10,
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -308,7 +317,6 @@ auto TestExperience() -> void {
          "a downed character keeps zero current hit points");
 }
 
-
 auto TestAutoHitPoints() -> void {
   // Формулы: персонаж на первом уровне берёт максимум кости, дальше —
   // среднее с округлением вверх; монстр — среднее вниз, как в SRD.
@@ -343,16 +351,18 @@ auto TestAutoHitPoints() -> void {
       .next_token_id = 1,
   };
   dnd::GameServer server(snapshot, 8, 2);
-  const dnd::CommandOutcome added =
-      server.HandleCommand(dnd::AddToken{.name = "hero",
-                                         .cell = CellAt(0, 0),
-                                         .owner = "alice",
-                                         .kind = dnd::TokenKind::kPlayer,
-                                         .max_hp = 10,
-                                         .hit_die = 8,
-                                         .con_modifier = 0,
-                                         .auto_hp = true},
-                           "", true);
+  const dnd::CommandOutcome added = server.HandleCommand(
+      dnd::AddToken{
+          .name = "hero",
+          .cell = CellAt(0, 0),
+          .owner = "alice",
+          .kind = dnd::TokenKind::kPlayer,
+          .max_hp = 10,
+          .hit_die = 8,
+          .con_modifier = 0,
+          .auto_hp = true,
+      },
+      "", true);
   Expect(added.accepted, "the DM spawns an auto-hit-point character");
   const dnd::TokenId hero = 1;
   Expect(TokenOf(server.State(), hero).auto_hp &&
@@ -400,13 +410,16 @@ auto TestAutoHitPoints() -> void {
 
   // Лист пересчитывает максимум при правке кости или числа костей.
   Expect(server
-             .HandleCommand(dnd::AddToken{.name = "troll",
-                                          .cell = CellAt(1, 0),
-                                          .kind = dnd::TokenKind::kMonster,
-                                          .hit_die = 8,
-                                          .hit_dice_count = 2,
-                                          .auto_hp = true},
-                            "", true)
+             .HandleCommand(
+                 dnd::AddToken{
+                     .name = "troll",
+                     .cell = CellAt(1, 0),
+                     .kind = dnd::TokenKind::kMonster,
+                     .hit_die = 8,
+                     .hit_dice_count = 2,
+                     .auto_hp = true,
+                 },
+                 "", true)
              .accepted,
          "the DM spawns an auto-hit-point monster");
   const dnd::TokenId troll = 2;
@@ -414,15 +427,18 @@ auto TestAutoHitPoints() -> void {
              TokenOf(server.State(), troll).hp == 9,
          "two d8 hit dice give the monster 9 hit points");
   Expect(server
-             .HandleCommand(dnd::UpdateTokenSheet{.id = troll,
-                                                  .ac = 10,
-                                                  .speed = 9,
-                                                  .hit_die = 8,
-                                                  .con_modifier = 0,
-                                                  .max_hp = 9,
-                                                  .auto_hp = true,
-                                                  .hit_dice_count = 4},
-                            "", true)
+             .HandleCommand(
+                 dnd::UpdateTokenSheet{
+                     .id = troll,
+                     .ac = 10,
+                     .speed = 9,
+                     .hit_die = 8,
+                     .con_modifier = 0,
+                     .max_hp = 9,
+                     .auto_hp = true,
+                     .hit_dice_count = 4,
+                 },
+                 "", true)
              .accepted,
          "the sheet edits the number of monster hit dice");
   Expect(TokenOf(server.State(), troll).max_hp == 18 &&
@@ -431,15 +447,18 @@ auto TestAutoHitPoints() -> void {
 
   // Выключение авто переводит лист в ручной максимум, и /maxhp снова работает.
   Expect(server
-             .HandleCommand(dnd::UpdateTokenSheet{.id = troll,
-                                                  .ac = 10,
-                                                  .speed = 9,
-                                                  .hit_die = 8,
-                                                  .con_modifier = 0,
-                                                  .max_hp = 30,
-                                                  .auto_hp = false,
-                                                  .hit_dice_count = 4},
-                            "", true)
+             .HandleCommand(
+                 dnd::UpdateTokenSheet{
+                     .id = troll,
+                     .ac = 10,
+                     .speed = 9,
+                     .hit_die = 8,
+                     .con_modifier = 0,
+                     .max_hp = 30,
+                     .auto_hp = false,
+                     .hit_dice_count = 4,
+                 },
+                 "", true)
              .accepted,
          "the sheet switches the token to a manual maximum");
   Expect(!TokenOf(server.State(), troll).auto_hp &&
@@ -456,16 +475,18 @@ auto TestAutoHitPoints() -> void {
   // Загрузка сцены восстанавливает инвариант «авто = по кости».
   dnd::GameSnapshot loaded;
   loaded.map = map;
-  loaded.tokens.push_back(dnd::Token{.id = 1,
-                                     .name = "saved",
-                                     .owner = "alice",
-                                     .hp = 7,
-                                     .max_hp = 99,
-                                     .hit_die = 8,
-                                     .con_modifier = 0,
-                                     .auto_hp = true,
-                                     .kind = dnd::TokenKind::kPlayer,
-                                     .cell = CellAt(2, 0)});
+  loaded.tokens.push_back(dnd::Token{
+      .id = 1,
+      .name = "saved",
+      .owner = "alice",
+      .hp = 7,
+      .max_hp = 99,
+      .hit_die = 8,
+      .con_modifier = 0,
+      .auto_hp = true,
+      .kind = dnd::TokenKind::kPlayer,
+      .cell = CellAt(2, 0),
+  });
   loaded.next_token_id = 2;
   const dnd::GameState reopened(std::move(loaded));
   Expect(TokenOf(reopened, 1).max_hp == 8 && TokenOf(reopened, 1).hp == 1,

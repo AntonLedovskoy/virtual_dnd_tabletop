@@ -129,10 +129,11 @@ auto NetClient::Poll(NetClientUpdate& update) -> void {
                                         keys.public_key, player_name_);
       // Hello уходит открытым кадром: ключей у хоста ещё нет. Сразу после
       // него включаем шифрование — всё остальное хост шлёт запечатанным.
-      connection_->QueueFrame(
-          EncodeHello(Hello{.player_name = player_name_,
-                            .public_key = keys.public_key,
-                            .proof = MakeClientProof(password_, transcript_)}));
+      connection_->QueueFrame(EncodeHello(Hello{
+          .player_name = player_name_,
+          .public_key = keys.public_key,
+          .proof = MakeClientProof(password_, transcript_),
+      }));
       connection_->SetSessionCipher(
           std::make_unique<SessionCipher>(SessionCipher::ForClient(
               DeriveSessionSecrets(shared, challenge->nonce))));

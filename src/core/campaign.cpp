@@ -15,9 +15,11 @@ auto MakeCampaign(GameSnapshot snapshot, std::string name) -> Campaign {
     name = "Сцена 1";
   }
   Campaign campaign;
-  campaign.scenes.push_back(Scene{.id = NextSceneId(campaign),
-                                  .name = std::move(name),
-                                  .snapshot = std::move(snapshot)});
+  campaign.scenes.push_back(Scene{
+      .id = NextSceneId(campaign),
+      .name = std::move(name),
+      .snapshot = std::move(snapshot),
+  });
   campaign.active = 0;
   return campaign;
 }

@@ -73,9 +73,11 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       if (!context.is_host) {
         return MessageRoute(ChatNotice::kAoeDmOnly);
       }
-      return CommandRoute(AoeDamage{.expression = command.text,
-                                    .save_dc = command.save_dc,
-                                    .damage_type = command.damage_type});
+      return CommandRoute(AoeDamage{
+          .expression = command.text,
+          .save_dc = command.save_dc,
+          .damage_type = command.damage_type,
+      });
     case ChatCommandKind::kOwner:
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
@@ -117,9 +119,11 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
         return CommandRoute(
             HealToken{.id = context.token_id, .amount = command.value});
       }
-      return CommandRoute(DamageToken{.id = context.token_id,
-                                      .amount = command.value,
-                                      .damage_type = command.damage_type});
+      return CommandRoute(DamageToken{
+          .id = context.token_id,
+          .amount = command.value,
+          .damage_type = command.damage_type,
+      });
     case ChatCommandKind::kDeathSave:
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
@@ -196,7 +200,8 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       return CommandRoute(SetTokenLight{
           .id = context.token_id,
           .bright_cells = LightCellsFromMeters(command.light_bright_meters),
-          .dim_cells = LightCellsFromMeters(command.light_dim_meters)});
+          .dim_cells = LightCellsFromMeters(command.light_dim_meters),
+      });
     case ChatCommandKind::kCheck:
       if (!context.is_host) {
         return MessageRoute(ChatNotice::kCheckDmOnly);
@@ -204,9 +209,11 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
       }
-      return CommandRoute(SkillCheck{.id = context.token_id,
-                                     .skill = command.skill,
-                                     .dc = command.save_dc});
+      return CommandRoute(SkillCheck{
+          .id = context.token_id,
+          .skill = command.skill,
+          .dc = command.save_dc,
+      });
     case ChatCommandKind::kEquip:
     case ChatCommandKind::kUnequip:
       if (!context.has_token) {
@@ -215,13 +222,17 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       return CommandRoute(EquipWeapon{
           .id = context.token_id,
           .item_id = command.kind == ChatCommandKind::kEquip ? command.text
-                                                             : std::string{}});
+                                                             : std::string{},
+      });
     case ChatCommandKind::kArmor:
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
       }
       return CommandRoute(SetArmor{
-          .id = context.token_id, .item_id = command.text, .shield = false});
+          .id = context.token_id,
+          .item_id = command.text,
+          .shield = false,
+      });
     case ChatCommandKind::kShield:
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
@@ -232,12 +243,14 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
       }
-      return CommandRoute(CastSpell{.token = context.token_id,
-                                    .spell_index = -1,
-                                    .slot_level = command.cast_slot_level,
-                                    .spell_id = command.cast_spell_id,
-                                    .target = 0,
-                                    .cell = context.cursor});
+      return CommandRoute(CastSpell{
+          .token = context.token_id,
+          .spell_index = -1,
+          .slot_level = command.cast_slot_level,
+          .spell_id = command.cast_spell_id,
+          .target = 0,
+          .cell = context.cursor,
+      });
     case ChatCommandKind::kInspiration:
       if (!context.is_dm) {
         return MessageRoute(ChatNotice::kInspirationDmOnly);
@@ -245,8 +258,10 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       if (!context.has_token) {
         return MessageRoute(ChatNotice::kSelectTokenForCommand);
       }
-      return CommandRoute(SetInspiration{.id = context.token_id,
-                                         .on = !command.inspiration_off});
+      return CommandRoute(SetInspiration{
+          .id = context.token_id,
+          .on = !command.inspiration_off,
+      });
   }
   return ChatRoute{};
 }

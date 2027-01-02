@@ -68,18 +68,8 @@ constexpr int kMapHeight = 12;
 constexpr int kSightRadius = 0;
 
 constexpr float kFontSize = 16.0F;
-// Шаги масштаба интерфейса: 100%, 125%, 150%, 200%.
-constexpr std::array<float, 4> kUiScales{1.0F, 1.25F, 1.5F, 2.0F};
-// Логический минимум окна: панель меню 640x660 плюс поля вокруг, в единицах
-// отрисовки. При масштабе интерфейса минимум растёт вместе с ним, иначе окно
-// можно сузить так, что панель и подсказка обрезаются.
 
-constexpr float kMenuMinWidthLogical = 680.0F;
-
-constexpr float kMenuMinHeightLogical = 720.0F;
 constexpr std::chrono::seconds kReconnectDelay{2};
-
-constexpr std::size_t kUndoDepth = 10;
 
 constexpr TokenId kHeroId = 1;
 
@@ -87,14 +77,16 @@ constexpr TokenId kGoblinId = 2;
 
 constexpr TokenId kAllyId = 3;
 
-constexpr std::array<std::uint32_t, 6> kTokenPalette{{
-    0xC85046U,
-    0x46A864U,
-    0x507AC8U,
-    0xC8A83CU,
-    0x9C6CC8U,
-    0x46B8B8U,
-}};
+constexpr std::array<std::uint32_t, 6> kTokenPalette{
+    {
+        0xC85046U,
+        0x46A864U,
+        0x507AC8U,
+        0xC8A83CU,
+        0x9C6CC8U,
+        0x46B8B8U,
+    },
+};
 
 constexpr std::size_t kAutoTokenColorCount = 4;
 // Предел подписи броска с именем токена: совпадает с kMaxRollLabel
@@ -135,9 +127,10 @@ App::App(AppOptions options)
   view_.Reset(server_.DmSnapshot(), server_.FullFogState());
   // КС состояния — число 0..kMaxSaveDc: кандидата целиком проверяет core,
   // поле спрашивает валидатор перед правкой.
-  conditions_dc_field_.edit.SetValidator([](std::string_view candidate) {
-    return AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false);
-  });
+  conditions_dc_field_.edit.SetValidator(
+      [](std::string_view candidate) -> bool {
+        return AcceptBoundedNumber(candidate, 0, kMaxSaveDc, false);
+      });
   menu_.address.edit.SetText(options_.connect_host);
   menu_.port.edit.SetText(std::to_string(options_.port));
   menu_.name.edit.SetText(options_.player_name);
@@ -612,11 +605,11 @@ auto App::ExitToMenu() -> void {
   ClearUndo();
   RefreshCampaignLibrary();
   // Партия не записалась: в памяти её свежая копия, перечитывать диск нельзя.
-  if (party_saved) {
-    if (!LoadSelectedCampaign(LoadMode::kGame) && campaign_.scenes.empty()) {
-      PrepareDefaultCampaign();
-    }
+  if (party_saved && !LoadSelectedCampaign(LoadMode::kGame) &&
+      campaign_.scenes.empty()) {
+    PrepareDefaultCampaign();
   }
+
   SDL_Log("returned to menu");
 }
 
@@ -739,11 +732,12 @@ auto App::Iterate() -> void {
                       strings::kEditorScenesHint, &editor_scenes_scrollbar_);
     }
     if (editor_state_.inspector_active_) {
-      DrawEditorInspector(
-          renderer_, text_.get(),
-          EditorInspectorView{.cell = editor_state_.inspector_cell_,
+      DrawEditorInspector(renderer_, text_.get(),
+                          EditorInspectorView{
+                              .cell = editor_state_.inspector_cell_,
                               .fields = EditorInspectorFields(),
-                              .active = editor_state_.inspector_field_});
+                              .active = editor_state_.inspector_field_,
+                          });
     }
     if (bestiary_active_) {
       DrawBestiaryPanel(renderer_, text_.get(), bestiary_, bestiary_warning_,
@@ -893,7 +887,7 @@ auto App::Iterate() -> void {
             .h = static_cast<float>(height) * 0.55F,
         };
         text_->DrawCentered(
-            std::string(strings::kNoVisionHint), bounds,
+            strings::kNoVisionHint, bounds,
             SDL_Color{.r = 0xd0, .g = 0xd0, .b = 0xd8, .a = 0xff});
       }
     }
@@ -988,8 +982,12 @@ auto App::Iterate() -> void {
     token_scroll_ = 0;
   }
   if (token_bottom > 0.0F) {
-    token_panel_rect_ = SDL_FRect{kTokenPanelX, kTokenPanelY, kTokenPanelWidth,
-                                  token_bottom - kTokenPanelY};
+    token_panel_rect_ = SDL_FRect{
+        kTokenPanelX,
+        kTokenPanelY,
+        kTokenPanelWidth,
+        token_bottom - kTokenPanelY,
+    };
   }
   const float players_y = token_bottom > 0.0F ? token_bottom + 12.0F : 280.0F;
   float players_max_height = 0.0F;
@@ -1007,9 +1005,12 @@ auto App::Iterate() -> void {
     players_first_row_ = 0;
   }
   if (players_bottom > players_y) {
-    players_panel_rect_ =
-        SDL_FRect{kPlayersPanelX, players_y, kPlayersPanelWidth,
-                  players_bottom - players_y};
+    players_panel_rect_ = SDL_FRect{
+        kPlayersPanelX,
+        players_y,
+        kPlayersPanelWidth,
+        players_bottom - players_y,
+    };
   }
   if (dragging_ && drag_target_.has_value()) {
     DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,

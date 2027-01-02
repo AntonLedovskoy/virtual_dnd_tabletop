@@ -91,11 +91,11 @@ auto ComputeLogPanelMetrics(int window_width, int window_height,
 // отрисовки, проверки наведения и попадания мышью.
 auto ChatFieldRect(int window_width, int window_height, TextRenderer* text,
                    std::string_view hint) -> SDL_FRect {
-  constexpr std::string_view kPrompt = "> ";
+  constexpr std::string_view k_prompt = "> ";
   const LogPanelMetrics layout =
       ComputeLogPanelMetrics(window_width, window_height, text, true, hint);
   const float prompt_width =
-      text != nullptr ? text->Measure(kPrompt).width : 0.0F;
+      text != nullptr ? text->Measure(k_prompt).width : 0.0F;
   const float field_width = layout.max_text_width - prompt_width + 4.0F;
   return SDL_FRect{
       .x = static_cast<float>(kPadding) + prompt_width,
@@ -234,7 +234,7 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
   }
   // Полоса справа внутри панели: прокрутка идёт от новых строк, а бегунок
   // стоит по первой видимой строке сверху, как у остальных списков.
-  const float rows_height = static_cast<float>(
+  const auto rows_height = static_cast<float>(
       kLogVisibleLines * (line_height + kLineSpacing) - kLineSpacing);
   const ScrollbarMetrics bar = ComputeScrollbar(
       static_cast<std::size_t>(total),
@@ -253,9 +253,9 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
       // Строка чата — обычное поле: каретка мигает, выделение видно, длинная
       // строка прокручивается, а не уезжает за край панели. Приглашение «> »
       // стоит вне поля: рамка не должна его съедать.
-      constexpr std::string_view kPrompt = "> ";
-      const float prompt_width = text->Measure(kPrompt).width;
-      text->Draw(kPrompt, static_cast<float>(kPadding), input_y, kInputText,
+      constexpr std::string_view k_prompt = "> ";
+      const float prompt_width = text->Measure(k_prompt).width;
+      text->Draw(k_prompt, static_cast<float>(kPadding), input_y, kInputText,
                  prompt_width + 1.0F);
       // Поле чата рисуется общим виджетом поля ввода: фокус, наведение,
       // каретка, выделение, прокрутка и IME одинаковы во всех окнах.

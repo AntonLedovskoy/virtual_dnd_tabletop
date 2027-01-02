@@ -87,28 +87,30 @@ auto GameState::AddToken(std::string name, Cell cell, std::string owner,
                          int hit_dice_count, bool auto_hp) -> TokenId {
   const TokenId id = next_token_id_++;
   const int resolved_max_hp = std::max(1, max_hp);
-  Token token{.id = id,
-              .name = std::move(name),
-              .owner = std::move(owner),
-              .hp = resolved_max_hp,
-              .max_hp = resolved_max_hp,
-              .hit_die = hit_die,
-              .con_modifier = con_modifier,
-              .auto_hp = auto_hp,
-              .hit_dice_count = hit_dice_count,
-              .ac = ac,
-              .speed = speed,
-              .notes = std::move(notes),
-              .attack_bonus = attack_bonus,
-              .save_bonus = save_bonus,
-              .damage = std::move(damage),
-              .resist = resist,
-              .vulnerable = vulnerable,
-              .immune = immune,
-              .attack_range = attack_range,
-              .kind = kind,
-              .color = color,
-              .cell = cell};
+  Token token{
+      .id = id,
+      .name = std::move(name),
+      .owner = std::move(owner),
+      .hp = resolved_max_hp,
+      .max_hp = resolved_max_hp,
+      .hit_die = hit_die,
+      .con_modifier = con_modifier,
+      .auto_hp = auto_hp,
+      .hit_dice_count = hit_dice_count,
+      .ac = ac,
+      .speed = speed,
+      .notes = std::move(notes),
+      .attack_bonus = attack_bonus,
+      .save_bonus = save_bonus,
+      .damage = std::move(damage),
+      .resist = resist,
+      .vulnerable = vulnerable,
+      .immune = immune,
+      .attack_range = attack_range,
+      .kind = kind,
+      .color = color,
+      .cell = cell,
+  };
   // Новый токен только что создан, поэтому сдвиг текущих HP не нужен: в
   // авто-режиме сразу берём максимум из костей.
   if (auto_hp) {
@@ -140,9 +142,8 @@ auto GameState::FindToken(TokenId id) const -> const Token* {
 }
 
 auto GameState::RemoveToken(TokenId id) -> bool {
-  const auto it = std::find_if(
-      tokens_.begin(), tokens_.end(),  // NOLINT(modernize-use-ranges)
-      [id](const Token& token) -> bool { return token.id == id; });
+  const auto it = std::ranges::find_if(
+      tokens_, [id](const Token& token) -> bool { return token.id == id; });
   if (it == tokens_.end()) {
     return false;
   }

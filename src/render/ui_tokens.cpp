@@ -323,7 +323,7 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
               previous_clip);
   }
   float y = viewport_top - scroll_offset;
-  text->Draw(std::string(strings::kToken), text_x, y, kAuthorText, text_width);
+  text->Draw(strings::kToken, text_x, y, kAuthorText, text_width);
   y += line_height;
   for (const std::string& line : lines) {
     text->Draw(line, text_x, y, kLogText, text_width);
@@ -396,8 +396,7 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
 
   const float text_x = kPlayersPanelX + panel_padding;
   float y = panel_y + panel_padding;
-  text->Draw(std::string(strings::kPlayers), text_x, y, kAuthorText,
-             text_width);
+  text->Draw(strings::kPlayers, text_x, y, kAuthorText, text_width);
   y += line_height;
   for (std::size_t i = 0; i < visible_rows; ++i) {
     text->Draw(players[first_row + i], text_x, y, kLogText, text_width);
@@ -416,7 +415,7 @@ auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
   return panel_y + panel_height;
 }
 
-auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
+auto PlayerRowAt(const SDL_Renderer* renderer, const TextRenderer* text,
                  std::size_t players, float panel_y, std::size_t first_row,
                  std::size_t visible_rows, float px, float py) -> int {
   if (renderer == nullptr || text == nullptr || players == 0 ||

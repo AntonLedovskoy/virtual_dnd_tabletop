@@ -15,9 +15,11 @@ namespace dnd {
   std::vector<LightSource> sources;
   for (const Token& token : tokens) {
     if (token.light_bright_cells > 0 || token.light_dim_cells > 0) {
-      sources.push_back(LightSource{.cell = token.cell,
-                                    .bright_cells = token.light_bright_cells,
-                                    .dim_cells = token.light_dim_cells});
+      sources.push_back(LightSource{
+          .cell = token.cell,
+          .bright_cells = token.light_bright_cells,
+          .dim_cells = token.light_dim_cells,
+      });
     }
   }
   return sources;

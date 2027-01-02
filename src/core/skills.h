@@ -37,7 +37,8 @@ enum class Skill : std::uint8_t {
 
 inline constexpr int kSkillCount = 18;
 // Маска владения навыками: бит на каждый навык.
-inline constexpr std::uint32_t kAllSkills = (1U << kSkillCount) - 1U;
+inline constexpr std::uint32_t kAllSkills =
+    (1U << static_cast<unsigned>(kSkillCount)) - 1U;
 // Владения в листе не длиннее заметок: список имён.
 inline constexpr std::size_t kMaxSkillListBytes = 256;
 // Радиус поиска: 30 футов, то есть 6 клеток.

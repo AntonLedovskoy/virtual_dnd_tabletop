@@ -1,4 +1,3 @@
-#include "test_support.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +72,7 @@
 #include "core/version.h"
 #include "core/visibility.h"
 #include "core/x25519.h"
+#include "test_support.h"
 
 namespace {
 auto TestFogLineOfSight() -> void {
@@ -126,7 +126,6 @@ auto TestFogLineOfSight() -> void {
          "light obscurement does not block sight");
 }
 
-
 auto TestFogDiagonalSeal() -> void {
   dnd::GridMap sealed(4, 4);
   sealed.SetBlocked(CellAt(1, 0), true);
@@ -146,7 +145,6 @@ auto TestFogDiagonalSeal() -> void {
   Expect(open_fog.IsVisible(CellAt(1, 1)),
          "a single corner wall still lets sight around it");
 }
-
 
 auto TestFogExploredMemory() -> void {
   const dnd::GridMap map(6, 1);
@@ -174,13 +172,17 @@ auto TestFogExploredMemory() -> void {
   Expect(!fog.IsVisible(CellAt(99, 99)), "patches outside the map are ignored");
 }
 
-
 auto TestLightField() -> void {
   dnd::GridMap map(8, 1);
   map.SetAmbientLight(dnd::LightLevel::kDark);
-  const dnd::LightField field = dnd::ComputeLightField(
-      map, {dnd::LightSource{
-               .cell = CellAt(0, 0), .bright_cells = 1, .dim_cells = 3}});
+  const dnd::LightField field =
+      dnd::ComputeLightField(map, {
+                                      dnd::LightSource{
+                                          .cell = CellAt(0, 0),
+                                          .bright_cells = 1,
+                                          .dim_cells = 3,
+                                      },
+                                  });
   Expect(field.At(CellAt(0, 0)) == dnd::LightLevel::kBright,
          "the source cell is bright");
   Expect(field.At(CellAt(1, 0)) == dnd::LightLevel::kBright,
@@ -195,9 +197,14 @@ auto TestLightField() -> void {
   dnd::GridMap walled(8, 1);
   walled.SetAmbientLight(dnd::LightLevel::kDark);
   walled.SetBlocked(CellAt(2, 0), true);
-  const dnd::LightField wall_light = dnd::ComputeLightField(
-      walled, {dnd::LightSource{
-                  .cell = CellAt(0, 0), .bright_cells = 1, .dim_cells = 6}});
+  const dnd::LightField wall_light =
+      dnd::ComputeLightField(walled, {
+                                         dnd::LightSource{
+                                             .cell = CellAt(0, 0),
+                                             .bright_cells = 1,
+                                             .dim_cells = 6,
+                                         },
+                                     });
   Expect(wall_light.At(CellAt(2, 0)) == dnd::LightLevel::kDim,
          "the wall face itself is lit");
   Expect(wall_light.At(CellAt(3, 0)) == dnd::LightLevel::kDark,
@@ -218,7 +225,6 @@ auto TestLightField() -> void {
          "meters and cells convert both ways");
 }
 
-
 auto TestDarkvisionAndSmoke() -> void {
   dnd::GridMap map(8, 1);
   map.SetAmbientLight(dnd::LightLevel::kDark);
@@ -235,11 +241,15 @@ auto TestDarkvisionAndSmoke() -> void {
          "a cell seen by darkvision stays dark for drawing");
 
   dnd::FogOfWar blind(8, 1);
-  blind.Recompute(
-      map,
-      {dnd::Observer{
-          .cell = CellAt(0, 0), .darkvision_cells = 6, .blinded = true}},
-      dark, 0);
+  blind.Recompute(map,
+                  {
+                      dnd::Observer{
+                          .cell = CellAt(0, 0),
+                          .darkvision_cells = 6,
+                          .blinded = true,
+                      },
+                  },
+                  dark, 0);
   Expect(!blind.IsVisible(CellAt(0, 0)) && !blind.IsVisible(CellAt(3, 0)),
          "a blinded observer sees nothing");
 
@@ -257,13 +267,15 @@ auto TestDarkvisionAndSmoke() -> void {
 
   // Наблюдатели сливаются: тёмное зрение одного видит за всю партию.
   dnd::FogOfWar group(8, 1);
-  group.Recompute(map,
-                  {dnd::Observer{.cell = CellAt(0, 0)},
-                   dnd::Observer{.cell = CellAt(7, 0), .darkvision_cells = 2}},
-                  dark, 0);
+  group.Recompute(
+      map,
+      {
+          dnd::Observer{.cell = CellAt(0, 0)},
+          dnd::Observer{.cell = CellAt(7, 0), .darkvision_cells = 2},
+      },
+      dark, 0);
   Expect(group.IsVisible(CellAt(6, 0)), "another observer's darkvision counts");
 }
-
 
 auto TestTokenLight() -> void {
   dnd::GridMap map(10, 1);
@@ -272,16 +284,20 @@ auto TestTokenLight() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(6, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(6, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -321,7 +337,7 @@ auto TestTokenLight() -> void {
   smoke.obscurement = dnd::Obscurement::kHeavy;
   smoky.SetProps(CellAt(6, 0), smoke);
   dnd::GameSnapshot smoky_snapshot = snapshot;
-  smoky_snapshot.map = smoky;
+  smoky_snapshot.map = std::move(smoky);
   const dnd::GameServer smoke_server(smoky_snapshot, 0);
   Expect(FogVisibleAt(smoke_server.FogState("alice"), 6, 0),
          "the smoke cloud is visible to the party");
@@ -339,17 +355,21 @@ auto TestBlindedCharacterKeepsOwnFog() -> void {
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
               // Второй персонаж партии без владельца: он даёт партийный туман,
               // которым не должен пользоваться ослеплённый игрок.
-              dnd::Token{.id = 2,
-                         .name = "ally",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(9, 0)},
+              dnd::Token{
+                  .id = 2,
+                  .name = "ally",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(9, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -359,8 +379,10 @@ auto TestBlindedCharacterKeepsOwnFog() -> void {
 
   // Боевой путь: DM ставит состояние командой, а не правкой снимка.
   const dnd::CommandOutcome blind = server.HandleCommand(
-      dnd::UpdateTokenCombat{.id = 1,
-                             .conditions = {dnd::Condition("ослеплён")}},
+      dnd::UpdateTokenCombat{
+          .id = 1,
+          .conditions = {dnd::Condition("ослеплён")},
+      },
       "", true);
   Expect(blind.accepted, "the DM blinds the hero by command");
   Expect(!FogVisibleAt(server.FogState("alice"), 0, 0),
@@ -382,21 +404,27 @@ auto TestBlindedCharacterKeepsOwnFog() -> void {
          "a player without a character still shares the party view");
 }
 
-
 auto TestServerVisibility() -> void {
   dnd::GridMap map(10, 2);
   map.SetBlocked(CellAt(5, 0), true);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)},
-                 dnd::Token{.id = 2,
-                            .name = "goblin",
-                            .kind = dnd::TokenKind::kMonster,
-                            .cell = CellAt(8, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(8, 0),
+              },
+          },
       .next_token_id = 3,
   };
 
@@ -454,30 +482,36 @@ auto TestServerVisibility() -> void {
          "revealed token appears in the client view");
 }
 
-
 auto TestDynamicFogObservers() -> void {
   dnd::GridMap map(12, 1);
   map.SetBlocked(CellAt(5, 0), true);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 2, 2);
   Expect(!FogVisibleAt(server.FogState("alice"), 10, 0),
          "far cells start outside the player's vision");
 
-  const dnd::CommandOutcome added =
-      server.HandleCommand(dnd::AddToken{.name = "ally",
-                                         .cell = CellAt(10, 0),
-                                         .owner = "bob",
-                                         .kind = dnd::TokenKind::kPlayer,
-                                         .max_hp = 10},
-                           "", true);
+  const dnd::CommandOutcome added = server.HandleCommand(
+      dnd::AddToken{
+          .name = "ally",
+          .cell = CellAt(10, 0),
+          .owner = "bob",
+          .kind = dnd::TokenKind::kPlayer,
+          .max_hp = 10,
+      },
+      "", true);
   Expect(added.accepted, "the DM can add a player character");
   Expect(FogVisibleAt(server.FogState("bob"), 10, 0),
          "a new character gives its player vision");
@@ -499,11 +533,16 @@ auto TestFogSurvivesReset() -> void {
   const dnd::GridMap map(12, 1);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 2, 4);
@@ -542,11 +581,16 @@ auto TestFogSurvivesReset() -> void {
   // Карта другой формы: исследованное некуда переносить.
   const dnd::GameSnapshot other{
       .map = dnd::GridMap(6, 6),
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(5, 5)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(5, 5),
+              },
+          },
       .next_token_id = 2,
   };
   reopened.Reset(other);
@@ -556,28 +600,33 @@ auto TestFogSurvivesReset() -> void {
          "the new map still remembers its first sight");
 }
 
-
 auto TestSeparateVisibility() -> void {
   const dnd::GridMap map(20, 1);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "scout",
-                         .owner = "bob",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(10, 0)},
-              dnd::Token{.id = 3,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(15, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "scout",
+                  .owner = "bob",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(10, 0),
+              },
+              dnd::Token{
+                  .id = 3,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(15, 0),
+              },
           },
       .next_token_id = 4,
   };
@@ -670,22 +719,25 @@ auto TestSeparateVisibility() -> void {
   Expect(!snapshot_has("alice", 3), "the goblin is hidden again");
 }
 
-
 auto TestStaleFogRecord() -> void {
   const dnd::GridMap map(20, 1);
   dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 0)},
-              dnd::Token{.id = 2,
-                         .name = "scout",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(10, 0)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "scout",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(10, 0),
+              },
           },
       .next_token_id = 3,
   };
@@ -716,22 +768,25 @@ auto TestStaleFogRecord() -> void {
          "alice keeps only her own vision");
 }
 
-
 auto TestIncrementalView() -> void {
   const dnd::GridMap map(20, 5);
   const dnd::GameSnapshot snapshot{
       .map = map,
       .tokens =
           {
-              dnd::Token{.id = 1,
-                         .name = "hero",
-                         .owner = "alice",
-                         .kind = dnd::TokenKind::kPlayer,
-                         .cell = CellAt(0, 2)},
-              dnd::Token{.id = 2,
-                         .name = "goblin",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(19, 4)},
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 2),
+              },
+              dnd::Token{
+                  .id = 2,
+                  .name = "goblin",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(19, 4),
+              },
           },
       .next_token_id = 3,
   };
@@ -853,7 +908,6 @@ auto TestIncrementalView() -> void {
          "marking the full view resets the delta");
 }
 
-
 auto TestRevealedAreas() -> void {
   dnd::GameState state{dnd::GridMap(10, 10)};
   Expect(state.RevealArea(CellAt(2, 2), 1), "an area reveal changes the list");
@@ -887,16 +941,20 @@ auto TestRevealedAreas() -> void {
   Expect(!state.ClearRevealed(), "clearing an empty list changes nothing");
 }
 
-
 auto TestFogMovement() -> void {
   const dnd::GridMap map(20, 1);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .owner = "alice",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(0, 0)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .owner = "alice",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(0, 0),
+              },
+          },
       .next_token_id = 2,
   };
   dnd::GameServer server(snapshot, 3, 9);

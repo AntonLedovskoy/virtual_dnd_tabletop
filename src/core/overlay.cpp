@@ -82,7 +82,10 @@ auto AddScene(Overlay& overlay, SceneId id, std::string name,
     return false;
   }
   overlay.scenes.push_back(OverlayScene{
-      .id = id, .name = std::move(name), .snapshot = std::move(snapshot)});
+      .id = id,
+      .name = std::move(name),
+      .snapshot = std::move(snapshot),
+  });
   if (id >= overlay.next_scene_id) {
     overlay.next_scene_id = id + 1;
   }

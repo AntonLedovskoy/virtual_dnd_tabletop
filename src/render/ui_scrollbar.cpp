@@ -15,7 +15,11 @@ constexpr SDL_Color kScrollbarTrack{
 };
 
 constexpr SDL_Color kScrollbarThumb{
-    .r = 0x6c, .g = 0x6c, .b = 0x86, .a = SDL_ALPHA_OPAQUE};
+    .r = 0x6c,
+    .g = 0x6c,
+    .b = 0x86,
+    .a = SDL_ALPHA_OPAQUE,
+};
 
 }  // namespace
 

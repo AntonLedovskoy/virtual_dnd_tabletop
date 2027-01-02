@@ -296,8 +296,12 @@ auto DrawCircleTile(SDL_Renderer* renderer, const ShapeTexture& shape,
   if (shape.texture == nullptr) {
     return false;
   }
-  const SDL_FRect dst{center.x - (side / 2.0F), center.y - (side / 2.0F), side,
-                      side};
+  const SDL_FRect dst{
+      center.x - (side / 2.0F),
+      center.y - (side / 2.0F),
+      side,
+      side,
+  };
   SDL_SetTextureColorMod(shape.texture, color.r, color.g, color.b);
   SDL_SetTextureAlphaMod(shape.texture, color.a);
   return SDL_RenderTexture(renderer, shape.texture, nullptr, &dst);
@@ -321,27 +325,38 @@ auto ToFColor(SDL_Color color) -> SDL_FColor {
 auto BuildFan(SDL_FPoint center, float radius, SDL_Color color,
               std::array<SDL_Vertex, kFanSegments + 1>& vertices) -> void {
   const SDL_FColor vertex_color = ToFColor(color);
-  vertices[0] = SDL_Vertex{.position = center,
-                           .color = vertex_color,
-                           .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F}};
+  vertices[0] = SDL_Vertex{
+      .position = center,
+      .color = vertex_color,
+      .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F},
+  };
   for (int i = 0; i < kFanSegments; ++i) {
     const float angle =
         kFullTurn * static_cast<float>(i) / static_cast<float>(kFanSegments);
     const float cosine = std::cos(angle);
     const float sine = std::sin(angle);
-    vertices[static_cast<std::size_t>(i) + 1] =
-        SDL_Vertex{.position = SDL_FPoint{.x = center.x + (radius * cosine),
-                                          .y = center.y + (radius * sine)},
-                   .color = vertex_color,
-                   .tex_coord = SDL_FPoint{.x = 0.5F + (cosine * 0.5F),
-                                           .y = 0.5F + (sine * 0.5F)}};
+    vertices[static_cast<std::size_t>(i) + 1] = SDL_Vertex{
+        .position =
+            SDL_FPoint{
+                .x = center.x + (radius * cosine),
+                .y = center.y + (radius * sine),
+            },
+        .color = vertex_color,
+        .tex_coord =
+            SDL_FPoint{
+                .x = 0.5F + (cosine * 0.5F),
+                .y = 0.5F + (sine * 0.5F),
+            },
+    };
   }
 }
 
-auto FanIndices() -> const std::array<int, kFanSegments * 3>& {
-  static const std::array<int, kFanSegments * 3> indices =
-      []() -> std::array<int, kFanSegments * 3> {
-    std::array<int, kFanSegments * 3> built{};
+auto FanIndices()
+    -> const std::array<int, static_cast<std::size_t>(kFanSegments) * 3>& {
+  static const std::array<int, static_cast<std::size_t>(kFanSegments) * 3>
+      indices =
+          []()->std::array<int, static_cast<std::size_t>(kFanSegments) * 3> {
+    std::array<int, static_cast<std::size_t>(kFanSegments) * 3> built{};
     for (int i = 0; i < kFanSegments; ++i) {
       const auto base = static_cast<std::size_t>(i) * 3;
       built[base] = 0;
@@ -349,7 +364,8 @@ auto FanIndices() -> const std::array<int, kFanSegments * 3>& {
       built[base + 2] = ((i + 1) % kFanSegments) + 1;
     }
     return built;
-  }();
+  }
+  ();
   return indices;
 }
 
@@ -367,9 +383,9 @@ auto DrawCircleFan(SDL_Renderer* renderer, SDL_FPoint center, float radius,
 // треугольника на сегмент.
 auto DrawRingFan(SDL_Renderer* renderer, SDL_FPoint center, float outer,
                  float inner, SDL_Color color) -> void {
-  constexpr int kMaxVertices = (kFanSegments + 1) * 2;
-  std::array<SDL_Vertex, kMaxVertices> vertices{};
-  std::array<int, kFanSegments * 6> indices{};
+  constexpr int k_max_vertices = (kFanSegments + 1) * 2;
+  std::array<SDL_Vertex, k_max_vertices> vertices{};
+  std::array<int, static_cast<std::size_t>(kFanSegments) * 6> indices{};
   const SDL_FColor vertex_color = ToFColor(color);
   for (int i = 0; i <= kFanSegments; ++i) {
     const float angle =
@@ -377,16 +393,24 @@ auto DrawRingFan(SDL_Renderer* renderer, SDL_FPoint center, float outer,
     const float cosine = std::cos(angle);
     const float sine = std::sin(angle);
     const auto index = static_cast<std::size_t>(i) * 2;
-    vertices[index] =
-        SDL_Vertex{.position = SDL_FPoint{.x = center.x + (outer * cosine),
-                                          .y = center.y + (outer * sine)},
-                   .color = vertex_color,
-                   .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F}};
-    vertices[index + 1] =
-        SDL_Vertex{.position = SDL_FPoint{.x = center.x + (inner * cosine),
-                                          .y = center.y + (inner * sine)},
-                   .color = vertex_color,
-                   .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F}};
+    vertices[index] = SDL_Vertex{
+        .position =
+            SDL_FPoint{
+                .x = center.x + (outer * cosine),
+                .y = center.y + (outer * sine),
+            },
+        .color = vertex_color,
+        .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F},
+    };
+    vertices[index + 1] = SDL_Vertex{
+        .position =
+            SDL_FPoint{
+                .x = center.x + (inner * cosine),
+                .y = center.y + (inner * sine),
+            },
+        .color = vertex_color,
+        .tex_coord = SDL_FPoint{.x = 0.5F, .y = 0.5F},
+    };
   }
   for (int i = 0; i < kFanSegments; ++i) {
     const auto base = static_cast<std::size_t>(i) * 6;
@@ -401,14 +425,18 @@ auto DrawRingFan(SDL_Renderer* renderer, SDL_FPoint center, float outer,
     indices[base + 4] = inner_next;
     indices[base + 5] = outer_next;
   }
-  SDL_RenderGeometry(renderer, nullptr, vertices.data(), kMaxVertices,
+  SDL_RenderGeometry(renderer, nullptr, vertices.data(), k_max_vertices,
                      indices.data(), kFanSegments * 6);
 }
 
 auto DrawTexturedFan(SDL_Renderer* renderer, SDL_Texture* texture,
                      SDL_FPoint center, float radius) -> void {
   constexpr SDL_Color white{
-      .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+      .r = 0xff,
+      .g = 0xff,
+      .b = 0xff,
+      .a = SDL_ALPHA_OPAQUE,
+  };
   std::array<SDL_Vertex, kFanSegments + 1> vertices{};
   BuildFan(center, radius, white, vertices);
   const auto& indices = FanIndices();
@@ -429,8 +457,12 @@ auto CircleRadius(float radius) -> int {
 // ступенькой.
 auto CircleShaderRect(SDL_FPoint center, float radius) -> SDL_FRect {
   const float outer = radius + 1.0F;
-  return SDL_FRect{center.x - outer, center.y - outer, outer * 2.0F,
-                   outer * 2.0F};
+  return SDL_FRect{
+      center.x - outer,
+      center.y - outer,
+      outer * 2.0F,
+      outer * 2.0F,
+  };
 }
 
 }  // namespace
@@ -511,7 +543,7 @@ auto FillCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
       .radius = pixels,
       .border = 0,
   };
-  const float side = static_cast<float>((2 * pixels) + 2);
+  const auto side = static_cast<float>((2 * pixels) + 2);
   if (!DrawCircleTile(renderer, g_shape_cache.Get(renderer, spec), center, side,
                       color)) {
     DrawCircleFan(renderer, center, radius, color);
@@ -536,7 +568,7 @@ auto StrokeCircle(SDL_Renderer* renderer, SDL_FPoint center, float radius,
       .radius = pixels,
       .border = thickness,
   };
-  const float side = static_cast<float>((2 * pixels) + 2);
+  const auto side = static_cast<float>((2 * pixels) + 2);
   if (!DrawCircleTile(renderer, g_shape_cache.Get(renderer, spec), center, side,
                       color)) {
     DrawRingFan(renderer, center, radius, std::max(0.0F, radius - border),
@@ -552,12 +584,15 @@ auto FillCircleShadow(SDL_Renderer* renderer, SDL_FPoint center, float radius,
   const auto spread_px = static_cast<float>(
       std::clamp(static_cast<int>(std::lround(spread)), 1, 64));
   const float outer = radius + spread_px;
-  if (g_use_shader &&
-      DrawShapeShader(renderer,
-                      SDL_FRect{center.x - outer, center.y - outer,
-                                outer * 2.0F, outer * 2.0F},
-                      ShapeMode::kCircleShadow, radius, 0.0F, spread_px,
-                      color)) {
+  if (g_use_shader && DrawShapeShader(renderer,
+                                      SDL_FRect{
+                                          center.x - outer,
+                                          center.y - outer,
+                                          outer * 2.0F,
+                                          outer * 2.0F,
+                                      },
+                                      ShapeMode::kCircleShadow, radius, 0.0F,
+                                      spread_px, color)) {
     return;
   }
   const int pixels = CircleRadius(radius);
@@ -566,7 +601,7 @@ auto FillCircleShadow(SDL_Renderer* renderer, SDL_FPoint center, float radius,
       .radius = pixels,
       .border = static_cast<int>(spread_px),
   };
-  const float side = static_cast<float>(2 * (pixels + spec.border));
+  const auto side = static_cast<float>(2 * (pixels + spec.border));
   (void)DrawCircleTile(renderer, g_shape_cache.Get(renderer, spec), center,
                        side, color);
 }
@@ -577,7 +612,11 @@ auto FillCircleTexture(SDL_Renderer* renderer, SDL_Texture* texture,
     return;
   }
   constexpr SDL_Color white{
-      .r = 0xff, .g = 0xff, .b = 0xff, .a = SDL_ALPHA_OPAQUE};
+      .r = 0xff,
+      .g = 0xff,
+      .b = 0xff,
+      .a = SDL_ALPHA_OPAQUE,
+  };
   // Портреты грузятся с блендингом NONE; и шейдерный путь, и веер берут
   // режим смешивания из текстуры.
   SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);

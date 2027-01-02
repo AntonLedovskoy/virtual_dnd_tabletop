@@ -34,7 +34,7 @@ constexpr std::uint32_t kInspirationSaveVersion = 39;
 
 auto ReadU32(std::istream& in, std::uint32_t& value) -> bool {
   std::uint32_t result = 0;
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     const int byte = in.get();
     if (byte < 0) {
       return false;
@@ -47,7 +47,7 @@ auto ReadU32(std::istream& in, std::uint32_t& value) -> bool {
 }
 
 auto WriteU32(std::ostream& out, std::uint32_t value) -> void {
-  for (int shift = 0; shift < 32; shift += 8) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
     out.put(static_cast<char>((value >> shift) & 0xFFU));
   }
 }

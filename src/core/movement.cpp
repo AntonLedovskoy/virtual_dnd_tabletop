@@ -11,9 +11,11 @@ namespace dnd {
 auto IsProne(const Token& token) -> bool { return HasCondition(token, kProne); }
 
 auto MovementProfileFor(const Token& token) -> MovementProfile {
-  return MovementProfile{.speed = token.speed,
-                         .swim_speed = token.swim_speed,
-                         .climb_speed = token.climb_speed};
+  return MovementProfile{
+      .speed = token.speed,
+      .swim_speed = token.swim_speed,
+      .climb_speed = token.climb_speed,
+  };
 }
 
 auto BlockingCells(const std::vector<Token>& tokens, TokenId mover)

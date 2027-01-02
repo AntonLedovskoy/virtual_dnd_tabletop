@@ -128,9 +128,12 @@ auto TestSaveLoadRoundtrip() -> void {
                   .vulnerable = dnd::DamageTypeBit(dnd::DamageType::kCold),
                   .immune = dnd::DamageTypeBit(dnd::DamageType::kPoison),
                   .attack_range = 3,
-                  .conditions = {dnd::Condition{"испуган", 0, 0, 6},
-                                 dnd::Condition{"сбит с ног"},
-                                 dnd::Condition{"концентрация", 60, 12}},
+                  .conditions =
+                      {
+                          dnd::Condition{"испуган", 0, 0, 6},
+                          dnd::Condition{"сбит с ног"},
+                          dnd::Condition{"концентрация", 60, 12},
+                      },
                   .xp = 900,
                   .movement_used = 4,
                   .diagonal_parity = 1,
@@ -138,12 +141,15 @@ auto TestSaveLoadRoundtrip() -> void {
                   .color = 0x507AC8U,
                   .portrait = "hero.png",
                   .cell = CellAt(1, 1),
-                  .hazards_done = {1, 5}},
-              dnd::Token{.id = 6,
-                         .name = "goblin",
-                         .owner = "dm",
-                         .kind = dnd::TokenKind::kMonster,
-                         .cell = CellAt(3, 2)},
+                  .hazards_done = {1, 5},
+              },
+              dnd::Token{
+                  .id = 6,
+                  .name = "goblin",
+                  .owner = "dm",
+                  .kind = dnd::TokenKind::kMonster,
+                  .cell = CellAt(3, 2),
+              },
           },
       .next_token_id = 7,
       .encounter =
@@ -168,8 +174,11 @@ auto TestSaveLoadRoundtrip() -> void {
               .scale = 140,
           },
       .revealed = {CellAt(0, 0), CellAt(5, 3)},
-      .fog = {dnd::FogRecord{.owner = {}, .explored = party_fog},
-              dnd::FogRecord{.owner = "alice", .explored = alice_fog}},
+      .fog =
+          {
+              dnd::FogRecord{.owner = {}, .explored = party_fog},
+              dnd::FogRecord{.owner = "alice", .explored = alice_fog},
+          },
       .game_time_seconds = 12345,
       .last_long_rest_seconds = 12000,
   };
@@ -340,8 +349,11 @@ auto TestReadsPreviousVersions() -> void {
                   .skill_proficiency = dnd::SkillBit(dnd::Skill::kStealth),
                   .resist = dnd::DamageTypeBit(dnd::DamageType::kFire),
                   .attack_range = 3,
-                  .conditions = {dnd::Condition{"испуган", 60, 12, 2,
-                                                dnd::Ability::kWisdom}},
+                  .conditions =
+                      {
+                          dnd::Condition{"испуган", 60, 12, 2,
+                                         dnd::Ability::kWisdom},
+                      },
                   .kind = dnd::TokenKind::kPlayer,
                   .cell = CellAt(1, 1),
                   .action_used = true,
@@ -350,35 +362,50 @@ auto TestReadsPreviousVersions() -> void {
                   .readied = true,
                   .hidden = true,
                   .stealth_total = 17,
-                  .abilities = dnd::AbilityScores{.strength = 16,
-                                                  .dexterity = 14,
-                                                  .constitution = 12,
-                                                  .intelligence = 8,
-                                                  .wisdom = 18,
-                                                  .charisma = 10},
+                  .abilities =
+                      dnd::AbilityScores{
+                          .strength = 16,
+                          .dexterity = 14,
+                          .constitution = 12,
+                          .intelligence = 8,
+                          .wisdom = 18,
+                          .charisma = 10,
+                      },
                   .save_proficiency =
                       dnd::AbilitySaveBit(dnd::Ability::kConstitution),
                   .ability_mode = true,
-                  .attacks = {dnd::AttackProfile{
-                      .name = "Глефа",
-                      .ability = dnd::WeaponAbility::kStrength,
-                      .damage = "1d10",
-                      .damage_type = dnd::DamageType::kSlashing,
-                      .reach_cells = 2,
-                      .properties = static_cast<dnd::WeaponProperties>(
-                          dnd::WeaponProperty::kReach),
-                      .weight_lb = 6,
-                  }},
+                  .attacks =
+                      {
+                          dnd::AttackProfile{
+                              .name = "Глефа",
+                              .ability = dnd::WeaponAbility::kStrength,
+                              .damage = "1d10",
+                              .damage_type = dnd::DamageType::kSlashing,
+                              .reach_cells = 2,
+                              .properties = static_cast<dnd::WeaponProperties>(
+                                  dnd::WeaponProperty::kReach),
+                              .weight_lb = 6,
+                          },
+                      },
                   .attack_index = 0,
-                  .armor = dnd::ArmorProfile{.name = "Кольчуга",
-                                             .ac_base = 16,
-                                             .strength_req = 13,
-                                             .stealth_disadvantage = true,
-                                             .weight_lb = 55},
+                  .armor =
+                      dnd::ArmorProfile{
+                          .name = "Кольчуга",
+                          .ac_base = 16,
+                          .strength_req = 13,
+                          .stealth_disadvantage = true,
+                          .weight_lb = 55,
+                      },
                   .shield = true,
                   .auto_ac = true,
-                  .items = {dnd::ItemEntry{
-                      .name = "Верёвка", .quantity = 2, .weight_lb = 5}},
+                  .items =
+                      {
+                          dnd::ItemEntry{
+                              .name = "Верёвка",
+                              .quantity = 2,
+                              .weight_lb = 5,
+                          },
+                      },
                   .ammo = 17,
                   .ammo_spent = 3,
                   .equip_used = true,
@@ -560,24 +587,33 @@ auto TestReadsPreviousVersions() -> void {
 auto TestAbilityCompatibility() -> void {
   const dnd::GameSnapshot original{
       .map = dnd::GridMap(4, 4),
-      .tokens = {dnd::Token{
-          .id = 1,
-          .name = "hero",
-          .hit_die = 10,
-          .con_modifier = 2,
-          .save_bonus = 4,
-          .conditions = {dnd::Condition{"оглушён", 30, 13, 0,
-                                        dnd::Ability::kConstitution}},
-          .cell = CellAt(1, 1),
-          .abilities = dnd::AbilityScores{.strength = 20,
-                                          .dexterity = 18,
-                                          .constitution = 16,
-                                          .intelligence = 14,
-                                          .wisdom = 12,
-                                          .charisma = 8},
-          .save_proficiency = dnd::kAllAbilitySaves,
-          .ability_mode = true,
-      }},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .hit_die = 10,
+                  .con_modifier = 2,
+                  .save_bonus = 4,
+                  .conditions =
+                      {
+                          dnd::Condition{"оглушён", 30, 13, 0,
+                                         dnd::Ability::kConstitution},
+                      },
+                  .cell = CellAt(1, 1),
+                  .abilities =
+                      dnd::AbilityScores{
+                          .strength = 20,
+                          .dexterity = 18,
+                          .constitution = 16,
+                          .intelligence = 14,
+                          .wisdom = 12,
+                          .charisma = 8,
+                      },
+                  .save_proficiency = dnd::kAllAbilitySaves,
+                  .ability_mode = true,
+              },
+          },
       .next_token_id = 2,
   };
   constexpr std::uint32_t save_magic = 0x53444E44U;
@@ -620,10 +656,15 @@ auto TestDamagedPayloads() -> void {
   map.SetBlocked(CellAt(2, 2), true);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   const std::vector<std::uint8_t> snapshot_bytes =
@@ -714,11 +755,12 @@ auto GoldenCheck(std::string_view name, const std::vector<std::uint8_t>& bytes,
       HexDigest(dnd::Sha256(std::span<const std::uint8_t>(bytes)));
   if (expected.empty() || actual != expected) {
     if (expected.empty()) {
-      std::fprintf(stderr, "GOLDEN-SET sha_%s=%s\n", name.data(),
+      std::fprintf(stderr, "GOLDEN-SET sha_%s=%s\n", std::string(name).c_str(),
                    actual.c_str());
     } else {
       std::fprintf(stderr, "GOLDEN-MISMATCH sha_%s expected=%s actual=%s\n",
-                   name.data(), std::string(expected).c_str(), actual.c_str());
+                   std::string(name).c_str(), std::string(expected).c_str(),
+                   actual.c_str());
       ++g_failures;
     }
   }
@@ -729,17 +771,26 @@ auto TestSerializationGoldenSha() -> void {
   map.SetBlocked(CellAt(2, 2), true);
   const dnd::GameSnapshot snapshot{
       .map = map,
-      .tokens = {dnd::Token{.id = 1,
-                            .name = "hero",
-                            .kind = dnd::TokenKind::kPlayer,
-                            .cell = CellAt(1, 1)}},
+      .tokens =
+          {
+              dnd::Token{
+                  .id = 1,
+                  .name = "hero",
+                  .kind = dnd::TokenKind::kPlayer,
+                  .cell = CellAt(1, 1),
+              },
+          },
       .next_token_id = 2,
   };
   GoldenCheck("snapshot", dnd::EncodeSnapshot(snapshot),
               kExpectedGoldenSnapshot);
 
   const dnd::Command move_command{dnd::MoveToken{
-      .id = 1, .target = CellAt(2, 1), .crawl = false, .jump = false}};
+      .id = 1,
+      .target = CellAt(2, 1),
+      .crawl = false,
+      .jump = false,
+  }};
   GoldenCheck("cmd_move", dnd::EncodeCommand(move_command),
               kExpectedGoldenCommandMove);
 

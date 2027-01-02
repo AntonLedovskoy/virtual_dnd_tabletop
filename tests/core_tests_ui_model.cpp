@@ -155,27 +155,35 @@ auto TestCamera() -> void {
 
   const dnd::FogOfWar no_fog(4, 4);
   const std::vector<dnd::Token> focus_tokens = {
-      dnd::Token{.id = 1,
-                 .owner = "Bob",
-                 .kind = dnd::TokenKind::kPlayer,
-                 .cell = CellAt(2, 2)},
-      dnd::Token{.id = 2,
-                 .owner = "",
-                 .kind = dnd::TokenKind::kPlayer,
-                 .cell = CellAt(7, 8)},
-      dnd::Token{.id = 3,
-                 .owner = "dm",
-                 .kind = dnd::TokenKind::kMonster,
-                 .cell = CellAt(9, 9)},
+      dnd::Token{
+          .id = 1,
+          .owner = "Bob",
+          .kind = dnd::TokenKind::kPlayer,
+          .cell = CellAt(2, 2),
+      },
+      dnd::Token{
+          .id = 2,
+          .owner = "",
+          .kind = dnd::TokenKind::kPlayer,
+          .cell = CellAt(7, 8),
+      },
+      dnd::Token{
+          .id = 3,
+          .owner = "dm",
+          .kind = dnd::TokenKind::kMonster,
+          .cell = CellAt(9, 9),
+      },
   };
   Expect(dnd::InitialFocusCell(focus_tokens, no_fog, "ann") == CellAt(7, 8),
          "without a character the first claimable one is shown");
   const std::vector<dnd::Token> own_tokens = {
       focus_tokens[1],
-      dnd::Token{.id = 4,
-                 .owner = "Ann",
-                 .kind = dnd::TokenKind::kPlayer,
-                 .cell = CellAt(5, 6)},
+      dnd::Token{
+          .id = 4,
+          .owner = "Ann",
+          .kind = dnd::TokenKind::kPlayer,
+          .cell = CellAt(5, 6),
+      },
   };
   Expect(dnd::InitialFocusCell(own_tokens, no_fog, "ann") == CellAt(5, 6),
          "the player's own character wins over a claimable one");
@@ -971,10 +979,12 @@ auto TestSceneDeleteRules() -> void {
   dnd::Campaign campaign = dnd::MakeCampaign(dnd::GameSnapshot{}, "Одна");
   Expect(!dnd::CanDeleteScene(campaign),
          "the last scene of a campaign cannot be deleted");
-  campaign.scenes.push_back(dnd::Scene{.id = dnd::NextSceneId(campaign),
-                                       .name = "Вторая",
-                                       .note = "",
-                                       .snapshot = {}});
+  campaign.scenes.push_back(dnd::Scene{
+      .id = dnd::NextSceneId(campaign),
+      .name = "Вторая",
+      .note = "",
+      .snapshot = {},
+  });
   Expect(dnd::CanDeleteScene(campaign),
          "a campaign with two scenes allows deletion");
 }
