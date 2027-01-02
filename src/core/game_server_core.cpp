@@ -79,7 +79,7 @@ auto GameServer::HandleCommand(const Command& command, const std::string& actor,
         if constexpr (std::is_same_v<T, MoveToken>) {
           return HandleMove(cmd, actor, can_control_all);
         } else if constexpr (std::is_same_v<T, Say>) {
-          return HandleSay(cmd, actor);
+          return HandleSay(cmd, actor, can_control_all);
         } else if constexpr (std::is_same_v<T, RollDice>) {
           return HandleRoll(cmd, actor);
         } else if constexpr (std::is_same_v<T, RollExpression>) {

@@ -12,17 +12,20 @@ namespace {
 // Имена команд по алфавиту (так же идут строки подсказки). Разбор берёт их
 // отсюда же через ChatCommandName, поэтому новое имя не может появиться
 // только в подсказке или только в разборе.
-constexpr std::array<ChatCommandInfo, 30> kChatCommands{
+constexpr std::array<ChatCommandInfo, 35> kChatCommands{
     {
         {"/aoe", ChatCommandKind::kAoe, true, true},
         {"/armor", ChatCommandKind::kArmor, false, true},
+        {"/background", ChatCommandKind::kBackground, false, true},
         {"/cast", ChatCommandKind::kCast, false, true},
         {"/check", ChatCommandKind::kCheck, true, true},
         {"/claim", ChatCommandKind::kClaim, false, false},
+        {"/class", ChatCommandKind::kClass, false, true},
         {"/damage", ChatCommandKind::kDamage, false, true},
         {"/deathsave", ChatCommandKind::kDeathSave, false, false},
         {"/equip", ChatCommandKind::kEquip, false, true},
         {"/fall", ChatCommandKind::kFall, true, true},
+        {"/feat", ChatCommandKind::kFeat, false, true},
         {"/heal", ChatCommandKind::kHeal, false, true},
         {"/inspiration", ChatCommandKind::kInspiration, true, false},
         {"/kick", ChatCommandKind::kKick, true, true},
@@ -39,7 +42,9 @@ constexpr std::array<ChatCommandInfo, 30> kChatCommands{
         {"/roll", ChatCommandKind::kRoll, false, true},
         {"/scene", ChatCommandKind::kSceneList, true, true},
         {"/shield", ChatCommandKind::kShield, false, true},
+        {"/species", ChatCommandKind::kSpecies, false, true},
         {"/stabilize", ChatCommandKind::kStabilize, true, false},
+        {"/subclass", ChatCommandKind::kSubclass, false, true},
         {"/time", ChatCommandKind::kTime, true, true},
         {"/unequip", ChatCommandKind::kUnequip, false, false},
         {"/unreveal", ChatCommandKind::kUnreveal, true, false},

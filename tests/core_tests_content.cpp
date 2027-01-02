@@ -336,6 +336,7 @@ auto TestClassCatalog() -> void {
          "Эффект до открытия подкласса запрещён");
   reject("d10", "d4");
   reject("str con", "str str");
+  reject("skill_options = acrobatics", "skill_options = unknown");
   reject("skills = 2", "skills = 0");
   reject("4:asi", "21:asi");
   reject("4:asi", "4:unknown");
@@ -344,6 +345,50 @@ auto TestClassCatalog() -> void {
   reject("1 1:2", "2 1:2");
   reject("1 1:2", "1 1:2 1:3");
   reject("1 1:2", "1 1:0");
+}
+
+auto TestCharacterChoices() -> void {
+  dnd::Token hero{.id = 1, .owner = "Alice", .kind = dnd::TokenKind::kPlayer};
+  dnd::GameServer server({.tokens = {hero}}, 6);
+  const auto choose = [&](const std::string& action,
+                          const std::string& actor = "Alice") -> bool {
+    return server
+        .HandleCommand(dnd::Say{.text = "/choose 1 " + action}, actor, false)
+        .accepted;
+  };
+  Expect(!choose("/class fighter 9", "Bob") && !choose("/class fighter 1") &&
+             !choose("/class fighter 5") && !choose("/class missing 9"),
+         "Права, число навыков и ID класса");
+  Expect(choose("/class fighter 9") && !choose("/class wizard 9") &&
+             !choose("/subclass champion"),
+         "Один класс и ограничение уровня подкласса");
+  Expect(choose("/species tiefling") && choose("/background farmer") &&
+             !choose("/feat resilient_wis"),
+         "Происхождение и отказ без повышения");
+  Expect(server.HandleCommand(dnd::AwardXp{.id = 1, .amount = 6500}, "", true)
+                 .accepted &&
+             !choose("/subclass evoker") && choose("/subclass champion") &&
+             !choose("/asi 06") && choose("/asi 01") &&
+             !choose("/feat resilient_wis"),
+         "Подкласс своего класса и единый бюджет");
+  const auto updated = server.Snapshot().tokens.front();
+  Expect(updated.abilities.strength == 12 &&
+             updated.abilities.dexterity == 11 &&
+             dnd::AttacksPerAction(updated) == 2,
+         "Два повышения по одному очку и вторая атака");
+  dnd::GameServer empty({}, 6);
+  const dnd::Say create{.text = "/create 0 0 wizard 36 halfling farmer"};
+  Expect(!empty.HandleCommand(create, "Alice", false).accepted &&
+             !empty
+                  .HandleCommand(
+                      dnd::Say{.text = "/create 0 0 fighter 3 halfling farmer"},
+                      "", true)
+                  .accepted &&
+             empty.Snapshot().tokens.empty(),
+         "Отказ не оставляет незавершённого персонажа");
+  Expect(empty.HandleCommand(create, "", true).accepted &&
+             empty.Snapshot().tokens.front().slots_max[0] == 2,
+         "Создание волшебника с ячейками");
 }
 
 auto TestOrigins() -> void {
@@ -701,6 +746,7 @@ auto RunContentTests() -> void {
   TestMonsterCatalog();
   TestBuiltinMatchesShipped();
   TestClassCatalog();
+  TestCharacterChoices();
   TestOrigins();
   TestLevelHpByClass();
   TestFeatures();

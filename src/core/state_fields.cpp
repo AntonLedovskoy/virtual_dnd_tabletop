@@ -145,6 +145,13 @@ auto GameState::SetTokenMaxHp(TokenId id, int max_hp) -> std::optional<Token> {
   return *token;
 }
 
+auto GameState::ChooseCharacter(TokenId id, const CharacterChoice& choice,
+                                const std::vector<ClassTemplate>& classes,
+                                const OriginCatalog& origins) -> bool {
+  auto* token = FindToken(id);
+  return token != nullptr && ApplyChoice(*token, choice, classes, origins);
+}
+
 auto GameState::ApplyClasses(const std::vector<ClassTemplate>& classes)
     -> void {
   for (auto& token : tokens_) {

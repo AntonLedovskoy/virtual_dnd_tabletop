@@ -181,6 +181,21 @@ auto RouteChat(const ChatCommand& command, const ChatRouteContext& context)
       }
       return CommandRoute(
           RevealArea{.cell = context.cursor, .radius = kRevealRadiusCells});
+    case ChatCommandKind::kClass:
+      return context.has_token
+                 ? SimpleRoute(ChatRouteKind::kClass)
+                 : MessageRoute(ChatNotice::kSelectTokenForCommand);
+    case ChatCommandKind::kFeat:
+    case ChatCommandKind::kSpecies:
+    case ChatCommandKind::kSubclass:
+    case ChatCommandKind::kBackground:
+      if (!context.has_token) {
+        return MessageRoute(ChatNotice::kSelectTokenForCommand);
+      }
+      return CommandRoute(Say{
+          .text = "/choose " + std::to_string(context.token_id) + " " +
+                  command.text,
+      });
     case ChatCommandKind::kXp:
       if (!context.is_host) {
         return MessageRoute(ChatNotice::kXpDmOnly);

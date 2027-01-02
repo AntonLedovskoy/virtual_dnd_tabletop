@@ -41,10 +41,82 @@ constexpr std::size_t kMaxDamageExpression = 64;
 constexpr std::size_t kMaxRollLabel = 64;
 }  // namespace
 
-auto GameServer::HandleSay(const Say& command, const std::string& actor)
-    -> CommandOutcome {
+auto GameServer::HandleSay(const Say& command, const std::string& actor,
+                           bool can_control_all) -> CommandOutcome {
   if (command.text.empty() || command.text.size() > kMaxChatLength) {
     return CommandOutcome{.reject_reason = "некорректное сообщение"};
+  }
+  if (command.text.starts_with("/create ") ||
+      command.text.starts_with("/choose ")) {
+    std::istringstream input(command.text);
+    CharacterChoice choice;
+    std::string extra;
+    input >> choice.action;
+    CommandOutcome invalid{
+        .reject_reason =
+            "выбор недоступен: проверьте класс, уровень, владения и бюджет",
+    };
+    if (choice.action == "/create") {
+      Cell cell;
+      Token draft;
+      draft.kind = TokenKind::kPlayer;
+      if (!can_control_all ||
+          !(input >> cell.x >> cell.y >> choice.id >> choice.skills >>
+            choice.species >> choice.background) ||
+          (input >> extra) || !ApplyChoice(draft, choice, classes_, origins_)) {
+        return invalid;
+      }
+      return HandleAddToken(
+          AddToken{
+              .name = "Персонаж",
+              .cell = cell,
+              .kind = TokenKind::kPlayer,
+              .auto_hp = true,
+          },
+          can_control_all, &choice);
+    }
+    TokenId id = 0;
+    if (!(input >> id >> choice.action >> choice.id) ||
+        choice.action == "/create" ||
+        (choice.action == "/class" && !(input >> choice.skills)) ||
+        (input >> extra)) {
+      return invalid;
+    }
+    const auto* token = FindToken(id);
+    if (token == nullptr || !CanControl(*token, actor, can_control_all) ||
+        !state_.ChooseCharacter(id, choice, classes_, origins_)) {
+      return invalid;
+    }
+    RecomputeFog();
+    const auto& updated = *token;
+    CommandOutcome result;
+    result.accepted = true;
+    result.events.emplace_back(TokenUpdated{.token = updated});
+    std::string label = updated.class_name;
+    if (choice.action == "/subclass") {
+      label = updated.subclass_name;
+    }
+    if (choice.action == "/species") {
+      label = updated.species.name;
+    }
+    if (choice.action == "/feat") {
+      label = updated.feats.back().name;
+    }
+    if (choice.action == "/background") {
+      label = updated.background_name;
+    }
+    if (choice.action == "/asi") {
+      label = "повышение характеристик";
+    }
+    result.events.emplace_back(LogLineAdded{
+        .line =
+            LogLine{
+                .author = AuthorName(actor),
+                .text = updated.name + " — " + label,
+                .timestamp = CurrentTimeSeconds(),
+            },
+    });
+    return result;
   }
   CommandOutcome outcome;
   outcome.accepted = true;

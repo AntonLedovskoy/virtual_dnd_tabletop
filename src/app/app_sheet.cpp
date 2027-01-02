@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -288,7 +289,248 @@ auto App::SheetToken() const -> const Token* {
   return nullptr;
 }
 
+auto App::OpenCharacter(const Token* token, const std::string& class_id)
+    -> void {
+  character_ = {};
+  auto& panel = character_;
+  panel.creating = token == nullptr;
+  if (token != nullptr) {
+    if (token->kind != TokenKind::kPlayer) {
+      ShowStatus(strings::kChoiceInvalid);
+      return;
+    }
+    panel.draft = *token;
+  } else {
+    panel.cell = CellFromPixel(mouse_x_, mouse_y_);
+    panel.draft.kind = TokenKind::kPlayer;
+    panel.draft.name = strings::kChoiceCreate;
+    panel.choice.action = "/create";
+  }
+  panel.active = true;
+  BuildCharacterRows();
+  if (!class_id.empty()) {
+    for (std::size_t i = 0; i < panel.options.size(); ++i) {
+      if (panel.options[i].action == "/class" &&
+          panel.options[i].id == class_id) {
+        panel.row = i;
+        CharacterKey(SDLK_RETURN);
+        return;
+      }
+    }
+    panel.active = false;
+    ShowStatus(strings::kChoiceInvalid);
+  }
+}
+
+auto App::BuildCharacterRows() -> void {
+  auto& panel = character_;
+  panel.labels.clear();
+  panel.options.clear();
+  panel.row = 0;
+  const auto& token = panel.draft;
+  const auto& origins = server_.Origins();
+  const auto& classes = server_.Classes();
+  const auto add = [&](std::string label, CharacterChoice choice) -> void {
+    panel.labels.push_back(std::move(label));
+    panel.options.push_back(std::move(choice));
+  };
+  panel.title = strings::kChoiceClass;
+  if (!panel.creating && !in_editor_ && !IsDm() && !CanEditToken(token)) {
+    panel.title = strings::kSheetViewHint;
+    return;
+  }
+  if (token.class_name.empty()) {
+    for (const auto& entry : classes) {
+      add(entry.name + "   d" + std::to_string(entry.hit_die) + "    /class " +
+              entry.id,
+          {.action = "/class", .id = entry.id});
+    }
+    if (panel.creating) {
+      return;
+    }
+  }
+  const auto offer = [&](std::string_view prefix, const std::string& action,
+                         const std::string& id,
+                         const std::string& name) -> void {
+    Token copy = token;
+    CharacterChoice const choice{.action = action, .id = id};
+    if (ApplyChoice(copy, choice, classes, origins)) {
+      add(std::string(prefix) + "   " + name + "    " + action + " " + id,
+          choice);
+    }
+  };
+  if (token.species.name.empty() &&
+      (panel.creating || panel.choice.id.empty())) {
+    for (const auto& [id, species] : origins.species) {
+      offer(strings::kChoiceSpecies, "/species", id, species.name);
+    }
+    if (panel.creating) {
+      panel.title = strings::kChoiceSpecies;
+      return;
+    }
+  }
+  if (token.background_name.empty() &&
+      (panel.creating || panel.choice.id.empty())) {
+    for (const auto& [id, bg] : origins.backgrounds) {
+      offer(strings::kChoiceBackground, "/background", id, bg.effects.name);
+    }
+    if (panel.creating) {
+      panel.title = strings::kChoiceBackground;
+      return;
+    }
+  }
+  const auto* entry = FindClass(token, classes);
+  if (entry != nullptr && !panel.choice.id.empty()) {
+    const int remaining = entry->skills - std::popcount(panel.choice.skills);
+    panel.title =
+        std::string(strings::kChoiceSkill) + "   " + std::to_string(remaining);
+    for (int i = 0; i < kSkillCount; ++i) {
+      const auto skill = static_cast<Skill>(i);
+      const auto bit = SkillBit(skill);
+      if ((entry->skill_options & bit) != 0 &&
+          (token.skill_proficiency & bit) == 0) {
+        add(std::string(SkillName(skill)), {.action = "/skill", .skills = bit});
+      }
+    }
+    return;
+  }
+  if (entry != nullptr) {
+    for (const auto& child : entry->subclasses) {
+      offer(strings::kChoiceSubclass, "/subclass", child.id, child.name);
+    }
+  }
+  for (const auto& [id, feat] : origins.feats) {
+    offer(strings::kChoiceFeat, "/feat", id, feat.effects.name);
+  }
+  if (AsiPending(token) > 0) {
+    for (int i = 0; i < kAbilityCount; ++i) {
+      for (int j = i; j < kAbilityCount; ++j) {
+        Token copy = token;
+        const auto first = static_cast<Ability>(i);
+        const auto second = static_cast<Ability>(j);
+        if (SpendAsi(copy, first, second)) {
+          std::string const label =
+              std::string(AbilityName(first)) +
+              (i == j ? " +2"
+                      : " +1   " + std::string(AbilityName(second)) + " +1");
+          add(label,
+              {.action = "/asi", .id = std::to_string(i) + std::to_string(j)});
+        }
+      }
+    }
+  }
+}
+
+auto App::CharacterKey(SDL_Keycode key) -> void {
+  auto& panel = character_;
+  if (key == SDLK_ESCAPE || key == SDLK_F6 || key == SDLK_PAGEUP ||
+      key == SDLK_PAGEDOWN) {
+    panel.active = false;
+    if (sheet_state_.active_ && (key == SDLK_PAGEUP || key == SDLK_PAGEDOWN)) {
+      SelectSheetField(key == SDLK_PAGEUP ? SheetField::kSpellSlots
+                                          : SheetField::kAc);
+    }
+    return;
+  }
+  const auto count = panel.options.size();
+  if (count == 0) {
+    return;
+  }
+  if (key == SDLK_UP || key == SDLK_DOWN) {
+    panel.row = (panel.row + (key == SDLK_UP ? count - 1 : 1)) % count;
+    return;
+  }
+  if (key != SDLK_RETURN && key != SDLK_KP_ENTER) {
+    return;
+  }
+  auto choice = panel.options[panel.row];
+  auto& draft = panel.draft;
+  const auto& classes = server_.Classes();
+  const auto& origins = server_.Origins();
+  if (choice.action == "/class") {
+    const auto entry =
+        std::ranges::find(classes, choice.id, &ClassTemplate::id);
+    if (entry == classes.end()) {
+      return;
+    }
+    panel.choice.id = choice.id;
+    if (!panel.creating) {
+      panel.choice.action = "/class";
+    }
+    draft.class_name = entry->name;
+    ApplyClass(draft, *entry);
+    BuildCharacterRows();
+    return;
+  }
+  if (choice.action == "/skill") {
+    const auto* entry = FindClass(draft, classes);
+    if (entry == nullptr) {
+      return;
+    }
+    panel.choice.skills |= choice.skills;
+    draft.skill_proficiency |= choice.skills;
+    if (std::popcount(panel.choice.skills) < entry->skills) {
+      BuildCharacterRows();
+      return;
+    }
+    choice = panel.choice;
+  } else if (panel.creating) {
+    if (!ApplyChoice(draft, choice, classes, origins)) {
+      return;
+    }
+    if (choice.action == "/species") {
+      panel.choice.species = choice.id;
+    } else {
+      panel.choice.background = choice.id;
+    }
+    BuildCharacterRows();
+    return;
+  }
+  panel.active = false;
+  if (panel.creating) {
+    if (in_editor_) {
+      const auto before = scene_.tokens.size();
+      AddEditorToken(panel.cell, TokenKind::kPlayer);
+      if (scene_.tokens.size() > before) {
+        auto& token = scene_.tokens.back();
+        if (ApplyChoice(token, choice, classes, origins)) {
+          selected_id_ = token.id;
+        }
+      }
+    } else {
+      SendCommand(Say{
+          .text = "/create " + std::to_string(panel.cell.x) + " " +
+                  std::to_string(panel.cell.y) + " " + choice.id + " " +
+                  std::to_string(choice.skills) + " " + choice.species + " " +
+                  choice.background,
+      });
+    }
+    return;
+  }
+  if (in_editor_) {
+    auto* token = FindEditorToken(draft.id);
+    if (token == nullptr || !ApplyChoice(*token, choice, classes, origins)) {
+      ShowStatus(strings::kChoiceInvalid);
+    }
+  } else {
+    SendCommand(Say{
+        .text = "/choose " + std::to_string(draft.id) + " " + choice.action +
+                " " + choice.id +
+                (choice.action == "/class" ? " " + std::to_string(choice.skills)
+                                           : ""),
+    });
+  }
+  if (sheet_state_.active_) {
+    CloseSheet();
+  }
+}
+
 auto App::DrawActiveSheet() -> void {
+  if (character_.active) {
+    DrawCharacterPanel(renderer_, text_.get(), character_.draft,
+                       character_.title, character_.labels, character_.row);
+    return;
+  }
   if (!sheet_state_.active_) {
     return;
   }
@@ -721,6 +963,17 @@ auto App::HandleSheetTextInput(const char* text) -> void {
 }
 
 auto App::HandleSheetKeyDown(const SDL_KeyboardEvent& key) -> void {
+  if (key.key == SDLK_F6 ||
+      (key.key == SDLK_PAGEUP &&
+       SheetPageOf(sheet_state_.field_) == SheetPage::kMain) ||
+      (key.key == SDLK_PAGEDOWN &&
+       SheetPageOf(sheet_state_.field_) == SheetPage::kSpells)) {
+    if (const auto* token = SheetToken();
+        token != nullptr && token->kind == TokenKind::kPlayer) {
+      OpenCharacter(token);
+      return;
+    }
+  }
   if (key.key == SDLK_ESCAPE) {
     CloseSheet();
     return;

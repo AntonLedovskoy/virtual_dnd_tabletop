@@ -113,6 +113,23 @@ auto ParseChatCommand(std::string_view text) -> ChatCommand {
     return ChatCommandName(kind, alt);
   };
 
+  for (const auto kind : {
+           ChatCommandKind::kClass,
+           ChatCommandKind::kFeat,
+           ChatCommandKind::kSpecies,
+           ChatCommandKind::kSubclass,
+           ChatCommandKind::kBackground,
+       }) {
+    const auto name = name_of(kind);
+    if (MatchesCommand(text, name)) {
+      command.kind = kind;
+      const auto id = CommandArgs(text, name);
+      if (id.empty() || id.find_first_of(" \t\n\r") != std::string_view::npos) {
+        return reject(ChatCommandError::kBadChoice);
+      }
+      return command;
+    }
+  }
   if (const std::string_view name = name_of(ChatCommandKind::kRoll);
       MatchesCommand(text, name)) {
     command.kind = ChatCommandKind::kRoll;

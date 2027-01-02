@@ -14,6 +14,7 @@ enum class ChatRouteKind : std::uint8_t {
   kNone = 0,
   kMessage,
   kCommand,
+  kClass,
   kClaim,
   kPing,
   kOpenScenes,

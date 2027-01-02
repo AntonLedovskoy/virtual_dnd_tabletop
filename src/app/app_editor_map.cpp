@@ -267,7 +267,7 @@ auto App::HandleEditorKeyDown(const SDL_KeyboardEvent& key) -> void {
       OpenEditorInspector();
       return;
     case SDLK_P:
-      AddEditorToken(CellFromPixel(mouse_x_, mouse_y_), TokenKind::kPlayer);
+      OpenCharacter(nullptr);
       return;
     case SDLK_L:
       OpenSheet();

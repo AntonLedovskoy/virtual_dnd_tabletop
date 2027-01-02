@@ -490,6 +490,37 @@ auto CommandIn(const dnd::ChatRoute& route) -> std::optional<T> {
   return std::nullopt;
 }
 
+auto TestClassChatRouting() -> void {
+  dnd::ChatRouteContext player;
+  player.has_token = true;
+  player.token_is_character = true;
+  player.token_id = 7;
+  const auto select = dnd::ParseChatCommand("/class fighter");
+  Expect(dnd::RouteChat(select, player).kind == dnd::ChatRouteKind::kClass &&
+             dnd::RouteChat(select, {}).notice ==
+                 dnd::ChatNotice::kSelectTokenForCommand,
+         "Команда класса открывает выбор навыков для выбранного токена");
+  for (const auto* text : {
+           "/species halfling",
+           "/subclass champion",
+           "/background farmer",
+           "/feat resilient_wis",
+       }) {
+    const auto command = dnd::ParseChatCommand(text);
+    const auto say = CommandIn<dnd::Say>(dnd::RouteChat(command, player));
+    Expect(command.error == dnd::ChatCommandError::kNone && say &&
+               say->text == std::string("/choose 7 ") + text &&
+               dnd::RouteChat(command, {}).notice ==
+                   dnd::ChatNotice::kSelectTokenForCommand,
+           "Выбор из библиотеки адресован выбранному токену");
+  }
+  Expect(dnd::ParseChatCommand("/class").error ==
+                 dnd::ChatCommandError::kBadChoice &&
+             dnd::ParseChatCommand("/feat tough 2").error ==
+                 dnd::ChatCommandError::kBadChoice,
+         "Команды выбора принимают один ID");
+}
+
 auto TestChatRouting() -> void {
   dnd::ChatRouteContext host;
   host.is_host = true;
@@ -912,6 +943,7 @@ auto RunAppLogicTests() -> void {
   TestInspectorSteps();
   TestConditionsDraftOps();
   TestSheetTextInput();
+  TestClassChatRouting();
   TestChatRouting();
   TestNumberInput();
 }

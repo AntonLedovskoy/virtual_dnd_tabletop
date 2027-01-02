@@ -9,6 +9,7 @@
 
 #include "core/ability.h"
 #include "core/levels.h"
+#include "core/skills.h"
 #include "core/spell.h"
 #include "core/token.h"
 
@@ -56,6 +57,7 @@ struct ClassTemplate : ClassProgression {
   int hit_die = 0;
   std::uint32_t saves = 0;
   int skills = 0;
+  std::uint32_t skill_options = kAllSkills;
   int subclass_level = 0;
   std::string armor;
   std::string weapons;

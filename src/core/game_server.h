@@ -53,6 +53,12 @@ class GameServer {
 
   // Заменяет мир (загрузка/сохранение) и пересчитывает видимость.
   auto Reset(GameSnapshot snapshot) -> void;
+  [[nodiscard]] auto Classes() const -> const std::vector<ClassTemplate>& {
+    return classes_;
+  }
+  [[nodiscard]] auto Origins() const -> const OriginCatalog& {
+    return origins_;
+  }
   auto SetClassCatalog(std::vector<ClassTemplate> classes,
                        OriginCatalog origins = {}) -> void;
   // Каталог снаряжения: по id из /equip сервер находит профиль и копирует
@@ -111,16 +117,17 @@ class GameServer {
   [[nodiscard]] auto HandleMove(const MoveToken& command,
                                 const std::string& actor, bool can_control_all)
       -> CommandOutcome;
-  [[nodiscard]] static auto HandleSay(const Say& command,
-                                      const std::string& actor)
-      -> CommandOutcome;
+  [[nodiscard]] auto HandleSay(const Say& command, const std::string& actor,
+                               bool can_control_all) -> CommandOutcome;
   [[nodiscard]] auto HandleRoll(const RollDice& command,
                                 const std::string& actor) -> CommandOutcome;
   [[nodiscard]] auto HandleRollExpression(const RollExpression& command,
                                           const std::string& actor)
       -> CommandOutcome;
   [[nodiscard]] auto HandleAddToken(const AddToken& command,
-                                    bool can_control_all) -> CommandOutcome;
+                                    bool can_control_all,
+                                    const CharacterChoice* choice = nullptr)
+      -> CommandOutcome;
   [[nodiscard]] auto HandleRemoveToken(const RemoveToken& command,
                                        bool can_control_all) -> CommandOutcome;
   [[nodiscard]] auto HandleSetHp(const SetTokenHp& command,

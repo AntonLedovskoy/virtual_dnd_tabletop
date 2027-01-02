@@ -3,6 +3,17 @@
 #include "core/token.h"
 
 namespace dnd {
+struct CharacterChoice {
+  std::string action;
+  std::string id;
+  std::uint32_t skills = 0;
+  std::string species;
+  std::string background;
+};
+[[nodiscard]] auto ApplyChoice(Token& token, const CharacterChoice& choice,
+                               const std::vector<ClassTemplate>& classes,
+                               const OriginCatalog& origins) -> bool;
+
 [[nodiscard]] auto FindClass(const Token& token,
                              const std::vector<ClassTemplate>& classes)
     -> const ClassTemplate*;

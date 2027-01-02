@@ -15,6 +15,7 @@
 #include "app/strings.h"
 #include "core/abilities.h"
 #include "core/attack.h"
+#include "core/class_rules.h"
 #include "core/conditions.h"
 #include "core/hit_points.h"
 #include "core/levels.h"
@@ -33,6 +34,68 @@ namespace dnd {
 
 #include "render/ui_common.h"
 
+auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
+                        const Token& token, const std::string& title,
+                        const std::vector<std::string>& labels, std::size_t row)
+    -> void {
+  int w = 0;
+  int h = 0;
+  if (text == nullptr || !RenderSize(renderer, w, h)) {
+    return;
+  }
+  const auto layout = ComputeSheetPanelLayout(static_cast<float>(w),
+                                              static_cast<float>(h), 0.0F);
+  const float x = layout.left;
+  const float width = layout.content_width;
+  const float step = text->LineHeight() + 6.0F;
+  float y = layout.y + 16.0F;
+  const float bottom = layout.y + layout.height - step - 10.0F;
+  DrawPanelBox(renderer, {layout.x, layout.y, layout.width, layout.height},
+               kModalBackground, kPanelBorder);
+  const auto line = [&](const std::string& value, SDL_Color color) -> void {
+    text->Draw(value, x, y, color, width);
+    y += step;
+  };
+  line(std::string(strings::kChoiceClass) + "   /   " + token.name + "     " +
+           std::string(strings::kSheetLevel) + " " +
+           std::to_string(LevelForXp(token.xp)) + "     HP " +
+           std::to_string(token.hp) + "/" + std::to_string(token.max_hp),
+       kAuthorText);
+  line(token.class_name + "    " + token.subclass_name + "    " +
+           token.species.name + "    " + token.background_name,
+       kLogText);
+  std::string feats;
+  for (const auto& feat : token.feats) {
+    feats += (feats.empty() ? "" : ", ") + feat.name;
+  }
+  line(
+      std::string(strings::kChoiceFeat) + "   " + (feats.empty() ? "—" : feats),
+      kHintText);
+  line(std::string(strings::kChoiceAsi) + "   " +
+           std::to_string(AsiPending(token)) + "      " +
+           FormatSkillMask(token.skill_proficiency),
+       kHintText);
+  y += 8.0F;
+  line(title, kAuthorText);
+  const auto count =
+      static_cast<std::size_t>(std::max(1.0F, std::floor((bottom - y) / step)));
+  const auto first = row >= count ? row - count + 1 : 0;
+  if (labels.empty()) {
+    line(std::string(strings::kChoiceNone), kHintText);
+  }
+  for (auto i = first; i < labels.size() && i < first + count; ++i) {
+    if (i == row) {
+      DrawPanelBox(renderer, {x - 6.0F, y - 2.0F, width + 12.0F, step - 1.0F},
+                   SDL_Color{47, 66, 85, 255}, kPanelBorder);
+    }
+    line((i == row ? ">   " : "     ") + labels[i],
+         i == row ? kAuthorText : kLogText);
+  }
+  text->Draw(std::string(strings::kChoiceHint) + "    " +
+                 std::to_string(labels.empty() ? 0 : row + 1) + "/" +
+                 std::to_string(labels.size()),
+             x, bottom, kHintText, width);
+}
 namespace {
 // Поле листа рисуется общим виджетом поля ввода: активное — с кареткой,
 // выделением и прокруткой, неактивное — только показом значения; под курсором
@@ -95,7 +158,9 @@ auto DrawSheetPanel(SDL_Renderer* renderer, TextRenderer* text,
   const bool ability_page = page == SheetPage::kAbilities;
   const bool equipment_page = page == SheetPage::kEquipment;
   std::string_view page_title = strings::kSheetMainTitle;
-  if (ability_page) {
+  if (page == SheetPage::kSpells) {
+    page_title = strings::kSpellsTitle;
+  } else if (ability_page) {
     page_title = strings::kSheetAbilityTitle;
   } else if (equipment_page) {
     page_title = strings::kSheetEquipmentTitle;

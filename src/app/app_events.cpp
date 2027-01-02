@@ -518,6 +518,25 @@ auto App::HandleEvent(SDL_Event event) -> void {
       event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
     ApplyUiScale();
   }
+  if (character_.active) {
+    if (event.type == SDL_EVENT_KEY_DOWN &&
+        (!event.key.repeat || event.key.key == SDLK_UP ||
+         event.key.key == SDLK_DOWN)) {
+      CharacterKey(event.key.key);
+    }
+    if (event.type == SDL_EVENT_MOUSE_WHEEL && event.wheel.y != 0.0F) {
+      CharacterKey(event.wheel.y > 0.0F ? SDLK_UP : SDLK_DOWN);
+    }
+    if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+        event.type == SDL_EVENT_TEXT_INPUT ||
+        event.type == SDL_EVENT_TEXT_EDITING ||
+        event.type == SDL_EVENT_MOUSE_WHEEL ||
+        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+        event.type == SDL_EVENT_MOUSE_MOTION) {
+      return;
+    }
+  }
   // Ввод IME: состав идёт в активное поле до коммита; коммит приходит обычным
   // SDL_EVENT_TEXT_INPUT, и состав тогда больше не нужен.
   if (event.type == SDL_EVENT_TEXT_EDITING) {
@@ -1228,33 +1247,9 @@ auto App::HandleDmHotkey(SDL_Keycode key) -> void {
   if (options_.mode != AppMode::kHost) {
     return;
   }
-  const auto spawn_at_cursor = [this](TokenKind kind) -> void {
-    // Создаём строго под текущим курсором: панель лога перекрывает низ
-    // карты, поэтому устаревшая клетка наведения поставила бы токен не туда,
-    // куда указывал DM.
-    const Cell target = CellFromPixel(mouse_x_, mouse_y_);
-    if (!view_.Map().Contains(target)) {
-      view_.AddLocalLine("Нельзя создать токен за пределами карты");
-      return;
-    }
-    if (view_.Map().IsBlocked(target)) {
-      view_.AddLocalLine("Нельзя создать токен в стене");
-      return;
-    }
-    const bool player = kind == TokenKind::kPlayer;
-    SendCommand(AddToken{
-        .name = player ? "Персонаж" : "Монстр",
-        .cell = target,
-        .owner = player ? std::string() : std::string(kDmOwner),
-        .kind = kind,
-        .hit_dice_count = player ? 0 : 2,
-        .auto_hp = true,
-    });
-  };
-
   switch (key) {
     case SDLK_P:
-      spawn_at_cursor(TokenKind::kPlayer);
+      OpenCharacter(nullptr);
       break;
     case SDLK_DELETE:
       RequestDeleteSelectedToken();

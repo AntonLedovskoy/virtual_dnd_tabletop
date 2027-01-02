@@ -15,6 +15,7 @@
 #include "core/token.h"
 
 namespace dnd {
+struct CharacterChoice;
 
 // Итог отдыха одного токена: новый вид токена и сколько он потратил и
 // восстановил, чтобы сервер записал подробную строку в лог.
@@ -106,6 +107,9 @@ class GameState {
       -> std::optional<Token>;
   [[nodiscard]] auto SetTokenMaxHp(TokenId id, int max_hp)
       -> std::optional<Token>;
+  auto ChooseCharacter(TokenId id, const CharacterChoice& choice,
+                       const std::vector<ClassTemplate>& classes,
+                       const OriginCatalog& origins) -> bool;
   auto ApplyClasses(const std::vector<ClassTemplate>& classes) -> void;
   // Начисляет опыт, не выше kMaxXp; уровень вычисляется по опыту. В
   // авто-режиме максимум HP пересчитывается по костям, в ручном растёт по

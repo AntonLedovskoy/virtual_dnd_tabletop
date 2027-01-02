@@ -287,6 +287,9 @@ auto App::SubmitChat() -> void {
     case ChatRouteKind::kCommand:
       SendCommand(route.command);
       return;
+    case ChatRouteKind::kClass:
+      OpenCharacter(token, text.substr(text.find(' ') + 1));
+      return;
     case ChatRouteKind::kClaim:
       ClaimSelectedToken();
       return;

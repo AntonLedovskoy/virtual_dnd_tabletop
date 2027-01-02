@@ -26,6 +26,10 @@ namespace dnd {
 
 class TextRenderer;
 class TextFieldCache;
+auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
+                        const Token& token, const std::string& title,
+                        const std::vector<std::string>& labels, std::size_t row)
+    -> void;
 
 // Геометрия левых панелей (карточка токена и список игроков): общая для
 // отрисовки, ограничения высоты по панели лога и попадания мышью.

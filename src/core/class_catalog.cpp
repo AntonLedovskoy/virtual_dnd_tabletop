@@ -14,9 +14,9 @@
 
 namespace dnd {
 namespace {
-constexpr std::array<std::string_view, 10> kKeys = {
-    "name",           "hit_die", "saves",   "skills",   "spellcasting",
-    "subclass_level", "armor",   "weapons", "features", "slots",
+constexpr std::array<std::string_view, 11> kKeys = {
+    "name",  "hit_die", "saves",    "skills", "spellcasting",  "subclass_level",
+    "armor", "weapons", "features", "slots",  "skill_options",
 };
 constexpr std::array<std::string_view, 5> kSubclassKeys = {
     "name", "class", "features", "spellcasting", "slots",
@@ -275,7 +275,8 @@ auto ReadClass(const ContentSection& section, ClassTemplate& entry,
   };
   for (const auto key : kKeys) {
     const auto* field = section.Find(key);
-    if (key != "slots" && (field == nullptr || field->value.empty())) {
+    if (key != "slots" && key != "skill_options" &&
+        (field == nullptr || field->value.empty())) {
       return fail(key);
     }
   }
@@ -288,6 +289,13 @@ auto ReadClass(const ContentSection& section, ClassTemplate& entry,
   entry.hit_die = *die;
   if (!Number(section.Find("skills")->value, 1, 18, entry.skills)) {
     return fail("skills");
+  }
+  if (const auto* field = section.Find("skill_options")) {
+    const auto mask = ParseSkillMask(field->value);
+    if (!mask || std::popcount(*mask) < entry.skills) {
+      return fail("skill_options");
+    }
+    entry.skill_options = *mask;
   }
   if (!Number(section.Find("subclass_level")->value, 1, kMaxLevel,
               entry.subclass_level)) {

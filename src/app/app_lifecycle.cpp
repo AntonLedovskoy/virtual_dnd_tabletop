@@ -586,6 +586,7 @@ auto App::ExitToMenu() -> void {
   chat_history_.Reset();
   help_active_ = false;
   history_active_ = false;
+  character_ = {};
   sheet_state_.active_ = false;
   bestiary_active_ = false;
   conditions_active_ = false;

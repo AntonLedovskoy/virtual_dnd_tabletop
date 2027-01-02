@@ -131,6 +131,8 @@ inline auto ChatUsageText(ChatCommandError error) -> std::string_view {
       return strings::kMapUsage;
     case ChatCommandError::kBadReveal:
       return strings::kRevealUsage;
+    case ChatCommandError::kBadChoice:
+      return strings::kChoiceUsage;
     case ChatCommandError::kBadXp:
       return strings::kXpUsage;
     case ChatCommandError::kBadTime:
@@ -166,7 +168,7 @@ inline auto ChatSuggestPurpose(std::string_view name) -> std::string_view {
     std::string_view name;
     std::string_view purpose;
   };
-  static constexpr std::array<Entry, 30> purposes{
+  static constexpr std::array<Entry, 35> purposes{
       {
           {"/roll", strings::kSuggestRoll},
           {"/inspiration", strings::kSuggestInspiration},
@@ -189,6 +191,11 @@ inline auto ChatSuggestPurpose(std::string_view name) -> std::string_view {
           {"/aoe", strings::kSuggestAoe},
           {"/owner", strings::kSuggestOwner},
           {"/rename", strings::kSuggestRename},
+          {"/class", strings::kChoiceClass},
+          {"/feat", strings::kChoiceFeat},
+          {"/species", strings::kChoiceSpecies},
+          {"/subclass", strings::kChoiceSubclass},
+          {"/background", strings::kChoiceBackground},
           {"/xp", strings::kSuggestXp},
           {"/rest", strings::kSuggestRest},
           {"/longrest", strings::kSuggestLongRest},

@@ -4,6 +4,7 @@
 #include <bit>
 
 #include "core/hit_points.h"
+#include "core/skills.h"
 
 namespace dnd {
 namespace {
@@ -192,6 +193,69 @@ auto TakeFeat(Token& token, const OriginCatalog& catalog, const std::string& id)
   } else {
     ++token.asi_taken;
   }
+  return true;
+}
+
+auto ApplyChoice(Token& token, const CharacterChoice& choice,
+                 const std::vector<ClassTemplate>& classes,
+                 const OriginCatalog& origins) -> bool {
+  if (token.kind != TokenKind::kPlayer) {
+    return false;
+  }
+  const auto& id = choice.id;
+  if (choice.action == "/species") {
+    return ChooseSpecies(token, origins, id);
+  }
+  if (choice.action == "/background") {
+    return ChooseBackground(token, origins, id);
+  }
+  if (choice.action == "/feat") {
+    return TakeFeat(token, origins, id);
+  }
+  if (choice.action == "/asi") {
+    if (id.size() != 2 || id.find_first_not_of("012345") != std::string::npos) {
+      return false;
+    }
+    return SpendAsi(token, static_cast<Ability>(id[0] - '0'),
+                    static_cast<Ability>(id[1] - '0'));
+  }
+  if (choice.action == "/subclass") {
+    const auto* entry = FindClass(token, classes);
+    if (entry == nullptr || !token.subclass_name.empty() ||
+        token.ClassLevel() < entry->subclass_level) {
+      return false;
+    }
+    const auto child =
+        std::ranges::find(entry->subclasses, id, &ClassProgression::id);
+    if (child == entry->subclasses.end()) {
+      return false;
+    }
+    token.subclass_name = child->name;
+    ApplyClass(token, *entry);
+    return true;
+  }
+  if ((choice.action != "/class" && choice.action != "/create") ||
+      !token.class_name.empty()) {
+    return false;
+  }
+  const auto entry = std::ranges::find(classes, id, &ClassTemplate::id);
+  if (entry == classes.end() || (choice.skills & ~entry->skill_options) != 0 ||
+      std::popcount(choice.skills) != entry->skills) {
+    return false;
+  }
+  Token next = token;
+  next.class_name = entry->name;
+  ApplyClass(next, *entry);
+  if (choice.action == "/create" &&
+      (!ChooseSpecies(next, origins, choice.species) ||
+       !ChooseBackground(next, origins, choice.background))) {
+    return false;
+  }
+  if ((next.skill_proficiency & choice.skills) != 0) {
+    return false;
+  }
+  next.skill_proficiency |= choice.skills;
+  token = std::move(next);
   return true;
 }
 

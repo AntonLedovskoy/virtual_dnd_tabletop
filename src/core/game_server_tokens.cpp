@@ -48,7 +48,8 @@ constexpr std::size_t kMaxConditions = 16;
 constexpr std::size_t kMaxConditionLength = 32;
 }  // namespace
 
-auto GameServer::HandleAddToken(const AddToken& command, bool can_control_all)
+auto GameServer::HandleAddToken(const AddToken& command, bool can_control_all,
+                                const CharacterChoice* choice)
     -> CommandOutcome {
   if (!can_control_all) {
     return CommandOutcome{.reject_reason = "токены добавляет только DM"};
@@ -128,6 +129,9 @@ auto GameServer::HandleAddToken(const AddToken& command, bool can_control_all)
       command.save_bonus, command.damage, command.attack_range, command.resist,
       command.vulnerable, command.immune, command.hit_die, command.con_modifier,
       command.hit_dice_count, command.auto_hp);
+  if (choice != nullptr) {
+    (void)state_.ChooseCharacter(id, *choice, classes_, origins_);
+  }
   const std::optional<Token> token = state_.TokenCopy(id);
   if (!token.has_value()) {
     return CommandOutcome{.reject_reason = "не удалось создать токен"};

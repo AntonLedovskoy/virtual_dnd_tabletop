@@ -6,6 +6,21 @@
 #include "core/ui_hint.h"
 
 namespace dnd::strings {
+inline constexpr std::string_view kSpellsTitle = "Заклинания";
+inline constexpr std::string_view kChoiceClass = "Класс";
+inline constexpr std::string_view kChoiceFeat = "Черта";
+inline constexpr std::string_view kChoiceSpecies = "Вид";
+inline constexpr std::string_view kChoiceSubclass = "Подкласс";
+inline constexpr std::string_view kChoiceBackground = "Предыстория";
+inline constexpr std::string_view kChoiceUsage =
+    "Укажите один ID из библиотеки";
+inline constexpr std::string_view kChoiceHint =
+    "↑ ↓ — выбор   Enter — принять   Esc — отменить";
+inline constexpr std::string_view kChoiceSkill = "Навыки класса";
+inline constexpr std::string_view kChoiceAsi = "Повышения";
+inline constexpr std::string_view kChoiceNone = "Нет доступных вариантов";
+inline constexpr std::string_view kChoiceCreate = "Новый персонаж";
+inline constexpr std::string_view kChoiceInvalid = "Выбор недоступен";
 
 // Строки интерфейса для игрока. Собраны в одном месте, чтобы будущая смена
 // языка не требовала правок рендерера и логики приложения.
@@ -46,7 +61,8 @@ inline constexpr std::string_view kDmSpawnHint =
     "P — персонаж, B — бестиарий, Del дважды — удалить";
 inline constexpr std::string_view kDmCommandHint =
     "/rename | /owner | /maxhp | /damage | /heal | /rest | /fall | /aoe | "
-    "/map | /portrait | /reveal | /unreveal | /xp | /time | /stabilize | "
+    "/class | /subclass | /species | /background | /feat | /map | /portrait | "
+    "/reveal | /unreveal | /xp | /time | /stabilize | "
     "/inspiration | /kick";
 inline constexpr std::string_view kColorHint = "V — цвет";
 // Нижняя подсказка собирается из этих кусков по контексту (core/ui_hint):
@@ -531,9 +547,9 @@ inline constexpr std::string_view kSheetEquipViewHint =
 inline constexpr std::string_view kOneWeaponInHands =
     "В руках одно оружие: сменить профиль нечем";
 inline constexpr std::string_view kSheetHint =
-    "Tab — поле | PgUp/PgDn — страницы | Enter — сохранить";
+    "Tab — поле | PgUp/PgDn — страницы | F6 — класс | Enter — сохранить";
 inline constexpr std::string_view kSheetViewHint =
-    "Только просмотр, лист правит DM | Esc — закрыть";
+    "F6 — класс | Остальные поля правит DM | Esc — закрыть";
 inline constexpr std::string_view kSheetBadNumber =
     "Некорректные значения полей листа";
 inline constexpr std::string_view kSheetBadHitDie =

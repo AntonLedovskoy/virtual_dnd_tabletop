@@ -24,6 +24,7 @@
 #include "core/chat_history.h"
 #include "core/chat_input.h"
 #include "core/chat_suggest.h"
+#include "core/class_rules.h"
 #include "core/client_view.h"
 #include "core/conditions.h"
 #include "core/content_library.h"
@@ -128,6 +129,17 @@ struct UpdateState {
   std::optional<VersionMismatch> mismatch_;
 };
 
+struct CharacterPanel {
+  bool active = false;
+  bool creating = false;
+  Cell cell{};
+  Token draft;
+  CharacterChoice choice;
+  std::vector<std::string> labels;
+  std::vector<CharacterChoice> options;
+  std::size_t row = 0;
+  std::string title;
+};
 struct SheetState {
   bool active_ = false;
   bool read_only_ = false;
@@ -416,6 +428,10 @@ class App {
   auto CloseSheet() -> void;
   auto SaveSheet() -> void;
   // Общая отрисовка листа: в игре — токен ClientView, в редакторе — сцены.
+  auto OpenCharacter(const Token* token, const std::string& class_id = {})
+      -> void;
+  auto BuildCharacterRows() -> void;
+  auto CharacterKey(SDL_Keycode key) -> void;
   auto DrawActiveSheet() -> void;
   auto LoadSheetFields(const Token& token) -> void;
   // Переносит поле листа в TextFieldState с валидатором AcceptSheetCandidate:
@@ -594,6 +610,7 @@ class App {
 
   EditorState editor_state_;
   UpdateState update_state_;
+  CharacterPanel character_;
   SheetState sheet_state_;
 
   SDL_Window* window_ = nullptr;
