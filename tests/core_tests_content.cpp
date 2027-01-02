@@ -30,6 +30,7 @@
 #include "core/chacha20.h"
 #include "core/chat_command.h"
 #include "core/chat_input.h"
+#include "core/class_catalog.h"
 #include "core/client_view.h"
 #include "core/conditions.h"
 #include "core/content_library.h"
@@ -292,6 +293,51 @@ auto TestBuiltinMatchesShipped() -> void {
   }
 }
 
+auto TestClassCatalog() -> void {
+  const auto text = ReadContentAsset("classes.dndcontent");
+  std::string error;
+  const auto classes = dnd::ParseClassContent(text, error);
+  Expect(classes && classes->size() == 3 && error.empty(),
+         "Три класса поставки");
+  if (!classes || classes->size() != 3) return;
+  const auto& fighter = classes->at(0);
+  Expect(
+      fighter.id == "fighter" && fighter.hit_die == 10 &&
+          fighter.saves == (dnd::AbilitySaveBit(dnd::Ability::kStrength) |
+                            dnd::AbilitySaveBit(dnd::Ability::kConstitution)) &&
+          std::ranges::count(fighter.features, dnd::ClassEffect::kAsi,
+                             &dnd::ClassFeature::effect) == 6 &&
+          fighter.features.back().attacks == 4,
+      "Повышения и атаки воина");
+  const auto& barbarian = classes->at(1);
+  Expect(barbarian.hit_die == 12 && !barbarian.features.empty() &&
+             barbarian.features.front().ability == dnd::Ability::kConstitution,
+         "Защита варвара");
+  const auto& wizard = classes->at(2);
+  Expect(wizard.spellcasting == dnd::Ability::kIntelligence &&
+             wizard.slots[0][0] == 2 && wizard.slots[4][2] == 2 &&
+             wizard.slots[10] == wizard.slots[11] && wizard.slots[19][8] == 1 &&
+             wizard.slots[19][6] == 2,
+         "Ячейки волшебника с 1 по 20 уровень");
+  const auto reject = [&](std::string_view from, std::string_view to) -> void {
+    auto bad = text;
+    bad.replace(bad.find(from), from.size(), to);
+    Expect(!dnd::ParseClassContent(bad, error) &&
+               error.find("строка") != error.npos,
+           "Ошибка класса с номером строки");
+  };
+  reject("barbarian", "fighter");
+  reject("d10", "d4");
+  reject("str con", "str str");
+  reject("skills = 2", "skills = 0");
+  reject("4:asi", "21:asi");
+  reject("4:asi", "4:unknown");
+  reject("4:asi", "4:asi 4:asi");
+  reject("1:spell_slots", "1:asi");
+  reject("1 1:2", "2 1:2");
+  reject("1 1:2", "1 1:2 1:3");
+  reject("1 1:2", "1 1:0");
+}
 
 auto TestContentLibrary() -> void {
   const std::filesystem::path directory =
@@ -347,10 +393,27 @@ auto TestContentLibrary() -> void {
         ReadContentAsset("equipment.dndcontent"));
   write("assets/content/spells.dndcontent",
         ReadContentAsset("spells.dndcontent"));
+  Expect(missing.classes.size()==3,"Встроенные классы без файлов");
+  auto classes=ReadContentAsset("classes.dndcontent");
+  write("assets/content/classes.dndcontent", classes);
   const dnd::ContentLibrary shipped = dnd::LoadContentLibrary(directory);
   Expect(shipped.warning.empty(), "a valid shipped file has no warning");
   Expect(shipped.monsters.size() == dnd::DefaultBestiary().size() + 1,
          "the shipped file and the local override merge");
+
+  classes.replace(classes.find("Воин"), std::string("Воин").size(), "Боец");
+  write("assets/content/local/classes.dndcontent", classes);
+  const auto custom = dnd::LoadContentLibrary(directory);
+  Expect(custom.warning.empty() && custom.classes.size() == 3 &&
+             custom.classes.front().name == "Боец",
+         "Локальный класс заменяет поставку");
+  write("assets/content/local/classes.dndcontent",
+        classes + "\n[class broken]\n");
+  const auto invalid = dnd::LoadContentLibrary(directory);
+  Expect(invalid.warning.find("local/classes") != std::string::npos &&
+             invalid.classes.size() == 3 &&
+             invalid.classes.front().name == "Воин",
+         "Ошибка в конце файла отменяет всё локальное переопределение");
 
   // Битый файл поставки: предупреждение, встроенный набор и local целы.
   write("assets/content/monsters.dndcontent",
@@ -370,7 +433,6 @@ auto TestContentLibrary() -> void {
 
   std::filesystem::remove_all(directory, remove_code);
 }
-
 
 auto TestTokenFromTemplate() -> void {
   const auto& bestiary = dnd::DefaultBestiary();
@@ -413,6 +475,7 @@ auto RunContentTests() -> void {
   TestContentParser();
   TestMonsterCatalog();
   TestBuiltinMatchesShipped();
+  TestClassCatalog();
   TestContentLibrary();
   TestTokenFromTemplate();
 }

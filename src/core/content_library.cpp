@@ -9,6 +9,7 @@
 #include "core/equipment_catalog.h"
 #include "core/monster_catalog.h"
 #include "core/spell_catalog.h"
+#include "default_classes.h"
 
 namespace dnd {
 namespace {
@@ -110,10 +111,28 @@ auto LoadSpells(ContentLibrary& library, const std::filesystem::path& base,
   MergeById(library.spells, std::move(catalog->spells));
 }
 
+auto LoadClasses(ContentLibrary& library, const std::filesystem::path& base,
+                 const ContentFileSpec& spec) -> void {
+  std::string error;
+  std::string text;
+  if (!ReadFile(base / spec.path, text)) {
+    if (spec.required) {
+      AppendMergeError(library, spec, "файл не найден — встроенные классы");
+    }
+  } else if (auto classes = ParseClassContent(text, error)) {
+    MergeById(library.classes, std::move(*classes));
+  } else {
+    AppendMergeError(library, spec, error);
+  }
+}
+
 // Тип файла контента определяется по имени спецификации: монстры, снаряжение
 // и заклинания лежат в отдельных файлах с одним ключом секции — незнакомый
 // тип секции внутри файла отсекает парсер по его схеме.
 auto ContentKind(std::string_view path) -> std::string_view {
+  if (path == kShippedClassContent || path == kLocalClassContent) {
+    return "class";
+  }
   if (path == kShippedSpellContent || path == kLocalSpellContent) {
     return "spell";
   }
@@ -131,20 +150,32 @@ auto LoadContentLibrary(const std::filesystem::path& base) -> ContentLibrary {
   library.weapons = DefaultWeapons();
   library.armors = DefaultArmors();
   library.spells = DefaultSpells();
-  constexpr std::array<ContentFileSpec, 6> files{{
-      ContentFileSpec{.path = kShippedMonsterContent, .required = true},
-      ContentFileSpec{.path = kLocalMonsterContent, .required = false},
-      ContentFileSpec{.path = kShippedEquipmentContent, .required = true},
-      ContentFileSpec{.path = kLocalEquipmentContent, .required = false},
-      ContentFileSpec{.path = kShippedSpellContent, .required = true},
-      ContentFileSpec{.path = kLocalSpellContent, .required = false},
-  }};
+  std::string error;
+  if (auto defaults = ParseClassContent(kDefaultClassText, error)) {
+    library.classes = std::move(*defaults);
+  } else {
+    AppendMergeError(library, {kShippedClassContent, true}, error);
+  }
+  constexpr std::array<ContentFileSpec, 8> files{
+      {
+          ContentFileSpec{.path = kShippedMonsterContent, .required = true},
+          ContentFileSpec{.path = kLocalMonsterContent, .required = false},
+          ContentFileSpec{.path = kShippedEquipmentContent, .required = true},
+          ContentFileSpec{.path = kLocalEquipmentContent, .required = false},
+          ContentFileSpec{.path = kShippedSpellContent, .required = true},
+          ContentFileSpec{.path = kLocalSpellContent, .required = false},
+          ContentFileSpec{.path = kShippedClassContent, .required = true},
+          ContentFileSpec{.path = kLocalClassContent, .required = false},
+      },
+  };
   for (const ContentFileSpec& spec : files) {
     const std::string_view kind = ContentKind(spec.path);
     if (kind == "equipment") {
       LoadEquipment(library, base, spec);
     } else if (kind == "spell") {
       LoadSpells(library, base, spec);
+    } else if (kind == "class") {
+      LoadClasses(library, base, spec);
     } else {
       LoadMonsters(library, base, spec);
     }

@@ -1,0 +1,6 @@
+#pragma once
+#include <string_view>
+
+namespace dnd {
+inline constexpr std::string_view kDefaultClassText = R"classes(@DND_CLASS_TEXT@)classes";
+}  // namespace dnd

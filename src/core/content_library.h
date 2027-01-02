@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/bestiary.h"
+#include "core/class_catalog.h"
 #include "core/equipment.h"
 #include "core/spell_catalog.h"
 
@@ -25,7 +26,13 @@ inline constexpr std::string_view kShippedSpellContent =
 inline constexpr std::string_view kLocalSpellContent =
     "assets/content/local/spells.dndcontent";
 
+inline constexpr std::string_view kShippedClassContent =
+    "assets/content/classes.dndcontent";
+inline constexpr std::string_view kLocalClassContent =
+    "assets/content/local/classes.dndcontent";
+
 struct ContentLibrary {
+  std::vector<ClassTemplate> classes;
   // Встроенный набор, перекрытый записями файлов по `id`.
   std::vector<MonsterTemplate> monsters;
   std::vector<WeaponTemplate> weapons;

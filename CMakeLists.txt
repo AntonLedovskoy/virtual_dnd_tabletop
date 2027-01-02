@@ -141,6 +141,7 @@ src/core/chat_suggest.cpp
   src/core/editor_paint.cpp
   src/core/editor_token.cpp
   src/core/equipment.cpp
+  src/core/class_catalog.cpp
   src/core/equipment_catalog.cpp
   src/core/exit_dialog.cpp
   src/core/party_dialog.cpp
@@ -423,6 +424,12 @@ add_test(NAME net_tests COMMAND dnd_net_tests)
 # assets/content/monsters.dndcontent. Без post-build копии в dev-сборке файла
 # рядом с бинарником нет.
 set(DND_CONTENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/content")
+# Встроенный резерв и поставка классов используют один источник.
+set(DND_CLASSES "${DND_CONTENT_DIR}/classes.dndcontent")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DND_CLASSES}")
+file(READ "${DND_CLASSES}" DND_CLASS_TEXT)
+configure_file(src/core/default_classes.h.in generated/default_classes.h @ONLY)
+target_include_directories(dnd_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 foreach(dnd_target ${PROJECT_NAME} dnd_core_tests)
   add_custom_command(TARGET ${dnd_target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
