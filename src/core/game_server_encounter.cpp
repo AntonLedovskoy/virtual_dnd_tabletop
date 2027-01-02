@@ -343,17 +343,15 @@ auto GameServer::HandleNextTurn(bool can_control_all) -> CommandOutcome {
   // бонус спасброска. Успех снимает состояние, провал оставляет его.
   const TokenId ending_id = state_.ActiveTokenId();
   if (const std::optional<Token> ending = state_.TokenCopy(ending_id)) {
-    std::uniform_int_distribution<int> d20(1, 20);
     for (const Condition& condition : ending->conditions) {
       if (condition.save_dc <= 0) {
         continue;
       }
-      const int save_bonus = SaveBonus(*ending, condition.save_ability);
-      const int roll = d20(rng_) + save_bonus;
-      const bool success = roll >= condition.save_dc;
-      std::string text = "спасбросок " + std::to_string(roll) + " против КС " +
-                         std::to_string(condition.save_dc);
-      if (success) {
+      const SaveOutcome save =
+          RollSave(ending_id, condition.save_ability, condition.save_dc, 0,
+                   "спасбросок", &outcome.events);
+      std::string text = save.text;
+      if (save.success) {
         text += " — снято «" + condition.name + "»";
         if (state_.RemoveTokenCondition(ending_id, condition.name)
                 .has_value()) {

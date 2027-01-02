@@ -291,7 +291,6 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
                       .timestamp = CurrentTimeSeconds()},
   });
 
-  std::uniform_int_distribution<int> d20(1, 20);
   for (const Token& token : state_.Tokens()) {
     if (std::ranges::find(cells, token.cell) == cells.end()) {
       continue;
@@ -301,12 +300,10 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
     const std::string name = token.name;
     const int cover_bonus =
         CoverBonus(CoverBetween(state_.Map(), aoe.origin, token.cell));
-    const int save_bonus = SaveBonus(token, Ability::kDexterity) + cover_bonus;
-    const int roll = InspiredRoll(
-                         token.id, [&d20, this]() -> int { return d20(rng_); },
-                         &outcome.events) +
-                     save_bonus;
-    const bool success = roll >= command.save_dc;
+    const SaveOutcome save =
+        RollSave(token.id, Ability::kDexterity, command.save_dc, cover_bonus,
+                 "спасбросок", &outcome.events);
+    const bool success = save.success;
     const DamageProfile profile = EffectiveDamageProfile(token);
     // Сопротивление, уязвимость и иммунитет применяются после половинного
     // урона за успешный спасбросок.
@@ -318,7 +315,7 @@ auto GameServer::HandleAoeDamage(const AoeDamage& command, bool can_control_all)
       }
     }
     std::ostringstream line;
-    line << name << ": спасбросок " << roll << " против " << command.save_dc
+    line << name << ": " << save.text
          << (success ? " — успех, " : " — провал, ") << damage << " урона";
     if (cover_bonus > 0) {
       line << " (укрытие +" << cover_bonus << ")";

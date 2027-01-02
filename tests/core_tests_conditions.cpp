@@ -1340,6 +1340,211 @@ auto TestInitiativeConditions() -> void {
          "a downed token rolls initiative with disadvantage");
 }
 
+auto TestSaveAutoFailAndDodge() -> void {
+  // Модификаторы спасбросков 2024: автопровал Силы и Ловкости, уклонение.
+  const dnd::Token plain;
+  Expect(dnd::SaveRollModesFor(plain, dnd::Ability::kDexterity).Net() == 0 &&
+             !dnd::SaveRollModesFor(plain, dnd::Ability::kDexterity).auto_fail,
+         "a plain token rolls saves normally");
+
+  for (const char* name :
+       {"парализован", "оглушён", "окаменел", "без сознания"}) {
+    dnd::Token afflicted;
+    afflicted.conditions = {dnd::Condition{name}};
+    Expect(
+        dnd::SaveRollModesFor(afflicted, dnd::Ability::kStrength).auto_fail &&
+            dnd::SaveRollModesFor(afflicted, dnd::Ability::kDexterity)
+                .auto_fail,
+        "paralyzed-like conditions auto-fail Strength and Dexterity saves");
+    Expect(!dnd::SaveRollModesFor(afflicted, dnd::Ability::kConstitution)
+                .auto_fail,
+           "Strength/Dexterity auto-fail does not touch Constitution saves");
+  }
+
+  dnd::Token downed;
+  downed.hp = 0;
+  Expect(dnd::SaveRollModesFor(downed, dnd::Ability::kDexterity).auto_fail &&
+             dnd::AutoFailSaveCondition(downed, dnd::Ability::kDexterity) ==
+                 dnd::kUnconscious,
+         "a token at zero hp auto-fails Dexterity saves as unconscious");
+
+  dnd::Token restrained;
+  restrained.conditions = {dnd::Condition{"опутан"}};
+  Expect(
+      dnd::SaveRollModesFor(restrained, dnd::Ability::kDexterity).Net() == -1,
+      "restrained gives disadvantage on Dexterity saves");
+  Expect(dnd::SaveRollModesFor(restrained, dnd::Ability::kStrength).Net() == 0,
+         "restrained leaves Strength saves alone");
+
+  dnd::Token dodging;
+  dodging.dodging = true;
+  Expect(dnd::DodgeActive(dodging), "dodge is active on a capable token");
+  Expect(dnd::SaveRollModesFor(dodging, dnd::Ability::kDexterity).Net() == 1,
+         "dodge gives advantage on Dexterity saves");
+  Expect(dnd::SaveRollModesFor(dodging, dnd::Ability::kStrength).Net() == 0,
+         "dodge does not change Strength saves");
+
+  // Уклонение теряется при нулевой скорости и недееспособности, в том числе
+  // для спасбросков и атаки.
+  const dnd::Token basic_attacker;
+  Expect(
+      dnd::AttackRollModesFor(basic_attacker, dodging, 1, 0, false, true, true)
+              .Net() == -1,
+      "dodge gives attacks by a seen attacker disadvantage");
+  const dnd::AttackRollModes unseen_attacker = dnd::AttackRollModesFor(
+      basic_attacker, dodging, 1, 0, false, true, false);
+  Expect(!unseen_attacker.disadvantage && unseen_attacker.advantage,
+         "dodge does not give disadvantage to an attacker the target cannot "
+         "see");
+  dodging.conditions = {dnd::Condition{"захвачен"}};
+  Expect(
+      !dnd::DodgeActive(dodging) &&
+          dnd::SaveRollModesFor(dodging, dnd::Ability::kDexterity).Net() == 0,
+      "dodge ends when speed is zero");
+  dodging.conditions = {dnd::Condition{std::string(dnd::kIncapacitated)}};
+  Expect(!dnd::DodgeActive(dodging),
+         "dodge ends while the character is incapacitated");
+
+  // Сервер: автопровал Ловкости у парализованного, вдохновение не тратится.
+  const dnd::GridMap map(8, 8);
+  const dnd::GameSnapshot snapshot{
+      .map = map,
+      .tokens =
+          {
+              dnd::Token{.id = 1,
+                         .name = "paralyzed",
+                         .owner = "dm",
+                         .hp = 50,
+                         .max_hp = 50,
+                         .save_bonus = 100,
+                         .conditions = {dnd::Condition{"парализован"}},
+                         .kind = dnd::TokenKind::kMonster,
+                         .cell = CellAt(1, 1)},
+              dnd::Token{.id = 2,
+                         .name = "nimble",
+                         .owner = "dm",
+                         .hp = 50,
+                         .max_hp = 50,
+                         .save_bonus = 100,
+                         .kind = dnd::TokenKind::kMonster,
+                         .cell = CellAt(2, 2)},
+          },
+      .next_token_id = 3,
+  };
+  dnd::GameServer server(snapshot, 6, 7);
+  Expect(
+      server.HandleCommand(dnd::SetInspiration{.id = 1, .on = true}, "", true)
+          .accepted,
+      "the DM grants inspiration to the paralyzed hero");
+  Expect(
+      server.HandleCommand(dnd::SpendInspiration{.id = 1}, "", true).accepted,
+      "inspiration is armed before the save");
+  Expect(server
+             .HandleCommand(dnd::SetAoe{.aoe =
+                                            dnd::AoeTemplate{
+                                                .shape = dnd::AoeShape::kCircle,
+                                                .origin = CellAt(1, 1),
+                                                .radius = 2,
+                                            }},
+                            "", true)
+             .accepted,
+         "the DM places an area template");
+  const dnd::CommandOutcome aoe = server.HandleCommand(
+      dnd::AoeDamage{.expression = "2d2", .save_dc = 15}, "", true);
+  Expect(aoe.accepted, "the DM damages the area");
+  const dnd::Token paralyzed = TokenOf(server.State(), 1);
+  const dnd::Token nimble = TokenOf(server.State(), 2);
+  Expect(paralyzed.hp < nimble.hp,
+         "the paralyzed token auto-fails the Dexterity save and takes full "
+         "damage");
+  Expect(paralyzed.inspiration_armed,
+         "an auto-failed save does not consume inspiration");
+  Expect(std::ranges::any_of(
+             aoe.events,
+             [](const dnd::Event& event) -> bool {
+               if (!std::holds_alternative<dnd::LogLineAdded>(event)) {
+                 return false;
+               }
+               const std::string& text =
+                   std::get<dnd::LogLineAdded>(event).line.text;
+               return text.find("автопровал («парализован»)") !=
+                      std::string::npos;
+             }),
+         "the auto-fail and its cause are written to the log");
+
+  // Уклонение даёт преимущество на спасброске Ловкости (область бьёт по
+  // области): в среднем бросок выше, чем обычный d20.
+  const dnd::GameSnapshot dodge_snapshot{
+      .map = map,
+      .tokens =
+          {
+              dnd::Token{.id = 1,
+                         .name = "dancer",
+                         .owner = "dm",
+                         .hp = 50,
+                         .max_hp = 50,
+                         .kind = dnd::TokenKind::kMonster,
+                         .cell = CellAt(1, 1),
+                         .dodging = true},
+              dnd::Token{.id = 2,
+                         .name = "bound",
+                         .owner = "dm",
+                         .hp = 50,
+                         .max_hp = 50,
+                         .save_bonus = 100,
+                         .conditions = {dnd::Condition{"опутан"}},
+                         .kind = dnd::TokenKind::kMonster,
+                         .cell = CellAt(2, 2)},
+          },
+      .next_token_id = 3,
+  };
+  dnd::GameServer dodge_server(dodge_snapshot, 6, 11);
+  (void)dodge_server.HandleCommand(
+      dnd::SetAoe{.aoe =
+                      dnd::AoeTemplate{
+                          .shape = dnd::AoeShape::kCircle,
+                          .origin = CellAt(1, 1),
+                          .radius = 2,
+                      }},
+      "", true);
+  bool saw_advantage = false;
+  bool saw_disadvantage = false;
+  int dancer_total = 0;
+  constexpr int trials = 200;
+  for (int i = 0; i < trials; ++i) {
+    const dnd::CommandOutcome outcome = dodge_server.HandleCommand(
+        dnd::AoeDamage{.expression = "1d2", .save_dc = 15}, "", true);
+    Expect(outcome.accepted, "the area command is accepted");
+    for (const dnd::Event& event : outcome.events) {
+      if (!std::holds_alternative<dnd::LogLineAdded>(event)) {
+        continue;
+      }
+      const std::string& text = std::get<dnd::LogLineAdded>(event).line.text;
+      if (text.starts_with("bound: ")) {
+        saw_disadvantage =
+            saw_disadvantage || text.find("с помехой") != std::string::npos;
+        continue;
+      }
+      if (text.starts_with("dancer: ")) {
+        saw_advantage =
+            saw_advantage || text.find("с преимуществом") != std::string::npos;
+        const std::size_t at = text.rfind(" = ");
+        if (at != std::string::npos) {
+          dancer_total += std::stoi(text.substr(at + 3));
+        }
+      }
+    }
+    (void)dodge_server.HandleCommand(dnd::HealToken{.id = 1, .amount = 50}, "",
+                                     true);
+    (void)dodge_server.HandleCommand(dnd::HealToken{.id = 2, .amount = 50}, "",
+                                     true);
+  }
+  Expect(saw_advantage && saw_disadvantage,
+         "dodge advantage and restrained disadvantage reach the log");
+  Expect(dancer_total > trials * 10 + 50,
+         "dodge raises the average Dexterity save");
+}
+
 }  // namespace
 
 auto RunConditionsTests() -> void {
@@ -1356,4 +1561,5 @@ auto RunConditionsTests() -> void {
   TestConcealmentAttacks();
   TestInitiativeConditions();
   TestHeroicInspiration();
+  TestSaveAutoFailAndDodge();
 }

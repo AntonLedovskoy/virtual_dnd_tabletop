@@ -105,6 +105,33 @@ inline constexpr std::size_t kMaxConditionNameBytes = 32;
 // Скорость в клетках с учётом состояний и истощения; может быть 0.
 [[nodiscard]] auto EffectiveSpeedCells(const Token& token) -> int;
 
+// Уклонение (Dodge, 2024) действует, пока токен дееспособен и его скорость
+// не 0: иначе преимущество на спасбросках Ловкости и помеха атакам по нему
+// теряются.
+[[nodiscard]] auto DodgeActive(const Token& token) -> bool;
+
+// Состояние, из-за которого спасбросок Силы или Ловкости проваливается
+// автоматически (2024): «парализован», «оглушён», «окаменел», «без
+// сознания» (в том числе на 0 HP). Пустая строка — автопровала нет.
+[[nodiscard]] auto AutoFailSaveCondition(const Token& token, Ability ability)
+    -> std::string_view;
+
+// Модификаторы спасброска по способности (2024): автопровал Силы и Ловкости,
+// преимущество уклонения на Ловкости, помеха «опутан» на Ловкости.
+// Преимущество и помеха гасятся.
+struct SaveRollModes {
+  bool auto_fail = false;
+  bool advantage = false;
+  bool disadvantage = false;
+
+  [[nodiscard]] auto Net() const -> int {
+    return (advantage ? 1 : 0) - (disadvantage ? 1 : 0);
+  }
+};
+
+[[nodiscard]] auto SaveRollModesFor(const Token& token, Ability ability)
+    -> SaveRollModes;
+
 // Помеха и преимущество одной атаки по состояниям 2024. Источники
 // складываются; если есть и то и другое, бросок идёт без модификатора.
 struct AttackRollModes {

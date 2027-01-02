@@ -257,18 +257,18 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
     }
   } else if (target != nullptr && !spell.damage.empty() && !spell.healing &&
              spell.save_dc > 0) {
-    std::uniform_int_distribution<int> d20(1, 20);
     const int cover_bonus =
         CoverBonus(CoverBetween(state_.Map(), cast_cell, target->cell));
-    const int roll =
-        InspiredRoll(
-            target->id, [&d20, this]() -> int { return d20(rng_); },
-            &outcome.events) +
-        SaveBonus(*target, spell.save_ability) + cover_bonus;
-    save_success = roll >= SpellSaveDc(*token);
-    dice_text << token->name << " сотворяет «" << spell.name << "»: спасбросок "
-              << roll << " против КС " << SpellSaveDc(*token)
-              << (save_success ? " — успех" : " — провал");
+    const SaveOutcome save =
+        RollSave(target->id, spell.save_ability, SpellSaveDc(*token),
+                 cover_bonus, "спасбросок", &outcome.events);
+    save_success = save.success;
+    dice_text << token->name << " сотворяет «" << spell.name
+              << "»: " << save.text;
+    if (cover_bonus > 0) {
+      dice_text << " (укрытие +" << cover_bonus << ")";
+    }
+    dice_text << (save_success ? " — успех" : " — провал");
   } else {
     dice_text << token->name << " сотворяет «" << spell.name << "»";
   }
@@ -317,7 +317,6 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
                            .origin = cast_cell,
                            .radius = spell.area_size_cells,
                            .width = spell.area_width_cells};
-    std::uniform_int_distribution<int> d20(1, 20);
     for (const Cell& cell : AoeCells(state_.Map(), area)) {
       for (const Token& victim : state_.Tokens()) {
         if (victim.cell != cell || victim.id == token->id) {
@@ -326,12 +325,10 @@ auto GameServer::HandleCastSpell(const CastSpell& command,
         (void)JoinEncounterIfNeeded(victim.id, outcome.events);
         const int cover_bonus =
             CoverBonus(CoverBetween(state_.Map(), cast_cell, cell));
-        const int roll =
-            InspiredRoll(
-                victim.id, [&d20, this]() -> int { return d20(rng_); },
-                &outcome.events) +
-            SaveBonus(victim, spell.save_ability) + cover_bonus;
-        const bool success = roll >= SpellSaveDc(*token);
+        const SaveOutcome save =
+            RollSave(victim.id, spell.save_ability, SpellSaveDc(*token),
+                     cover_bonus, "спасбросок", &outcome.events);
+        const bool success = save.success;
         DiceExpression expression;
         int amount = 0;
         if (ParseDiceExpression(spell.damage, expression)) {

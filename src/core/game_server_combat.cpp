@@ -212,14 +212,11 @@ auto GameServer::DamageAndLog(TokenId id, int amount, bool critical,
   // половины полученного урона, но не выше 30. Провал снимает состояние
   // «концентрация» (2024).
   const int dc = ConcentrationDc(dealt);
-  std::uniform_int_distribution<int> d20(1, 20);
-  const int roll =
-      InspiredRoll(
-          id, [&d20, this]() -> int { return d20(rng_); }, &events) +
-      SaveBonus(current, Ability::kConstitution);
+  const SaveOutcome save = RollSave(id, Ability::kConstitution, dc, 0,
+                                    "проверка концентрации", &events);
   std::ostringstream check;
-  check << name << ": проверка концентрации " << roll << " против " << dc;
-  if (roll < dc) {
+  check << name << ": " << save.text;
+  if (!save.success) {
     check << " — сорвана";
     if (std::optional<Token> without =
             state_.RemoveTokenCondition(id, kConcentration)) {
@@ -250,6 +247,53 @@ auto GameServer::InspiredRollDice(TokenId id, const DiceExpression& expression,
     events->emplace_back(TokenUpdated{.token = *cleared});
   }
   return second.total > first.total ? second : first;
+}
+
+auto GameServer::RollSave(TokenId id, Ability ability, int dc, int extra_bonus,
+                          std::string_view label, std::vector<Event>* events)
+    -> SaveOutcome {
+  SaveOutcome outcome;
+  const Token* token = FindToken(id);
+  if (token == nullptr) {
+    return outcome;
+  }
+  const SaveRollModes modes = SaveRollModesFor(*token, ability);
+  outcome.auto_fail = modes.auto_fail;
+  outcome.advantage = modes.advantage;
+  outcome.disadvantage = modes.disadvantage;
+  const std::string prefix(label);
+  if (outcome.auto_fail) {
+    // Автопровал: кубик не бросается, вдохновение героя не тратится.
+    outcome.text = prefix + " — автопровал («" +
+                   std::string(AutoFailSaveCondition(*token, ability)) +
+                   "») против КС " + std::to_string(dc);
+    return outcome;
+  }
+  const DiceExpression expression{
+      .count = 1,
+      .sides = 20,
+      .modifier = SaveBonus(*token, ability) + extra_bonus,
+      .advantage = outcome.advantage,
+      .disadvantage = outcome.disadvantage,
+  };
+  const DiceRollResult roll = InspiredRollDice(id, expression, events);
+  outcome.total = roll.total;
+  outcome.success = outcome.total >= dc;
+  std::ostringstream text;
+  text << prefix;
+  if (outcome.advantage) {
+    text << " с преимуществом";
+  } else if (outcome.disadvantage) {
+    text << " с помехой";
+  }
+  if (outcome.advantage || outcome.disadvantage) {
+    text << ": " << roll.breakdown << " = " << outcome.total;
+  } else {
+    text << " " << outcome.total;
+  }
+  text << " против КС " << dc;
+  outcome.text = text.str();
+  return outcome;
 }
 
 auto GameServer::HandleSetInspiration(const SetInspiration& command,
@@ -381,18 +425,14 @@ auto GameServer::TriggerHazards(TokenId id, std::uint8_t trigger,
   text << token->name << ": свойство клетки " << hazard->damage << " = "
        << damage;
   if (damage > 0 && hazard->save_dc > 0) {
-    std::uniform_int_distribution<int> d20(1, 20);
-    const int save_bonus = SaveBonus(*token, Ability::kDexterity);
-    const int save =
-        InspiredRoll(
-            id, [&d20, this]() -> int { return d20(rng_); }, &events) +
-        save_bonus;
-    const bool success = save >= hazard->save_dc;
+    const SaveOutcome save = RollSave(id, Ability::kDexterity, hazard->save_dc,
+                                      0, "спасбросок", &events);
+    const bool success = save.success;
     if (success && hazard->half_on_success) {
       damage /= 2;
     }
-    text << ", спасбросок " << save << " против " << hazard->save_dc
-         << (success ? " — успех" : " — провал") << ", " << damage << " урона";
+    text << ", " << save.text << (success ? " — успех" : " — провал") << ", "
+         << damage << " урона";
   }
   if (std::optional<Token> marked = state_.MarkHazardDone(id, index)) {
     events.emplace_back(TokenUpdated{.token = std::move(*marked)});

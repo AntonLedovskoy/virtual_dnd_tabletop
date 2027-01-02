@@ -1,8 +1,17 @@
 ---
 title: Журнал
 tags: [wiki]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
+
+## [2027-01-02] fix | Автопровал спасбросков и уклонение (последний пункт аудита 2024)
+
+- `src/core/conditions.h/.cpp`: `AutoFailSaveCondition(token, ability)` (парализован/оглушён/окаменел/без сознания или 0 HP — автопровал Силы и Ловкости), `SaveRollModesFor` (автопровал, преимущество уклонения на Ловкости, помеха «опутан» на Ловкости, гашение), `DodgeActive(token)` (дееспособен и скорость не 0); `AttackRollModesFor` теперь даёт помеху атак от уклонения только при `DodgeActive(target) && target_can_see_attacker`.
+- `src/core/game_server.h`/`game_server_combat.cpp`: `SaveOutcome` и `GameServer::RollSave(id, ability, dc, extra_bonus, label, events)` — единый путь серверных спасбросков через `SaveRollModesFor` и `InspiredRollDice`; при автопровале кубик не бросается, вдохновение не тратится, в логе «автопровал («…») против КС N».
+- Переведены все точки: скользкая клетка и течение (`game_server_movement.cpp`), опасности клетки и концентрация (`game_server_combat.cpp`), заклинание по цели и по области (`game_server_spell.cpp`), область `/aoe` (`game_server_rest_time.cpp`), спасбросок состояния в конце хода (`game_server_encounter.cpp`, теперь и с вдохновением). Свободные `/roll`, `/check`, `S`, `I` не тронуты; новых полей нет, версии форматов 39/51/26/10.
+- Тест `TestSaveAutoFailAndDodge` в `tests/core_tests_conditions.cpp`: юнит-проверки режимов, атаки с уклонением, серверный автопровал Ловкости у парализованного (вдохновение остаётся, строка лога), статистическое преимущество уклонения и помеха «опутан» в `/aoe`.
+- Проверка: `.\build.bat`, `ctest --test-dir .build/debug --output-on-failure` — 2/2, `.\build.bat -t -j 8` — без замечаний.
+- Документы: `PLAN.md` (пункт закрыт, «Порядок работ»), `AGENTS.md`, `README.md`, [[concepts/plan-audit-2024-11-26]] («Проход 02.01.2027»), [[index]].
 
 ## [2027-01-01] ingest | PLAN.md актуализирован: выполненное перенесено в вики
 

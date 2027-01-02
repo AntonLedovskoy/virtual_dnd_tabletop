@@ -1,6 +1,7 @@
 #include "core/conditions.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 
 #include "core/equipment.h"
@@ -166,6 +167,57 @@ auto EffectiveSpeedCells(const Token& token) -> int {
   return std::max(0, base);
 }
 
+auto DodgeActive(const Token& token) -> bool {
+  return token.dodging && !IsIncapacitated(token) &&
+         EffectiveSpeedCells(token) > 0;
+}
+
+auto AutoFailSaveCondition(const Token& token, Ability ability)
+    -> std::string_view {
+  if (ability != Ability::kStrength && ability != Ability::kDexterity) {
+    return {};
+  }
+  static constexpr std::array<std::string_view, 4> auto_fail_names{
+      "парализован",
+      "оглушён",
+      "окаменел",
+      kUnconscious,
+  };
+  for (const std::string_view name : auto_fail_names) {
+    if (HasCondition(token, name)) {
+      return name;
+    }
+  }
+  // Старые сцены и промежуточные состояния: 0 HP — это «без сознания».
+  if (token.hp <= 0) {
+    return kUnconscious;
+  }
+  return {};
+}
+
+auto SaveRollModesFor(const Token& token, Ability ability) -> SaveRollModes {
+  SaveRollModes modes;
+  if (!AutoFailSaveCondition(token, ability).empty()) {
+    modes.auto_fail = true;
+    return modes;
+  }
+  if (ability == Ability::kDexterity) {
+    // Уклонение: преимущество на спасбросках Ловкости до начала своего хода.
+    if (DodgeActive(token)) {
+      modes.advantage = true;
+    }
+    // «Опутан»: помеха на спасбросках Ловкости (SRD 5.2.1).
+    if (HasCondition(token, "опутан")) {
+      modes.disadvantage = true;
+    }
+    if (modes.advantage && modes.disadvantage) {
+      modes.advantage = false;
+      modes.disadvantage = false;
+    }
+  }
+  return modes;
+}
+
 auto AttackRollModesFor(const Token& attacker, const Token& target,
                         int distance_cells, int attack_range_cells,
                         bool threatened, bool can_see_target,
@@ -210,7 +262,9 @@ auto AttackRollModesFor(const Token& attacker, const Token& target,
       disadvantage();
     }
   }
-  if (target.dodging) {
+  // Уклонение: помеха атакам, пока цель видит атакующего и уклонение
+  // действует (дееспособна, скорость не 0).
+  if (DodgeActive(target) && target_can_see_attacker) {
     disadvantage();
   }
   // Сильное затемнение и тьма: цель не видна — помеха, атакующего не видно —

@@ -229,22 +229,17 @@ auto GameServer::HandleMove(const MoveToken& command, const std::string& actor,
       state_.Map().PropsAt(landed == nullptr ? command.target : landed->cell);
   if ((landing.flags & kCellSlippery) != 0 && landing.slippery_dc > 0 &&
       !prone && move_cost > std::max(1, EffectiveSpeedCells(*token) / 2)) {
-    std::uniform_int_distribution<int> d20(1, 20);
-    const int roll =
-        InspiredRoll(
-            command.id, [&d20, this]() -> int { return d20(rng_); },
-            &outcome.events) +
-        SaveBonus(*token, Ability::kDexterity);
-    const bool success = roll >= landing.slippery_dc;
+    const SaveOutcome save =
+        RollSave(command.id, Ability::kDexterity, landing.slippery_dc, 0,
+                 "проверка Ловкости", &outcome.events);
     outcome.events.emplace_back(LogLineAdded{
-        .line = LogLine{.author = AuthorName(actor),
-                        .text = token->name + ": проверка Ловкости " +
-                                std::to_string(roll) + " против " +
-                                std::to_string(landing.slippery_dc) +
-                                (success ? " — удержался" : " — сбит с ног"),
-                        .timestamp = CurrentTimeSeconds()},
+        .line =
+            LogLine{.author = AuthorName(actor),
+                    .text = token->name + ": " + save.text +
+                            (save.success ? " — удержался" : " — сбит с ног"),
+                    .timestamp = CurrentTimeSeconds()},
     });
-    if (!success) {
+    if (!save.success) {
       if (std::optional<Token> slipped = state_.AddTokenCondition(
               command.id, Condition(std::string(kProne)))) {
         outcome.events.emplace_back(TokenUpdated{.token = std::move(*slipped)});
@@ -271,12 +266,9 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
   }
   const std::string name = token->name;
   const int dc = CurrentDc(props.current_strength);
-  std::uniform_int_distribution<int> d20(1, 20);
-  const int roll =
-      InspiredRoll(
-          id, [&d20, this]() -> int { return d20(rng_); }, &events) +
-      SaveBonus(*token, Ability::kStrength);
-  if (roll >= dc) {
+  const SaveOutcome save = RollSave(id, Ability::kStrength, dc, 0,
+                                    "проверка Силы против течения", &events);
+  if (save.success) {
     return;
   }
   const Cell offset = CurrentDirectionOffset(props.current_dir);
@@ -311,8 +303,7 @@ auto GameServer::TryCurrent(TokenId id, const std::string& actor,
   }
   RecomputeFog();
   std::ostringstream text;
-  text << name << ": проверка Силы против течения " << roll << " против " << dc
-       << " — течение";
+  text << name << ": " << save.text << " — течение";
   if (shifted > 0) {
     text << " сдвинуло на " << shifted << " кл.";
   } else {

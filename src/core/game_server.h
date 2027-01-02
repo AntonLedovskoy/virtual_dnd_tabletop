@@ -28,6 +28,20 @@ struct CommandOutcome {
   std::vector<Event> events;
 };
 
+// Итог спасброска токена по способности: итог броска, результат и строка для
+// журнала (с КС и модификаторами состояний).
+struct SaveOutcome {
+  int total = 0;
+  bool success = false;
+  bool auto_fail = false;
+  bool advantage = false;
+  bool disadvantage = false;
+  // «спасбросок 19 против КС 15»,
+  // «спасбросок с преимуществом: 7, 15 → 15 + 4 = 19 против КС 15»,
+  // «спасбросок — автопровал («парализован») против КС 15».
+  std::string text;
+};
+
 // Авторитетная сессия: владеет миром, проверяет команды с учётом владения
 // токенами, бросает кубы и хранит срез видимости локального игрока.
 // Сетевая игра запускает тот же класс на хосте.
@@ -170,6 +184,13 @@ class GameServer {
                                       const DiceExpression& expression,
                                       std::vector<Event>* events)
       -> DiceRollResult;
+  // Спасбросок по способности с учётом состояний 2024 (SaveRollModesFor:
+  // автопровал Силы и Ловкости, преимущество уклонения, помеха «опутан») и
+  // вдохновения героя. extra_bonus — укрытие и прочие поправки. При
+  // автопровале кубик не бросается и вдохновение не тратится.
+  [[nodiscard]] auto RollSave(TokenId id, Ability ability, int dc,
+                              int extra_bonus, std::string_view label,
+                              std::vector<Event>* events) -> SaveOutcome;
   [[nodiscard]] auto HandleSetInspiration(const SetInspiration& command,
                                           bool can_control_all)
       -> CommandOutcome;
