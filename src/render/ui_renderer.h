@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -26,9 +27,32 @@ namespace dnd {
 
 class TextRenderer;
 class TextFieldCache;
+class AsiDraft;
 auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
                         const Token& token, const std::string& title,
                         const std::vector<std::string>& labels, std::size_t row)
+    -> void;
+[[nodiscard]] auto CharacterOptionAt(int width, int height, float line_height,
+                                     std::size_t selected, std::size_t count,
+                                     SDL_FPoint point)
+    -> std::optional<std::size_t>;
+
+struct AsiPanelLayout {
+  struct Row {
+    SDL_FRect bounds;
+    SDL_FRect minus;
+    SDL_FRect plus;
+  };
+  SDL_FRect bounds;
+  std::array<Row, kAbilityCount> rows;
+  SDL_FRect cancel;
+  SDL_FRect apply;
+};
+
+[[nodiscard]] auto ComputeAsiPanelLayout(int width, int height)
+    -> AsiPanelLayout;
+auto DrawAsiPanel(SDL_Renderer* renderer, TextRenderer* text,
+                  const Token& token, const AsiDraft& draft, int selected)
     -> void;
 
 // Геометрия левых панелей (карточка токена и список игроков): общая для

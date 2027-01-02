@@ -527,6 +527,10 @@ auto App::HandleEvent(SDL_Event event) -> void {
     if (event.type == SDL_EVENT_MOUSE_WHEEL && event.wheel.y != 0.0F) {
       CharacterKey(event.wheel.y > 0.0F ? SDLK_UP : SDLK_DOWN);
     }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+        event.button.button == SDL_BUTTON_LEFT) {
+      CharacterClick(event.button.x, event.button.y);
+    }
     if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
         event.type == SDL_EVENT_TEXT_INPUT ||
         event.type == SDL_EVENT_TEXT_EDITING ||

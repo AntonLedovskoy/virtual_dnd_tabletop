@@ -18,6 +18,14 @@ inline constexpr std::string_view kChoiceHint =
     "↑ ↓ — выбор   Enter — принять   Esc — отменить";
 inline constexpr std::string_view kChoiceSkill = "Навыки класса";
 inline constexpr std::string_view kChoiceAsi = "Повышения";
+inline constexpr std::string_view kAsiTitle = "Повышение характеристик";
+inline constexpr std::string_view kAsiRemaining = "Осталось очков";
+inline constexpr std::string_view kAsiApply = "Применить";
+inline constexpr std::string_view kAsiCancel = "Отмена";
+inline constexpr std::string_view kAsiMinus = "−";
+inline constexpr std::string_view kAsiPlus = "+";
+inline constexpr std::string_view kAsiHint =
+    "↑ ↓ — выбор   ← → — очки   Enter — применить   Esc — отменить";
 inline constexpr std::string_view kChoiceNone = "Нет доступных вариантов";
 inline constexpr std::string_view kChoiceCreate = "Новый персонаж";
 inline constexpr std::string_view kChoiceInvalid = "Выбор недоступен";

@@ -138,6 +138,8 @@ struct CharacterPanel {
   std::vector<std::string> labels;
   std::vector<CharacterChoice> options;
   std::size_t row = 0;
+  std::optional<AsiDraft> asi;
+  int asi_row = 0;
   std::string title;
 };
 struct SheetState {
@@ -432,6 +434,8 @@ class App {
       -> void;
   auto BuildCharacterRows() -> void;
   auto CharacterKey(SDL_Keycode key) -> void;
+  auto CharacterClick(float x, float y) -> void;
+  auto ConfirmCharacterChoice(const CharacterChoice& choice) -> void;
   auto DrawActiveSheet() -> void;
   auto LoadSheetFields(const Token& token) -> void;
   // Переносит поле листа в TextFieldState с валидатором AcceptSheetCandidate:

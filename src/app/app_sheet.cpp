@@ -394,6 +394,9 @@ auto App::BuildCharacterRows() -> void {
     }
     return;
   }
+  if (CanAllocateAsi(token)) {
+    add(std::string(strings::kAsiTitle), {.action = "/asi"});
+  }
   if (entry != nullptr) {
     for (const auto& child : entry->subclasses) {
       offer(strings::kChoiceSubclass, "/subclass", child.id, child.name);
@@ -402,29 +405,40 @@ auto App::BuildCharacterRows() -> void {
   for (const auto& [id, feat] : origins.feats) {
     offer(strings::kChoiceFeat, "/feat", id, feat.effects.name);
   }
-  if (AsiPending(token) > 0) {
-    for (int i = 0; i < kAbilityCount; ++i) {
-      for (int j = i; j < kAbilityCount; ++j) {
-        Token copy = token;
-        const auto first = static_cast<Ability>(i);
-        const auto second = static_cast<Ability>(j);
-        if (SpendAsi(copy, first, second)) {
-          std::string const label =
-              std::string(AbilityName(first)) +
-              (i == j ? " +2"
-                      : " +1   " + std::string(AbilityName(second)) + " +1");
-          add(label,
-              {.action = "/asi", .id = std::to_string(i) + std::to_string(j)});
-        }
-      }
-    }
-  }
 }
 
 auto App::CharacterKey(SDL_Keycode key) -> void {
   auto& panel = character_;
+  if (panel.asi) {
+    if (key == SDLK_ESCAPE) {
+      panel.asi.reset();
+      return;
+    }
+    if (key == SDLK_UP || key == SDLK_DOWN) {
+      panel.asi_row =
+          (panel.asi_row + (key == SDLK_UP ? kAbilityCount - 1 : 1)) %
+          kAbilityCount;
+      return;
+    }
+    const auto ability = static_cast<Ability>(panel.asi_row);
+    if (key == SDLK_LEFT || key == SDLK_MINUS || key == SDLK_KP_MINUS) {
+      panel.asi->Decrease(ability);
+      return;
+    }
+    if (key == SDLK_RIGHT || key == SDLK_PLUS || key == SDLK_KP_PLUS) {
+      panel.asi->Increase(panel.draft.abilities, ability);
+      return;
+    }
+    if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+      if (const auto choice = panel.asi->Choice()) {
+        ConfirmCharacterChoice(*choice);
+      }
+      return;
+    }
+  }
   if (key == SDLK_ESCAPE || key == SDLK_F6 || key == SDLK_PAGEUP ||
       key == SDLK_PAGEDOWN) {
+    panel.asi.reset();
     panel.active = false;
     if (sheet_state_.active_ && (key == SDLK_PAGEUP || key == SDLK_PAGEDOWN)) {
       SelectSheetField(key == SDLK_PAGEUP ? SheetField::kSpellSlots
@@ -444,6 +458,11 @@ auto App::CharacterKey(SDL_Keycode key) -> void {
     return;
   }
   auto choice = panel.options[panel.row];
+  if (choice.action == "/asi") {
+    panel.asi.emplace();
+    panel.asi_row = 0;
+    return;
+  }
   auto& draft = panel.draft;
   const auto& classes = server_.Classes();
   const auto& origins = server_.Origins();
@@ -486,6 +505,53 @@ auto App::CharacterKey(SDL_Keycode key) -> void {
     BuildCharacterRows();
     return;
   }
+  ConfirmCharacterChoice(choice);
+}
+
+auto App::CharacterClick(float x, float y) -> void {
+  int width = 0;
+  int height = 0;
+  if (text_ == nullptr || !RenderSize(renderer_, width, height)) {
+    return;
+  }
+  auto& panel = character_;
+  if (!panel.asi) {
+    if (const auto row =
+            CharacterOptionAt(width, height, text_->LineHeight(), panel.row,
+                              panel.options.size(), {x, y})) {
+      panel.row = *row;
+      CharacterKey(SDLK_RETURN);
+    }
+    return;
+  }
+  const auto layout = ComputeAsiPanelLayout(width, height);
+  const SDL_FPoint point{x, y};
+  if (SDL_PointInRectFloat(&point, &layout.apply)) {
+    CharacterKey(SDLK_RETURN);
+  } else if (SDL_PointInRectFloat(&point, &layout.cancel)) {
+    CharacterKey(SDLK_ESCAPE);
+  } else {
+    for (int i = 0; i < kAbilityCount; ++i) {
+      const auto& row = layout.rows.at(static_cast<std::size_t>(i));
+      if (SDL_PointInRectFloat(&point, &row.bounds)) {
+        panel.asi_row = i;
+        if (SDL_PointInRectFloat(&point, &row.minus)) {
+          CharacterKey(SDLK_LEFT);
+        } else if (SDL_PointInRectFloat(&point, &row.plus)) {
+          CharacterKey(SDLK_RIGHT);
+        }
+        return;
+      }
+    }
+  }
+}
+
+auto App::ConfirmCharacterChoice(const CharacterChoice& choice) -> void {
+  auto& panel = character_;
+  const auto& draft = panel.draft;
+  const auto& classes = server_.Classes();
+  const auto& origins = server_.Origins();
+  panel.asi.reset();
   panel.active = false;
   if (panel.creating) {
     if (in_editor_) {
@@ -527,8 +593,13 @@ auto App::CharacterKey(SDL_Keycode key) -> void {
 
 auto App::DrawActiveSheet() -> void {
   if (character_.active) {
-    DrawCharacterPanel(renderer_, text_.get(), character_.draft,
-                       character_.title, character_.labels, character_.row);
+    if (character_.asi) {
+      DrawAsiPanel(renderer_, text_.get(), character_.draft, *character_.asi,
+                   character_.asi_row);
+    } else {
+      DrawCharacterPanel(renderer_, text_.get(), character_.draft,
+                         character_.title, character_.labels, character_.row);
+    }
     return;
   }
   if (!sheet_state_.active_) {

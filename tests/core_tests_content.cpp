@@ -609,6 +609,70 @@ auto TestAsiBudget() -> void {
   }
 }
 
+auto TestAsiDraft() -> void {
+  using dnd::Ability;
+  const dnd::Token hero{
+      .id = 1,
+      .xp = dnd::XpForLevel(6),
+      .kind = dnd::TokenKind::kPlayer,
+      .abilities =
+          {
+              .strength = 18,
+              .dexterity = 19,
+              .constitution = 20,
+              .intelligence = 30,
+          },
+      .class_name = "Воин",
+  };
+  dnd::GameServer server({.tokens = {hero}}, 6);
+  const auto token = server.Snapshot().tokens.front();
+  const auto& scores = token.abilities;
+  dnd::AsiDraft draft;
+  draft.Decrease(Ability::kStrength);
+  Expect(dnd::CanAllocateAsi(token) && draft.Remaining() == 2 &&
+             !draft.Choice() &&
+             !draft.CanIncrease(scores, Ability::kConstitution) &&
+             !draft.CanIncrease(scores, Ability::kIntelligence),
+         "Два очка на одно повышение, включая случай со значениями от 20");
+  draft.Increase(scores, Ability::kDexterity);
+  draft.Increase(scores, Ability::kDexterity);
+  Expect(draft.Bonus(Ability::kDexterity) == 1 && draft.Remaining() == 1 &&
+             !draft.Choice(),
+         "Значение 19 принимает одно очко, неполное повышение недоступно");
+  draft.Increase(scores, Ability::kStrength);
+  draft.Increase(scores, Ability::kWisdom);
+  const auto split = draft.Choice();
+  Expect(split && split->id == "10" && draft.Bonus(Ability::kWisdom) == 0,
+         "Два разных значения и запрет третьего очка");
+  draft.Decrease(Ability::kDexterity);
+  Expect(!draft.Choice() && draft.Remaining() == 1,
+         "Возврат очка снова блокирует подтверждение");
+  draft.Increase(scores, Ability::kStrength);
+  const auto same = draft.Choice();
+  Expect(same && same->id == "00" && scores.strength == 18 &&
+             server
+                 .HandleCommand(
+                     dnd::Say{
+                         .text = "/choose 1 " + same->action + " " + same->id,
+                     },
+                     "DM", true)
+                 .accepted,
+         "Два очка в одну характеристику применяются существующей командой");
+  auto updated = server.Snapshot().tokens.front();
+  Expect(updated.abilities.strength == 20 && dnd::AsiPending(updated) == 1,
+         "Сервер применяет повышение и списывает один выбор");
+  updated.abilities = {
+      .strength = 20,
+      .dexterity = 19,
+      .constitution = 20,
+      .intelligence = 30,
+      .wisdom = 20,
+      .charisma = 20,
+  };
+  Expect(!dnd::CanAllocateAsi(updated),
+         "Повышение недоступно, если можно распределить только одно очко");
+}
+
 auto TestContentLibrary() -> void {
   const std::filesystem::path directory =
       std::filesystem::temp_directory_path() / "dnd_core_tests_content";
@@ -751,6 +815,7 @@ auto RunContentTests() -> void {
   TestLevelHpByClass();
   TestFeatures();
   TestAsiBudget();
+  TestAsiDraft();
   TestContentLibrary();
   TestTokenFromTemplate();
 }

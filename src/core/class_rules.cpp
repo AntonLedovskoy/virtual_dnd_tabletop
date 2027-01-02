@@ -152,6 +152,58 @@ auto ChooseBackground(Token& token, const OriginCatalog& catalog,
   return true;
 }
 
+auto AsiDraft::Remaining() const -> int {
+  return kAsiPoints - static_cast<int>(points_.size());
+}
+
+auto AsiDraft::Bonus(Ability ability) const -> int {
+  return static_cast<int>(std::ranges::count(points_, ability));
+}
+
+auto AsiDraft::CanIncrease(const AbilityScores& scores, Ability ability) const
+    -> bool {
+  return Remaining() > 0 &&
+         AbilityScore(scores, ability) + Bonus(ability) < kAsiScoreLimit;
+}
+
+auto AsiDraft::Increase(const AbilityScores& scores, Ability ability) -> void {
+  if (CanIncrease(scores, ability)) {
+    points_.push_back(ability);
+  }
+}
+
+auto AsiDraft::Decrease(Ability ability) -> void {
+  const auto point = std::ranges::find(points_, ability);
+  if (point != points_.end()) {
+    points_.erase(point);
+  }
+}
+
+auto AsiDraft::Choice() const -> std::optional<CharacterChoice> {
+  if (Remaining() != 0) {
+    return std::nullopt;
+  }
+  return CharacterChoice{
+      .action = "/asi",
+      .id = std::to_string(static_cast<int>(points_[0])) +
+            std::to_string(static_cast<int>(points_[1])),
+  };
+}
+
+auto CanAllocateAsi(const Token& token) -> bool {
+  if (token.kind != TokenKind::kPlayer || token.ClassLevel() == 0 ||
+      AsiPending(token) == 0) {
+    return false;
+  }
+  int capacity = 0;
+  for (int i = 0; i < kAbilityCount; ++i) {
+    const auto ability = static_cast<Ability>(i);
+    capacity +=
+        std::max(0, kAsiScoreLimit - AbilityScore(token.abilities, ability));
+  }
+  return capacity >= kAsiPoints;
+}
+
 auto SpendAsi(Token& token, Ability first, Ability second) -> bool {
   if (token.kind != TokenKind::kPlayer || token.ClassLevel() == 0 ||
       AsiPending(token) == 0) {
@@ -165,7 +217,7 @@ auto SpendAsi(Token& token, Ability first, Ability second) -> bool {
     }
     ++effects.ability_bonuses[index];
   }
-  if (!GrantEffects(token, effects, 20)) {
+  if (!GrantEffects(token, effects, kAsiScoreLimit)) {
     return false;
   }
   ++token.asi_taken;

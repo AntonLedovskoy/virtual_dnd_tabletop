@@ -25,6 +25,7 @@
 #include "core/snapshot.h"
 #include "core/spell.h"
 #include "core/units.h"
+#include "render/button.h"
 #include "render/shape_renderer.h"
 #include "render/text_field.h"
 #include "render/text_renderer.h"
@@ -33,6 +34,52 @@
 namespace dnd {
 
 #include "render/ui_common.h"
+
+namespace {
+constexpr float kAsiPanelHeight = 444.0F;
+constexpr float kAsiRowStep = 44.0F;
+constexpr float kAsiRowHeight = 38.0F;
+constexpr float kAsiStepButtonWidth = 40.0F;
+
+struct CharacterListLayout {
+  float top;
+  float bottom;
+  float step;
+  std::size_t first;
+  std::size_t capacity;
+};
+
+auto ComputeCharacterList(const SheetPanelLayout& panel, float line_height,
+                          std::size_t selected) -> CharacterListLayout {
+  const float step = line_height + 6.0F;
+  const float top = panel.y + 24.0F + (5.0F * step);
+  const float bottom = panel.y + panel.height - step - 10.0F;
+  const auto capacity = static_cast<std::size_t>(
+      std::max(1.0F, std::floor((bottom - top) / step)));
+  const auto first = selected >= capacity ? selected - capacity + 1 : 0;
+  return {top, bottom, step, first, capacity};
+}
+}  // namespace
+
+auto CharacterOptionAt(int width, int height, float line_height,
+                       std::size_t selected, std::size_t count,
+                       SDL_FPoint point) -> std::optional<std::size_t> {
+  const auto panel = ComputeSheetPanelLayout(static_cast<float>(width),
+                                             static_cast<float>(height), 0.0F);
+  const auto list = ComputeCharacterList(panel, line_height, selected);
+  for (auto i = list.first; i < count && i < list.first + list.capacity; ++i) {
+    const SDL_FRect row{
+        panel.left - 6.0F,
+        list.top + (static_cast<float>(i - list.first) * list.step) - 2.0F,
+        panel.content_width + 12.0F,
+        list.step - 1.0F,
+    };
+    if (SDL_PointInRectFloat(&point, &row)) {
+      return i;
+    }
+  }
+  return std::nullopt;
+}
 
 auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
                         const Token& token, const std::string& title,
@@ -47,9 +94,9 @@ auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
                                               static_cast<float>(h), 0.0F);
   const float x = layout.left;
   const float width = layout.content_width;
-  const float step = text->LineHeight() + 6.0F;
+  const auto list = ComputeCharacterList(layout, text->LineHeight(), row);
+  const float step = list.step;
   float y = layout.y + 16.0F;
-  const float bottom = layout.y + layout.height - step - 10.0F;
   DrawPanelBox(renderer, {layout.x, layout.y, layout.width, layout.height},
                kModalBackground, kPanelBorder);
   const auto line = [&](const std::string& value, SDL_Color color) -> void {
@@ -77,13 +124,12 @@ auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
        kHintText);
   y += 8.0F;
   line(title, kAuthorText);
-  const auto count =
-      static_cast<std::size_t>(std::max(1.0F, std::floor((bottom - y) / step)));
-  const auto first = row >= count ? row - count + 1 : 0;
+  y = list.top;
   if (labels.empty()) {
     line(std::string(strings::kChoiceNone), kHintText);
   }
-  for (auto i = first; i < labels.size() && i < first + count; ++i) {
+  for (auto i = list.first; i < labels.size() && i < list.first + list.capacity;
+       ++i) {
     if (i == row) {
       DrawPanelBox(renderer, {x - 6.0F, y - 2.0F, width + 12.0F, step - 1.0F},
                    SDL_Color{47, 66, 85, 255}, kPanelBorder);
@@ -94,8 +140,87 @@ auto DrawCharacterPanel(SDL_Renderer* renderer, TextRenderer* text,
   text->Draw(std::string(strings::kChoiceHint) + "    " +
                  std::to_string(labels.empty() ? 0 : row + 1) + "/" +
                  std::to_string(labels.size()),
-             x, bottom, kHintText, width);
+             x, list.bottom, kHintText, width);
 }
+
+auto ComputeAsiPanelLayout(int width, int height) -> AsiPanelLayout {
+  const auto sheet = ComputeSheetPanelLayout(static_cast<float>(width),
+                                             static_cast<float>(height), 0.0F);
+  const float y = (static_cast<float>(height) - kAsiPanelHeight) / 2.0F;
+  const float right = sheet.left + sheet.content_width;
+  AsiPanelLayout layout{
+      .bounds = {sheet.x, y, sheet.width, kAsiPanelHeight},
+      .rows = {},
+      .cancel = {sheet.left, y + 355.0F, 112.0F, kAsiRowHeight},
+      .apply = {right - 144.0F, y + 355.0F, 144.0F, kAsiRowHeight},
+  };
+  for (std::size_t i = 0; i < layout.rows.size(); ++i) {
+    const float top = y + 80.0F + (static_cast<float>(i) * kAsiRowStep);
+    layout.rows[i] = {
+        .bounds = {sheet.left, top, sheet.content_width, kAsiRowHeight},
+        .minus = {right - 96.0F, top, kAsiStepButtonWidth, kAsiRowHeight},
+        .plus =
+            {
+                right - kAsiStepButtonWidth,
+                top,
+                kAsiStepButtonWidth,
+                kAsiRowHeight,
+            },
+    };
+  }
+  return layout;
+}
+
+auto DrawAsiPanel(SDL_Renderer* renderer, TextRenderer* text,
+                  const Token& token, const AsiDraft& draft, int selected)
+    -> void {
+  int width = 0;
+  int height = 0;
+  if (text == nullptr || !RenderSize(renderer, width, height)) {
+    return;
+  }
+  const auto layout = ComputeAsiPanelLayout(width, height);
+  const float x = layout.rows.front().bounds.x;
+  const float content_width = layout.rows.front().bounds.w;
+  const float y = layout.bounds.y;
+  DrawPanelBox(renderer, layout.bounds, kModalBackground, kPanelBorder);
+  text->Draw(strings::kAsiTitle, x, y + 16.0F, kAuthorText, content_width);
+  text->Draw(std::string(strings::kAsiRemaining) + "  " +
+                 std::to_string(draft.Remaining()) + " / " +
+                 std::to_string(kAsiPoints),
+             x, y + 45.0F, kHintText, content_width);
+  for (int i = 0; i < kAbilityCount; ++i) {
+    const auto ability = static_cast<Ability>(i);
+    const auto& row = layout.rows.at(static_cast<std::size_t>(i));
+    const int score = AbilityScore(token.abilities, ability);
+    const int bonus = draft.Bonus(ability);
+    if (i == selected) {
+      DrawPanelBox(renderer, row.bounds, SDL_Color{47, 66, 85, 255},
+                   kPanelBorder);
+    }
+    const float top = row.bounds.y + ((row.bounds.h - text->LineHeight()) / 2);
+    text->Draw(AbilityName(ability), x + 10.0F, top, kLogText, 230.0F);
+    std::string value = std::to_string(score);
+    if (bonus > 0) {
+      value += " → " + std::to_string(score + bonus);
+    }
+    text->Draw(value, row.minus.x - 100.0F, top,
+               bonus > 0 ? kAuthorText : kLogText, 94.0F);
+    DrawButton(renderer, text, row.minus, strings::kAsiMinus,
+               bonus > 0 ? ButtonVisual::kIdle : ButtonVisual::kDisabled);
+    DrawButton(renderer, text, row.plus, strings::kAsiPlus,
+               draft.CanIncrease(token.abilities, ability)
+                   ? ButtonVisual::kIdle
+                   : ButtonVisual::kDisabled);
+  }
+  DrawButton(renderer, text, layout.cancel, strings::kAsiCancel,
+             ButtonVisual::kIdle);
+  DrawButton(
+      renderer, text, layout.apply, strings::kAsiApply,
+      draft.Remaining() == 0 ? ButtonVisual::kIdle : ButtonVisual::kDisabled);
+  text->Draw(strings::kAsiHint, x, y + 410.0F, kHintText, content_width);
+}
+
 namespace {
 // Поле листа рисуется общим виджетом поля ввода: активное — с кареткой,
 // выделением и прокруткой, неактивное — только показом значения; под курсором

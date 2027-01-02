@@ -10,6 +10,25 @@ struct CharacterChoice {
   std::string species;
   std::string background;
 };
+
+inline constexpr int kAsiPoints = 2;
+inline constexpr int kAsiScoreLimit = 20;
+
+class AsiDraft {
+ public:
+  [[nodiscard]] auto Remaining() const -> int;
+  [[nodiscard]] auto Bonus(Ability ability) const -> int;
+  [[nodiscard]] auto CanIncrease(const AbilityScores& scores,
+                                 Ability ability) const -> bool;
+  auto Increase(const AbilityScores& scores, Ability ability) -> void;
+  auto Decrease(Ability ability) -> void;
+  [[nodiscard]] auto Choice() const -> std::optional<CharacterChoice>;
+
+ private:
+  std::vector<Ability> points_;
+};
+
+[[nodiscard]] auto CanAllocateAsi(const Token& token) -> bool;
 [[nodiscard]] auto ApplyChoice(Token& token, const CharacterChoice& choice,
                                const std::vector<ClassTemplate>& classes,
                                const OriginCatalog& origins) -> bool;
