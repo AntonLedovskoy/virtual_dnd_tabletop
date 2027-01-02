@@ -20,11 +20,11 @@ namespace {
 constexpr std::string_view kExpectedGoldenMove =
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 constexpr std::string_view kExpectedGoldenAddToken =
-    "9ee6d94607b63d4d67f15c9b2ae6066167013656d72bb56bab239540025141b8";
+    "5b48b8a55ce99be9f01ffd7568a9d407fb087772fbda02b872e56beb0614def1";
 constexpr std::string_view kExpectedGoldenSetHp =
-    "a901d9dabf1e8d7de8c12104e00820060415b2d5500af88810594c35ceb812ef";
+    "72b413f3b43b2450c08fb67587a74534549708169cd280948dd67e4378d46072";
 constexpr std::string_view kExpectedGoldenSnapshot =
-    "0a3c42eea4b10f4be4f9bf121c4470ef5b3425562f526b751f6ec41f392ca719";
+    "196cd9b96f74347fc66754f3a29fb1e8813d9892e9de118815ebd7f92cc2f62e";
 
 auto GoldenDigest(const std::vector<std::uint8_t>& bytes) -> std::string {
   return HexDigest(dnd::Sha256(std::span<const std::uint8_t>(bytes)));

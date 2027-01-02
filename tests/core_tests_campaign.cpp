@@ -483,7 +483,21 @@ auto TestPartySceneDelete() -> void {
 // Файл партии: DNDO, строгий декодер, атомарная запись.
 
 auto TestOverlayRoundtrip() -> void {
-  const dnd::GameSnapshot plain{.map = dnd::GridMap(3, 3), .next_token_id = 1};
+  const dnd::GameSnapshot plain{
+      .map = dnd::GridMap(3, 3),
+      .tokens = {{.id = 1, .name = "Герой", .class_name = "Воин"}},
+      .next_token_id = 2,
+  };
+  auto base = dnd::MakeCampaign(plain, "Шаблон");
+  const auto with_class = dnd::CampaignFingerprint(base);
+  base.scenes.front().snapshot.tokens.front().class_name.clear();
+  std::uint64_t previous = 14695981039346656037ULL;
+  for (const auto byte : dnd::EncodeCampaignAs(base, 26)) {
+    previous ^= byte;
+    previous *= 1099511628211ULL;
+  }
+  Expect(dnd::CampaignFingerprint(base) == previous && with_class != previous,
+         "Пустые поля сохраняют отпечаток версии 26, выбор класса меняет его");
   dnd::Overlay overlay;
   overlay.campaign_fingerprint = 0x123456789ABCDEF0ULL;
   const dnd::SceneId added = dnd::NextOverlaySceneId(overlay);
@@ -507,6 +521,18 @@ auto TestOverlayRoundtrip() -> void {
   Expect(dnd::OverlayPath(std::filesystem::path("campaign.dndcamp")) ==
              std::filesystem::path("campaign.dndoverlay"),
          "the party file sits next to the campaign with its own extension");
+  for (const auto version : {10U, 11U}) {
+    WriteVersionedFile(path, overlay_magic, version,
+                       dnd::EncodeOverlayAs(overlay, version));
+    const auto restored = dnd::ReadOverlay(path);
+    const auto* scene =
+        restored ? dnd::FindOverlayScene(*restored, added) : nullptr;
+    Expect(scene != nullptr && scene->snapshot &&
+               scene->snapshot->tokens.size() == 1 &&
+               scene->snapshot->tokens.front().class_name ==
+                   (version >= 11 ? "Воин" : ""),
+           "Класс в версии оверлея");
+  }
   WriteVersionedFile(path, overlay_magic, dnd::kOverlayVersion, payload);
   const std::optional<dnd::Overlay> loaded = dnd::ReadOverlay(path);
   Expect(loaded.has_value(), "an overlay reads back");

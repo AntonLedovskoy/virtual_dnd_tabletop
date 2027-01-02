@@ -1,5 +1,6 @@
 #include "core/overlay_io.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -76,10 +77,13 @@ auto IsOverlayWritable(const Overlay& overlay) -> bool {
 }
 
 // Снимки партии версии 1 писались форматом сохранения 30, дальше по одной
-// версии: 7 — 36, 8 — 37, 9 — 38, 10 — текущий снимок (39).
+// версии: 7 — 36, 8 — 37, 9 — 38, 10 — 39, 11 — текущий снимок (40).
 auto OverlaySnapshotFormat(std::uint32_t overlay_version) -> SnapshotFormat {
-  if (overlay_version >= 10) {
+  if (overlay_version >= 11) {
     return SaveSnapshotFormat(kSaveVersion);
+  }
+  if (overlay_version >= 10) {
+    return SaveSnapshotFormat(39);
   }
   if (overlay_version >= 9) {
     return SaveSnapshotFormat(38);
@@ -297,8 +301,21 @@ auto EncodeOverlayAs(const Overlay& overlay, std::uint32_t overlay_version)
 }
 
 auto CampaignFingerprint(const Campaign& campaign) -> std::uint64_t {
-  const std::vector<std::uint8_t> bytes =
-      EncodeCampaignAs(campaign, kCampaignVersion);
+  // Не требуем подтверждения для прежнего шаблона только из-за пустых
+  // полей персонажа в версии 27. Любой выбор уже входит в отпечаток.
+  const auto has_character = [](const Token& token) -> bool {
+    return !token.class_name.empty() || !token.subclass_name.empty() ||
+           !token.background_name.empty() ||
+           token.species != SpeciesProfile{} || !token.feats.empty() ||
+           token.asi_taken != 0 || token.features != 0;
+  };
+  const bool legacy =
+      kCampaignVersion == 27 &&
+      std::ranges::none_of(campaign.scenes, [&](const Scene& scene) -> bool {
+        return std::ranges::any_of(scene.snapshot.tokens, has_character);
+      });
+  const auto bytes =
+      EncodeCampaignAs(campaign, legacy ? 26U : kCampaignVersion);
   std::uint64_t hash = 14695981039346656037ULL;
   for (const std::uint8_t byte : bytes) {
     hash ^= byte;

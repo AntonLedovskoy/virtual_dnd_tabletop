@@ -18,7 +18,7 @@ constexpr std::uint32_t kMaxPayload = 64U * 1024U * 1024U;
 // свойства клеток и палитра урона — 31, свет и зрение — 32, HP по костям — 33,
 // проверки способностей и скрытность — 34, источник состояния — 35,
 // характеристики и владения спасбросками — 36, снаряжение — 37, книга
-// заклинаний — 38, «Вдохновение героя» — 39.
+// заклинаний — 38, «Вдохновение героя» — 39, классы — 40.
 constexpr std::uint32_t kTurnEconomySaveVersion = 28;
 constexpr std::uint32_t kDamageProfileSaveVersion = 29;
 constexpr std::uint32_t kGameClockSaveVersion = 30;
@@ -31,6 +31,7 @@ constexpr std::uint32_t kAbilitiesSaveVersion = 36;
 constexpr std::uint32_t kEquipmentSaveVersion = 37;
 constexpr std::uint32_t kSpellsSaveVersion = 38;
 constexpr std::uint32_t kInspirationSaveVersion = 39;
+constexpr std::uint32_t kClassesSaveVersion = 40;
 
 auto ReadU32(std::istream& in, std::uint32_t& value) -> bool {
   std::uint32_t result = 0;
@@ -68,6 +69,7 @@ auto SaveSnapshotFormat(std::uint32_t save_version) -> SnapshotFormat {
       .has_equipment = save_version >= kEquipmentSaveVersion,
       .has_spells = save_version >= kSpellsSaveVersion,
       .has_inspiration = save_version >= kInspirationSaveVersion,
+      .has_classes = save_version >= kClassesSaveVersion,
   };
 }
 

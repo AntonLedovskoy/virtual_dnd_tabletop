@@ -412,6 +412,7 @@ auto TestReadsPreviousVersions() -> void {
                   .loading_used = true,
                   .heroic_inspiration = true,
                   .inspiration_armed = true,
+                  .class_name = "Воин",
               },
           },
       .next_token_id = 2,
@@ -510,6 +511,8 @@ auto TestReadsPreviousVersions() -> void {
                token.equip_used == (version >= 37) &&
                token.loading_used == (version >= 37),
            "inventory and ammo appear with their version");
+    Expect(token.class_name == (version >= 40 ? "Воин" : ""),
+           "Класс в версии сохранения");
     Expect(token.heroic_inspiration == (version >= 39) &&
                token.inspiration_armed == (version >= 39),
            "heroic inspiration appears with its version");
@@ -548,6 +551,8 @@ auto TestReadsPreviousVersions() -> void {
     Expect(
         token.conditions.size() == 1 && token.conditions.front().save_dc == 12,
         "condition КС survives previous campaign versions");
+    Expect(token.class_name == (version >= 27 ? "Воин" : ""),
+           "Класс в версии кампании");
     Expect(token.conditions.front().source_id == (version >= 22 ? 2U : 0U),
            "the campaign condition source appears with its version");
     Expect(token.conditions.front().save_ability ==
@@ -739,7 +744,7 @@ auto TestDamagedPayloads() -> void {
 }
 
 constexpr std::string_view kExpectedGoldenSnapshot =
-    "9babec3f5d82183afe4892c52a5ffb53401d0e348a70c4a4ede08f3bd5294f6b";
+    "e5fb77016e3f5f19fb8f4ae5e69d352611b08d70256e5f86499eb2c222c18885";
 constexpr std::string_view kExpectedGoldenCommandMove =
     "3654188b82a7143ee5abbc0ea9c78067447ded813f479d8ca3eb15cb10a6a532";
 constexpr std::string_view kExpectedGoldenCommandSay =
@@ -764,6 +769,58 @@ auto GoldenCheck(std::string_view name, const std::vector<std::uint8_t>& bytes,
       ++g_failures;
     }
   }
+}
+
+auto TestCharacterSnapshot() -> void {
+  dnd::GameSnapshot snapshot{.map = dnd::GridMap(3, 3), .next_token_id = 2};
+  auto& token = snapshot.tokens.emplace_back();
+  token.id = 1;
+  token.name = "Герой";
+  token.xp = dnd::XpForLevel(5);
+  Expect(token.ClassLevel() == 0, "У персонажа без класса нет уровня класса");
+  token.class_name = "Воин";
+  token.subclass_name = "Чемпион";
+  token.background_name = "Солдат";
+  token.species = {
+      .name = "Гном",
+      .size = dnd::CreatureSize::kSmall,
+      .speed = 6,
+      .darkvision_cells = 12,
+      .resist = 2,
+      .vulnerable = 4,
+      .immune = 8,
+  };
+  token.feats.resize(dnd::kMaxFeats, dnd::FeatProfile{
+                                         .name = "Черта",
+                                         .skills = 1,
+                                         .saves = 2,
+                                         .hp_per_level = 2,
+                                         .ability_bonuses = {1, 0, 0, 0, 0, 1},
+                                     });
+  token.feats.back().name = "Последняя";
+  token.asi_taken = 1;
+  token.features = 5;
+  const auto roundtrip = [&snapshot]() -> std::optional<dnd::GameSnapshot> {
+    const auto bytes = dnd::EncodeSnapshot(snapshot);
+    return dnd::DecodeSnapshot(bytes.data(), bytes.size());
+  };
+  const auto decoded = roundtrip();
+  Expect(decoded && decoded->tokens.size() == 1,
+         "Снимок с восемью чертами читается");
+  if (decoded && decoded->tokens.size() == 1) {
+    const auto& copy = decoded->tokens.front();
+    Expect(copy.ClassLevel() == 5 && copy.class_name == token.class_name &&
+               copy.subclass_name == token.subclass_name &&
+               copy.background_name == token.background_name &&
+               copy.species == token.species && copy.feats == token.feats &&
+               copy.asi_taken == 1 && copy.features == 5,
+           "Снимок сохраняет данные персонажа");
+  }
+  token.feats.push_back({.name = "Лишняя"});
+  Expect(!roundtrip(), "Девятая черта отклоняется");
+  token.feats.clear();
+  token.species.size = static_cast<dnd::CreatureSize>(255);
+  Expect(!roundtrip(), "Неизвестный размер отклоняется");
 }
 
 auto TestSerializationGoldenSha() -> void {
@@ -817,5 +874,6 @@ auto RunSerializationTests() -> void {
   TestReadsPreviousVersions();
   TestAbilityCompatibility();
   TestDamagedPayloads();
+  TestCharacterSnapshot();
   TestSerializationGoldenSha();
 }

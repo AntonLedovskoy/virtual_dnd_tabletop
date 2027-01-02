@@ -5,6 +5,7 @@
 
 #include "core/byte_io.h"
 #include "core/conditions.h"
+#include "core/damage.h"
 #include "core/levels.h"
 #include "core/map_background.h"
 #include "core/movement.h"
@@ -16,6 +17,75 @@
 namespace dnd {
 
 namespace {
+auto WriteCharacter(ByteWriter& writer, const Token& token) -> void {
+  writer.String(token.class_name);
+  writer.String(token.subclass_name);
+  writer.String(token.background_name);
+  writer.U8(token.asi_taken);
+  writer.U32(token.features);
+  const auto& species = token.species;
+  writer.String(species.name);
+  writer.U8(static_cast<std::uint8_t>(species.size));
+  writer.I32(species.speed);
+  writer.I32(species.darkvision_cells);
+  writer.U32(species.resist);
+  writer.U32(species.vulnerable);
+  writer.U32(species.immune);
+  writer.U32(static_cast<std::uint32_t>(token.feats.size()));
+  for (const auto& feat : token.feats) {
+    writer.String(feat.name);
+    writer.U32(feat.skills);
+    writer.U32(feat.saves);
+    writer.I32(feat.hp_per_level);
+    for (const int bonus : feat.ability_bonuses) {
+      writer.I32(bonus);
+    }
+  }
+}
+
+auto ReadCharacter(ByteReader& reader, Token& token) -> bool {
+  auto& species = token.species;
+  std::uint8_t size = 0;
+  std::uint32_t count = 0;
+  if (!reader.String(token.class_name, kMaxNameLength) ||
+      !reader.String(token.subclass_name, kMaxNameLength) ||
+      !reader.String(token.background_name, kMaxNameLength) ||
+      !reader.U8(token.asi_taken) || token.asi_taken > kMaxLevel ||
+      !reader.U32(token.features) ||
+      (token.class_name.empty() &&
+       (!token.subclass_name.empty() || token.asi_taken != 0 ||
+        token.features != 0)) ||
+      !reader.String(species.name, kMaxNameLength) || !reader.U8(size) ||
+      size > static_cast<std::uint8_t>(CreatureSize::kGargantuan) ||
+      !reader.I32(species.speed) || species.speed < 0 || species.speed > 1000 ||
+      !reader.I32(species.darkvision_cells) || species.darkvision_cells < 0 ||
+      species.darkvision_cells > kMaxLightCells ||
+      !reader.U32(species.resist) || !reader.U32(species.vulnerable) ||
+      !reader.U32(species.immune) ||
+      !IsValidDamageTypeBit(species.resist | species.vulnerable |
+                            species.immune) ||
+      !reader.U32(count) || count > kMaxFeats) {
+    return false;
+  }
+  species.size = static_cast<CreatureSize>(size);
+  token.feats.resize(count);
+  for (auto& feat : token.feats) {
+    if (!reader.String(feat.name, kMaxNameLength) || feat.name.empty() ||
+        !reader.U32(feat.skills) || !IsValidSkillMask(feat.skills) ||
+        !reader.U32(feat.saves) || !IsValidSaveMask(feat.saves) ||
+        !reader.I32(feat.hp_per_level) || feat.hp_per_level < 0 ||
+        feat.hp_per_level > 100) {
+      return false;
+    }
+    for (int& bonus : feat.ability_bonuses) {
+      if (!reader.I32(bonus) || bonus < 0 || bonus > 30) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 auto WriteSpellProfile(ByteWriter& writer, const SpellProfile& profile,
                        const SnapshotFormat& format) -> void {
   (void)format;
@@ -281,6 +351,9 @@ auto WriteToken(ByteWriter& writer, const Token& token,
   if (format.has_inspiration) {
     writer.U8(token.heroic_inspiration ? 1 : 0);
     writer.U8(token.inspiration_armed ? 1 : 0);
+  }
+  if (format.has_classes) {
+    WriteCharacter(writer, token);
   }
 }
 
@@ -702,7 +775,7 @@ auto ReadToken(ByteReader& reader, Token& token, const SnapshotFormat& format)
       .heroic_inspiration = heroic_inspiration != 0,
       .inspiration_armed = inspiration_armed != 0,
   };
-  return true;
+  return !format.has_classes || ReadCharacter(reader, token);
 }
 
 }  // namespace dnd

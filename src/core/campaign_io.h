@@ -18,7 +18,8 @@ namespace dnd {
 // 24: снимок 37 — снаряжение: оружие, доспех, щит и боеприпасы.
 // 25: снимок 38 — книга заклинаний и ячейки.
 // 26: снимок 39 — «Вдохновение героя».
-inline constexpr auto kCampaignVersion = 26U;
+// 27: снимок 40 — класс, вид и черты.
+inline constexpr auto kCampaignVersion = 27U;
 // Самая старая читаемая версия — кампании v0.1.0 (13); их сцены хранят
 // снимки сохранения 26.
 inline constexpr auto kMinCampaignVersion = 13U;

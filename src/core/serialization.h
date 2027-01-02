@@ -32,6 +32,7 @@ struct SnapshotFormat {
   bool has_equipment = true;    // оружие, доспех, инвентарь и груз (37)
   bool has_spells = true;       // книга заклинаний, ячейки, эффекты (38)
   bool has_inspiration = true;  // «Вдохновение героя» (39)
+  bool has_classes = true;      // класс, вид и черты (40)
 };
 
 // Формат передачи, общий для сохранений и TCP-сообщений. Декодеры строгие:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -9,6 +10,7 @@
 #include "core/equipment_types.h"
 #include "core/grid_map.h"
 #include "core/image_name.h"
+#include "core/levels.h"
 #include "core/spell.h"
 
 namespace dnd {
@@ -53,6 +55,38 @@ struct Condition {
         save_dc(dc),
         source_id(source),
         save_ability(save) {}
+};
+
+enum class CreatureSize : std::uint8_t {
+  kTiny,
+  kSmall,
+  kMedium,
+  kLarge,
+  kHuge,
+  kGargantuan,
+};
+
+struct SpeciesProfile {
+  std::string name;
+  CreatureSize size = CreatureSize::kMedium;
+  int speed = 0;
+  int darkvision_cells = 0;
+  std::uint32_t resist = 0;
+  std::uint32_t vulnerable = 0;
+  std::uint32_t immune = 0;
+
+  auto operator==(const SpeciesProfile&) const -> bool = default;
+};
+
+inline constexpr std::uint8_t kMaxFeats = 8;
+struct FeatProfile {
+  std::string name;
+  std::uint32_t skills = 0;
+  std::uint32_t saves = 0;
+  int hp_per_level = 0;
+  std::array<int, kAbilityCount> ability_bonuses{};
+
+  auto operator==(const FeatProfile&) const -> bool = default;
 };
 
 struct Token {
@@ -186,6 +220,19 @@ struct Token {
   // снимается. Старые файлы читаются без вдохновения.
   bool heroic_inspiration = false;
   bool inspiration_armed = false;
+  // Пустое имя означает отсутствие выбора. Копии не зависят от каталога
+  // клиента.
+  std::string class_name;
+  std::string subclass_name;
+  std::string background_name;
+  SpeciesProfile species{};
+  std::vector<FeatProfile> feats;
+  std::uint8_t asi_taken = 0;
+  std::uint32_t features = 0;
+
+  [[nodiscard]] auto ClassLevel() const -> int {
+    return class_name.empty() ? 0 : LevelForXp(xp);
+  }
 };
 
 }  // namespace dnd

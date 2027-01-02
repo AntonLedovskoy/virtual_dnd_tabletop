@@ -81,7 +81,11 @@ auto MakeSnapshot() -> dnd::GameSnapshot {
   map.SetProps(CellAt(2, 2), props);
   dnd::GameState state(map);
   (void)state.AddToken("hero", CellAt(1, 1));
-  return state.Snapshot();
+  auto snapshot = state.Snapshot();
+  snapshot.tokens.front().class_name = "Воин";
+  snapshot.tokens.front().feats.push_back(
+      {.name = "Крепкий", .hp_per_level = 2});
+  return snapshot;
 }
 
 auto MakeFog(int width, int height) -> dnd::FogSnapshot {
@@ -170,6 +174,10 @@ auto TestTcpHandshakeAndEvents() -> void {
            "welcome carries the world tokens");
     Expect(update.welcome->snapshot.tokens.front().name == "hero",
            "welcome token data survives");
+    const auto& hero = update.welcome->snapshot.tokens.front();
+    Expect(hero.class_name == "Воин" && hero.feats.size() == 1 &&
+               hero.feats.front().hp_per_level == 2,
+           "Клиент получил класс и черту");
     Expect(update.welcome->fog.width == 6 && update.welcome->fog.height == 4,
            "welcome carries fog dimensions");
     Expect(update.welcome->is_dm, "welcome carries the role");
