@@ -48,8 +48,11 @@ auto ComputeLogPanelMetrics(int window_width, int window_height,
                             TextRenderer* text, bool typing,
                             std::string_view hint) -> LogPanelMetrics {
   LogPanelMetrics layout;
-  layout.max_text_width =
-      static_cast<float>(window_width - (2 * kPadding)) - 160.0F;
+  // Ширина текста — вся внутренняя ширина панели минус место под полосу
+  // прокрутки лога справа: подсказка переносится по ширине панели, а не
+  // уже её.
+  layout.max_text_width = static_cast<float>(window_width - (2 * kPadding)) -
+                          (kScrollbarWidth + 4.0F);
   layout.line_height =
       text != nullptr ? static_cast<int>(text->LineHeight()) : 16;
   // Место под строку ввода и подсказку считается одинаково: число строк

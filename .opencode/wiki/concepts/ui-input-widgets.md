@@ -611,7 +611,13 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
 (`BottomHintText()`), как и `DrawLogPanel`, а `ComputeLogPanelMetrics` меряет
 число строк подсказки и при активном наборе (не меньше одной): панель лога не
 меняет высоту при открытии строки ввода (раньше `typing` форсировал одну
-строку, и при двухстрочной подсказке панель прыгала).
+строку, и при двухстрочной подсказке панель прыгала). С 02.01.2027
+`LogPanelMetrics::max_text_width` — внутренняя ширина панели
+(`window_width − 2 × kPadding`) минус место под полосу прокрутки лога
+(`kScrollbarWidth + 4`): прежний лишний вычет 160 px сжимал подсказку сильнее
+самой панели, и на узком окне она занимала лишние строки. Той же шириной
+меряются строки лога, поле чата (`ChatFieldRect`) и число строк подсказки для
+высоты панели.
 
 - **Один список имён.** `core/chat_suggest` (без SDL): `ChatCommandInfo{name,
   kind, dm_only, has_args, alias}`, `ChatCommands()` (29 имён по алфавиту —
