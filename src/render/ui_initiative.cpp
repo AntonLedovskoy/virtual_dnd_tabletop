@@ -51,7 +51,8 @@ auto DrawInitiativePanel(SDL_Renderer* renderer, TextRenderer* text,
   const int line_height = static_cast<int>(text->LineHeight()) + 4;
   const int rows =
       std::min<int>(kInitiativeMaxRows, static_cast<int>(sorted.size()));
-  const int panel_height = ((rows + 1) * line_height) + (2 * kPanelPadding);
+  const int panel_height =
+      ((rows + 1) * line_height) + static_cast<int>(2 * kPanelPadding);
   const auto panel_x =
       static_cast<float>(window_width - kInitiativePanelWidth - 12);
   const auto panel_top = static_cast<float>(kInitiativePanelTop);

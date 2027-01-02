@@ -2,7 +2,7 @@
 title: PLAN-архив: этапы 0–5 (база, сеть, кампания, правила, стол, контент)
 tags: [plan, archive, network, campaign, rules, content, sdl3]
 sourceRefs: [PLAN.md]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
 
 # PLAN-архив: этапы 0–5

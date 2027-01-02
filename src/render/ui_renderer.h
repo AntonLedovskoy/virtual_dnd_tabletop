@@ -27,6 +27,17 @@ namespace dnd {
 class TextRenderer;
 class TextFieldCache;
 
+// Геометрия левых панелей (карточка токена и список игроков): общая для
+// отрисовки, ограничения высоты по панели лога и попадания мышью.
+inline constexpr float kPanelPadding = 10.0F;
+inline constexpr float kTokenPanelX = 12.0F;
+inline constexpr float kTokenPanelY = 12.0F;
+inline constexpr float kTokenPanelWidth = 300.0F;
+inline constexpr float kPlayersPanelX = 12.0F;
+inline constexpr float kPlayersPanelWidth = 220.0F;
+// Сколько строк игроков панель показывает без прокрутки.
+inline constexpr std::size_t kPlayersPanelMaxRows = 8;
+
 // Сколько строк лога помещается в нижнюю панель.
 inline constexpr int kLogVisibleLines = 7;
 // Сколько строк прошлых сессий видно в модальном журнале.
@@ -62,6 +73,12 @@ auto DrawLogPanel(SDL_Renderer* renderer, TextRenderer* text,
                   TextFieldState* field, TextFieldCache& cache, double now,
                   std::string_view hint, int scroll, bool hovered = false,
                   ScrollbarMetrics* scrollbar = nullptr) -> float;
+
+// Верх нижней панели (лог и чат) без её отрисовки: левые панели ограничивают
+// свою высоту этой границей и не уходят под чат. typing и hint — те же, что
+// у DrawLogPanel. 0 — панели нет.
+auto LogPanelTop(SDL_Renderer* renderer, TextRenderer* text, bool typing,
+                 std::string_view hint) -> float;
 
 // Верх рамки поля ввода чата при активном наборе (нижняя панель нарисована
 // DrawLogPanel). На него опирается список автодополнения, чтобы стоять прямо
@@ -161,23 +178,32 @@ enum class MovementInfo : std::uint8_t {
 
 // Сведения о выбранном токене слева сверху, включая подсказки о владельце.
 // Возвращает нижнюю границу панели или 0, если ничего не нарисовано.
+// max_panel_height > 0 ограничивает высоту панели (панель не заходит под
+// чат); строки сверх окна листаются полосой прокрутки и колесом.
+// scrollbar, если задан, получает геометрию полосы для мыши.
 struct ActiveEffect;
 auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token* token, const std::string& player_name,
                     bool is_client, bool can_claim, MovementInfo movement,
                     bool in_combat,
-                    const std::vector<ActiveEffect>& active_effects = {})
-    -> float;
+                    const std::vector<ActiveEffect>& active_effects = {},
+                    float max_panel_height = 0.0F, std::size_t scroll = 0,
+                    ScrollbarMetrics* scrollbar = nullptr) -> float;
 
 // Список игроков слева из ростера хоста, размещается на заданной координате y.
+// max_panel_height > 0 ограничивает высоту панели, лишние строки листаются
+// полосой прокрутки. Возвращает нижнюю границу панели.
 auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
-                      const std::vector<std::string>& players, float panel_y)
-    -> void;
+                      const std::vector<std::string>& players, float panel_y,
+                      std::size_t scroll = 0, float max_panel_height = 0.0F,
+                      ScrollbarMetrics* scrollbar = nullptr) -> float;
 
-// Номер строки игрока под точкой в панели, нарисованной на panel_y; -1 —
-// мимо. Раскладка та же, что у DrawPlayersPanel.
+// Номер строки игрока под точкой в панели, нарисованной на panel_y с
+// первой видимой строкой first_row и окном visible_rows; -1 — мимо.
+// Раскладка та же, что у DrawPlayersPanel.
 auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
-                 std::size_t players, float panel_y, float px, float py) -> int;
+                 std::size_t players, float panel_y, std::size_t first_row,
+                 std::size_t visible_rows, float px, float py) -> int;
 
 // Снаряжение для страницы листа: два списка каталога и их окна. Указатели
 // nullptr — страница не открыта, списки пусты.
@@ -271,6 +297,11 @@ auto DrawConnectionBanner(SDL_Renderer* renderer, TextRenderer* text,
 // Модальная справка по клавишам: общая часть и набор роли.
 auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
     -> void;
+
+// Прямоугольник панели справки: общий с отрисовкой, чтобы клик мимо
+// закрывал справку. Пустой прямоугольник — размеров окна ещё нет.
+auto HelpPanelBounds(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
+    -> SDL_FRect;
 
 // Геометрия диалога подтверждения выхода: одна для отрисовки и попадания
 // мышью. Пустой optional — размеров окна ещё нет (или нет текста).

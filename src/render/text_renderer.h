@@ -30,8 +30,13 @@ class TextRenderer {
 
   auto BeginFrame() -> void;
 
-  // Однострочный текст. max_width > 0 включает многоточие, если текст не
-  // помещается. Передайте 0, чтобы не ограничивать ширину.
+  // Курсор мыши в координатах отрисовки и время интерфейса: по ним строка,
+  // не влезающая в max_width, бежит влево-вправо, пока под курсором.
+  auto SetMouse(float x, float y, double now) -> void;
+
+  // Однострочный текст. max_width > 0 обрезает текст по ширине (без
+  // многоточия); пока курсор над обрезанной строкой, она бежит влево-вправо.
+  // Передайте 0, чтобы не ограничивать ширину.
   auto Draw(std::string_view text, float x, float y, SDL_Color color,
             float max_width = 0.0F) -> void;
 
@@ -54,6 +59,18 @@ class TextRenderer {
     bool color_set = false;
   };
 
+  // Строка прошлого и текущего кадра для бегущей строки: вызовы Draw в
+  // кадре идут в одном порядке, поэтому запись сопоставляется по номеру.
+  struct MarqueeEntry {
+    std::string text;
+    float x = 0.0F;
+    float y = 0.0F;
+    float max_width = 0.0F;
+    bool overflow = false;
+    bool hovered = false;
+    double start = 0.0;
+  };
+
   auto Acquire() -> Slot&;
   static auto Update(Slot& slot, std::string_view text, int wrap_width,
                      SDL_Color color) -> void;
@@ -65,6 +82,13 @@ class TextRenderer {
   std::vector<Slot> slots_;
   std::size_t next_slot_ = 0;
   TTF_Text* measure_text_ = nullptr;
+  std::vector<MarqueeEntry> marquee_previous_;
+  std::vector<MarqueeEntry> marquee_current_;
+  std::size_t draw_call_ = 0;
+  float mouse_x_ = 0.0F;
+  float mouse_y_ = 0.0F;
+  double now_ = 0.0;
+  bool mouse_set_ = false;
 };
 
 }  // namespace dnd

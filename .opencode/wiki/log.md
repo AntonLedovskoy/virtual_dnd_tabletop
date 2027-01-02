@@ -4,6 +4,22 @@ tags: [wiki]
 lastReviewed: 2027-01-02
 ---
 
+## [2027-01-02] lint | wiki_lint после правок 11.18
+
+- До обновления: 12 устаревших (из-за `PLAN.md` от 02.01.2027 и незакоммиченных файлов), 0 мёртвых sourceRefs, 0 сирот, 0 висячих ссылок, 0 страниц без каталога и frontmatter.
+- Обновлено: `lastReviewed` 2027-01-02 у пяти архивных страниц PLAN (причина — правка `PLAN.md` в прошлом коммите, содержимое не менялось), у `concepts/ui-input-widgets`, `entities/app`, `entities/render`, `index`; у пяти архивов убран случайный BOM от PowerShell.
+- После: 7 устаревших — 5 из них только из-за незакоммиченных файлов (закроются коммитом), 2 (`concepts/file-decomposition`, `entities/serialization`) тянутся с прошлого коммита и к 11.18 не относятся.
+
+## [2027-01-02] fix | Левая колонка, бегущая строка, закрытие F1 и листа кликом мимо
+
+- `src/core/marquee.h/.cpp` (новый, в `dnd_core`): `MarqueeShift(overflow, elapsed)` — сдвиг текста при переполнении (40 px/с, пауза 1 с на краях, возврат и снова пауза); `TestMarquee` в `tests/core_tests_ui_model.cpp`.
+- `src/render/text_renderer.h/.cpp`: `SetMouse(x, y, now)`, записи `MarqueeEntry` прошлого и текущего кадра, сопоставление по номеру вызова `Draw`; переполненный `max_width` текст больше не получает многоточие — клипуется (пересечение с внешним клипом) и под курсором бежит влево-вправо.
+- `src/render/ui_tokens.cpp`: `DrawTokenPanel`/`DrawPlayersPanel` ограничены `max_panel_height`, клипуют содержимое и рисуют полосу; карточка токена листается в пикселях, игроки — построчно (`VisibleRowsInHeight` в `core/scrollbar`); `PlayerRowAt` принимает `first_row`/`visible_rows`; `LogPanelTop` в `ui_log.cpp` отдаёт границу низа без отрисовки.
+- `src/app/app.h`, `app_lifecycle.cpp`, `app_events.cpp`: `ScrollbarTarget::kTokenPanel = 13`, `kPlayersPanel = 14`, `token_scrollbar_`/`players_scrollbar_`, `token_panel_rect_`/`players_panel_rect_`, `token_scroll_`, `players_first_row_`; колесо над левыми панелями, `ApplyScrollbarOffset`, `TryGrabScrollbar` (в игре и при активном чате); `SetMouse` каждый кадр.
+- `src/render/ui_overlay.cpp`: `HelpPanelBounds` и общая раскладка справки; `app_events.cpp` закрывает `F1` левым кликом вне панели. `app_sheet.cpp`: левый клик вне панели листа зовёт `CloseSheet()` без сохранения.
+- Проверка: `.\build.bat` — ок; `ctest --test-dir .build/debug --output-on-failure` — 2/2; живой GUI (хост + клиент): строка «Состояния» и длинное сообщение лога бегут под курсором (сдвиг пикселей по кадрам), при сжатом окне карточка обрезана по границе лога и листается колесом/полосой, девять игроков — окно с бегунком, `F1` и лист закрываются кликом мимо, клик внутри — нет.
+- Документы: `README.md`, `AGENTS.md` (правила «Long lines», «Left panels», клик мимо `F1`/листа), [[concepts/ui-input-widgets]] (§11.18), [[concepts/plan-archive-stage-11-ui]] (§11.18), [[concepts/decisions-log]], [[entities/app]], [[entities/render]], [[index]]. Версии форматов и протокола не тронуты.
+
 ## [2027-01-02] fix | Автопровал спасбросков и уклонение (последний пункт аудита 2024)
 
 - `src/core/conditions.h/.cpp`: `AutoFailSaveCondition(token, ability)` (парализован/оглушён/окаменел/без сознания или 0 HP — автопровал Силы и Ловкости), `SaveRollModesFor` (автопровал, преимущество уклонения на Ловкости, помеха «опутан» на Ловкости, гашение), `DodgeActive(token)` (дееспособен и скорость не 0); `AttackRollModesFor` теперь даёт помеху атак от уклонения только при `DodgeActive(target) && target_can_see_attacker`.

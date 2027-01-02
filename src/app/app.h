@@ -163,6 +163,8 @@ enum class ScrollbarTarget : std::uint8_t {
   kSheetArmors = 10,
   kChatSuggest = 11,
   kSheetPage = 12,
+  kTokenPanel = 13,
+  kPlayersPanel = 14,
 };
 
 class App {
@@ -751,6 +753,9 @@ class App {
   ScrollbarMetrics scenes_scrollbar_;
   ScrollbarMetrics editor_scenes_scrollbar_;
   ScrollbarMetrics chat_suggest_scrollbar_;
+  // Левая колонка: карточка токена и список игроков листаются своей полосой.
+  ScrollbarMetrics token_scrollbar_;
+  ScrollbarMetrics players_scrollbar_;
   SheetEquipScrollbars sheet_scrollbars_;
   ScrollbarMetrics sheet_page_scrollbar_;
   ScrollbarTarget scrollbar_drag_ = ScrollbarTarget::kNone;
@@ -835,8 +840,12 @@ class App {
   std::size_t log_written_ = 0;
   // Верхняя граница панели лога в прошлом кадре; 0 — панели не было.
   float log_top_ = 0.0F;
-  // Верх панели игроков: по нему считается строка под мышью.
-  float players_top_ = 0.0F;
+  // Прямоугольники левых панелей в прошлом кадре: по ним колесо и строка
+  // игроков под мышью. Пустой прямоугольник — панели не было.
+  SDL_FRect token_panel_rect_{};
+  SDL_FRect players_panel_rect_{};
+  std::size_t token_scroll_ = 0;
+  std::size_t players_first_row_ = 0;
 
   // Кэш картинки подложки: одна текстура на текущее имя файла.
   SDL_Texture* background_texture_ = nullptr;

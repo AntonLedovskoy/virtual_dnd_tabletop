@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-#include "core/utf8.h"
+#include "core/marquee.h"
 
 namespace dnd {
 namespace {
@@ -12,6 +12,34 @@ namespace {
 auto SameColor(SDL_Color left, SDL_Color right) -> bool {
   return left.r == right.r && left.g == right.g && left.b == right.b &&
          left.a == right.a;
+}
+
+// Клип на ширину строки пересекается с уже включённым клипом вызывающего,
+// чтобы строка не вылезала за панель листа или поля.
+auto ClipToWidth(SDL_Renderer* renderer, float x, float max_width) -> SDL_Rect {
+  const int left = static_cast<int>(std::floor(x));
+  const int right = static_cast<int>(std::ceil(x + max_width));
+  SDL_Rect area{};
+  area.x = left;
+  area.y = 0;
+  area.w = std::max(0, right - left);
+  area.h = 100000;
+  if (SDL_RenderClipEnabled(renderer)) {
+    SDL_Rect outer{};
+    if (SDL_GetRenderClipRect(renderer, &outer) && outer.w > 0 && outer.h > 0) {
+      const int clip_left = std::max(area.x, outer.x);
+      const int clip_top = std::max(area.y, outer.y);
+      const int clip_right = std::min(area.x + area.w, outer.x + outer.w);
+      const int clip_bottom = std::min(area.y + area.h, outer.y + outer.h);
+      area = SDL_Rect{
+          clip_left,
+          clip_top,
+          std::max(0, clip_right - clip_left),
+          std::max(0, clip_bottom - clip_top),
+      };
+    }
+  }
+  return area;
 }
 
 }  // namespace
@@ -52,7 +80,19 @@ auto TextRenderer::LineHeight() const -> float {
   return font_ != nullptr ? static_cast<float>(TTF_GetFontHeight(font_)) : 0.0F;
 }
 
-auto TextRenderer::BeginFrame() -> void { next_slot_ = 0; }
+auto TextRenderer::BeginFrame() -> void {
+  next_slot_ = 0;
+  marquee_previous_.swap(marquee_current_);
+  marquee_current_.clear();
+  draw_call_ = 0;
+}
+
+auto TextRenderer::SetMouse(float x, float y, double now) -> void {
+  mouse_x_ = x;
+  mouse_y_ = y;
+  now_ = now;
+  mouse_set_ = true;
+}
 
 auto TextRenderer::Acquire() -> Slot& {
   if (next_slot_ < slots_.size()) {
@@ -104,23 +144,62 @@ auto TextRenderer::Draw(std::string_view text, float x, float y,
   }
   Slot& slot = Acquire();
   Update(slot, text, 0, color);
-  TextMetrics metrics = MeasureText(slot.text);
-  if (max_width > 0.0F && metrics.width > max_width) {
-    std::string shortened(text);
-    while (!shortened.empty()) {
-      shortened.resize(PreviousCodePointStart(shortened));
-      const std::string candidate = shortened + "...";
-      Update(slot, candidate, 0, color);
-      metrics = MeasureText(slot.text);
-      if (metrics.width <= max_width) {
-        break;
+  const TextMetrics metrics = MeasureText(slot.text);
+  const bool overflow = max_width > 0.0F && metrics.width > max_width;
+  float shift = 0.0F;
+  bool hovered = false;
+  double start = now_;
+  if (overflow && mouse_set_) {
+    const float height = std::max(metrics.height, LineHeight());
+    if (mouse_x_ >= x && mouse_x_ <= x + max_width && mouse_y_ >= y &&
+        mouse_y_ < y + height) {
+      hovered = true;
+      if (draw_call_ < marquee_previous_.size()) {
+        const MarqueeEntry& previous = marquee_previous_[draw_call_];
+        if (previous.overflow && previous.hovered &&
+            std::string_view(previous.text) == text &&
+            std::fabs(previous.x - x) < 0.01F &&
+            std::fabs(previous.y - y) < 0.01F &&
+            std::fabs(previous.max_width - max_width) < 0.01F) {
+          start = previous.start;
+        }
       }
+      shift = MarqueeShift(metrics.width - max_width, now_ - start);
     }
   }
-  if (slot.text != nullptr) {
-    // Дробная координата со сглаживанием NEAREST ставит центры пикселей на
-    // границы текселей: верхняя строка глифа дублируется, нижняя теряется.
-    TTF_DrawRendererText(slot.text, std::round(x), std::round(y));
+  MarqueeEntry entry;
+  entry.text.assign(text.data(), text.size());
+  entry.x = x;
+  entry.y = y;
+  entry.max_width = max_width;
+  entry.overflow = overflow;
+  entry.hovered = hovered;
+  entry.start = start;
+  marquee_current_.push_back(std::move(entry));
+  ++draw_call_;
+  if (slot.text == nullptr) {
+    return;
+  }
+  // Дробная координата со сглаживанием NEAREST ставит центры пикселей на
+  // границы текселей: верхняя строка глифа дублируется, нижняя теряется.
+  const float draw_x = std::round(x - shift);
+  const float draw_y = std::round(y);
+  if (!overflow) {
+    TTF_DrawRendererText(slot.text, draw_x, draw_y);
+    return;
+  }
+  const bool clip_was_enabled = SDL_RenderClipEnabled(renderer_);
+  SDL_Rect previous_clip{};
+  if (clip_was_enabled) {
+    (void)SDL_GetRenderClipRect(renderer_, &previous_clip);
+  }
+  const SDL_Rect clip = ClipToWidth(renderer_, x, max_width);
+  SDL_SetRenderClipRect(renderer_, &clip);
+  TTF_DrawRendererText(slot.text, draw_x, draw_y);
+  if (clip_was_enabled) {
+    SDL_SetRenderClipRect(renderer_, &previous_clip);
+  } else {
+    SDL_SetRenderClipRect(renderer_, nullptr);
   }
 }
 

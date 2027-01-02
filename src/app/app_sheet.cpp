@@ -350,6 +350,8 @@ auto App::HandleSheetMouseDown(const SDL_MouseButtonEvent& button) -> void {
       ComputeSheetPanelLayout(width, height, sheet_state_.scroll_);
   if (button.x < panel.x || button.x > panel.x + panel.width ||
       button.y < panel.y || button.y > panel.y + panel.height) {
+    // Клик мимо панели закрывает лист, как Esc, и не сохраняет правки.
+    CloseSheet();
     return;
   }
   const float line_height = text_->LineHeight();

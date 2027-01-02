@@ -671,9 +671,15 @@ auto App::Iterate() -> void {
   editor_scenes_scrollbar_ = ScrollbarMetrics{};
   sheet_scrollbars_ = SheetEquipScrollbars{};
   sheet_page_scrollbar_ = ScrollbarMetrics{};
+  token_scrollbar_ = ScrollbarMetrics{};
+  players_scrollbar_ = ScrollbarMetrics{};
+  token_panel_rect_ = SDL_FRect{};
+  players_panel_rect_ = SDL_FRect{};
 
   if (text_ != nullptr) {
     text_->BeginFrame();
+    // Бегущая строка в обрезанных строках живёт по курсору и времени кадра.
+    text_->SetMouse(mouse_x_, mouse_y_, NowSeconds());
   }
 
   if (in_editor_) {
@@ -945,21 +951,70 @@ auto App::Iterate() -> void {
   } else if (encounter.active) {
     movement = MovementInfo::kBudget;
   }
-  const float token_bottom = DrawTokenPanel(
-      renderer_, text_.get(), selected, options_.player_name, is_client,
-      can_claim, movement, encounter.active, server_.State().ActiveEffects());
-  const float players_y = token_bottom > 0.0F ? token_bottom + 12.0F : 280.0F;
-  players_top_ = players_y;
-  DrawPlayersPanel(renderer_, text_.get(), players_, players_y);
-  if (dragging_ && drag_target_.has_value()) {
-    DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,
-                      camera_.y);
-  }
   const std::string bottom_hint = BottomHintText();
   const bool chat_hovered =
       chat_.Active() &&
       PointInside(ChatInputBounds(renderer_, text_.get(), bottom_hint),
                   mouse_x_, mouse_y_);
+  // Граница панели лога известна до левых панелей: под неё они не заходят,
+  // а переполненное содержимое листается полосой прокрутки.
+  const float log_panel_top =
+      LogPanelTop(renderer_, text_.get(), chat_.Active(), bottom_hint);
+  const float row_height =
+      (text_ != nullptr ? text_->LineHeight() : 16.0F) + 4.0F;
+  // Место под список игроков держим в уме и для карточки токена, чтобы обе
+  // панели уместились над чатом.
+  const float players_natural_height =
+      (static_cast<float>(
+           std::min<std::size_t>(kPlayersPanelMaxRows, players_.size()) + 1) *
+       row_height) +
+      (2.0F * kPanelPadding);
+  float token_max_height = 0.0F;
+  if (log_panel_top > 0.0F) {
+    token_max_height = log_panel_top - 12.0F - kTokenPanelY;
+    if (!players_.empty()) {
+      token_max_height -= players_natural_height + 12.0F;
+    }
+    token_max_height =
+        std::max(token_max_height, row_height + (2.0F * kPanelPadding));
+  }
+  const float token_bottom = DrawTokenPanel(
+      renderer_, text_.get(), selected, options_.player_name, is_client,
+      can_claim, movement, encounter.active, server_.State().ActiveEffects(),
+      token_max_height, token_scroll_, &token_scrollbar_);
+  if (token_scrollbar_.visible) {
+    token_scroll_ = std::min(token_scroll_, token_scrollbar_.max_offset);
+  } else {
+    token_scroll_ = 0;
+  }
+  if (token_bottom > 0.0F) {
+    token_panel_rect_ = SDL_FRect{kTokenPanelX, kTokenPanelY, kTokenPanelWidth,
+                                  token_bottom - kTokenPanelY};
+  }
+  const float players_y = token_bottom > 0.0F ? token_bottom + 12.0F : 280.0F;
+  float players_max_height = 0.0F;
+  if (log_panel_top > 0.0F) {
+    players_max_height = std::max(log_panel_top - 12.0F - players_y,
+                                  row_height + (2.0F * kPanelPadding));
+  }
+  const float players_bottom = DrawPlayersPanel(
+      renderer_, text_.get(), players_, players_y, players_first_row_,
+      players_max_height, &players_scrollbar_);
+  if (players_scrollbar_.visible) {
+    players_first_row_ =
+        std::min(players_first_row_, players_scrollbar_.max_offset);
+  } else {
+    players_first_row_ = 0;
+  }
+  if (players_bottom > players_y) {
+    players_panel_rect_ =
+        SDL_FRect{kPlayersPanelX, players_y, kPlayersPanelWidth,
+                  players_bottom - players_y};
+  }
+  if (dragging_ && drag_target_.has_value()) {
+    DrawCellHighlight(renderer_, *drag_target_, camera_.cell_size, camera_.x,
+                      camera_.y);
+  }
   log_top_ =
       DrawLogPanel(renderer_, text_.get(), view_.Log(), chat_.Active(),
                    &chat_.Field(), chat_field_cache_, NowSeconds(), bottom_hint,

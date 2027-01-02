@@ -119,6 +119,34 @@ auto App::HandleWheel(const SDL_MouseWheelEvent& wheel) -> void {
   if (wheel.y == 0.0F) {
     return;
   }
+  if (in_game_ && !in_editor_) {
+    // Колесо над левыми панелями листает их, а не приближает карту.
+    if (token_scrollbar_.visible && token_panel_rect_.w > 0.0F &&
+        PointInside(token_panel_rect_, wheel.mouse_x, wheel.mouse_y)) {
+      const float row_height =
+          (text_ != nullptr ? text_->LineHeight() : 16.0F) + 4.0F;
+      const auto step =
+          static_cast<std::size_t>(std::lround(row_height * 3.0F));
+      const std::size_t current =
+          std::min(token_scroll_, token_scrollbar_.max_offset);
+      std::size_t target = 0;
+      if (wheel.y > 0.0F) {
+        target = current > step ? current - step : 0;
+      } else {
+        target = std::min(current + step, token_scrollbar_.max_offset);
+      }
+      ApplyScrollbarOffset(ScrollbarTarget::kTokenPanel, target);
+      return;
+    }
+    if (players_scrollbar_.visible && players_panel_rect_.w > 0.0F &&
+        PointInside(players_panel_rect_, wheel.mouse_x, wheel.mouse_y)) {
+      const std::size_t next =
+          ScrollWindow(players_first_row_, wheel.y > 0.0F ? -1 : 1,
+                       players_scrollbar_.total, players_scrollbar_.window);
+      ApplyScrollbarOffset(ScrollbarTarget::kPlayersPanel, next);
+      return;
+    }
+  }
   // Колесо над логом листает историю, а не приближает карту.
   if (in_game_ && log_top_ > 0.0F && wheel.mouse_y >= log_top_) {
     ScrollLog(static_cast<int>(wheel.y * 3.0F));
@@ -278,6 +306,10 @@ auto App::ScrollbarOf(ScrollbarTarget target) const -> const ScrollbarMetrics* {
       return &sheet_page_scrollbar_;
     case ScrollbarTarget::kChatSuggest:
       return &chat_suggest_scrollbar_;
+    case ScrollbarTarget::kTokenPanel:
+      return &token_scrollbar_;
+    case ScrollbarTarget::kPlayersPanel:
+      return &players_scrollbar_;
     case ScrollbarTarget::kNone:
       break;
   }
@@ -365,6 +397,13 @@ auto App::ApplyScrollbarOffset(ScrollbarTarget target, std::size_t offset)
     case ScrollbarTarget::kChatSuggest:
       chat_suggest_.SetFirstRow(offset);
       break;
+    case ScrollbarTarget::kTokenPanel:
+      // Карточка токена мерит прокрутку в пикселях, а не в строках.
+      token_scroll_ = std::min(offset, token_scrollbar_.max_offset);
+      break;
+    case ScrollbarTarget::kPlayersPanel:
+      players_first_row_ = std::min(offset, players_scrollbar_.max_offset);
+      break;
     case ScrollbarTarget::kNone:
       break;
   }
@@ -415,8 +454,12 @@ auto App::HandleScrollbarMouseDown(float x, float y) -> bool {
     if (chat_.Active()) {
       // У открытой подсказки команд своя полоса; скрытая полоса клик не
       // забирает, и ввод чата продолжает работать как обычно.
-      return chat_suggest_.Open() &&
-             TryGrabScrollbar(ScrollbarTarget::kChatSuggest, x, y);
+      if (chat_suggest_.Open() &&
+          TryGrabScrollbar(ScrollbarTarget::kChatSuggest, x, y)) {
+        return true;
+      }
+      return TryGrabScrollbar(ScrollbarTarget::kTokenPanel, x, y) ||
+             TryGrabScrollbar(ScrollbarTarget::kPlayersPanel, x, y);
     }
     if (conditions_active_) {
       return TryGrabScrollbar(ScrollbarTarget::kConditions, x, y);
@@ -436,7 +479,9 @@ auto App::HandleScrollbarMouseDown(float x, float y) -> bool {
     if (scenes_active_) {
       return TryGrabScrollbar(ScrollbarTarget::kScenes, x, y);
     }
-    return TryGrabScrollbar(ScrollbarTarget::kLog, x, y);
+    return TryGrabScrollbar(ScrollbarTarget::kTokenPanel, x, y) ||
+           TryGrabScrollbar(ScrollbarTarget::kPlayersPanel, x, y) ||
+           TryGrabScrollbar(ScrollbarTarget::kLog, x, y);
   }
   if (in_editor_) {
     if (editor_state_.background_edit_ || editor_state_.inspector_active_ ||
@@ -595,6 +640,18 @@ auto App::HandleEvent(SDL_Event event) -> void {
   if (help_active_ && in_game_ && !in_editor_) {
     if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
       help_active_ = false;
+    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+               event.button.button == SDL_BUTTON_LEFT) {
+      // Клик мимо панели закрывает справку, как Esc; клик по панели —
+      // ничего не делает.
+      const SDL_FRect panel = HelpPanelBounds(renderer_, text_.get(), IsDm());
+      if (panel.w <= 0.0F ||
+          !PointInside(panel, event.button.x, event.button.y)) {
+        help_active_ = false;
+      }
+    } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
+      mouse_x_ = event.motion.x;
+      mouse_y_ = event.motion.y;
     }
     return;
   }
@@ -947,6 +1004,8 @@ auto App::HandleEvent(SDL_Event event) -> void {
       break;
     case SDL_EVENT_MOUSE_MOTION:
       if (!in_game_) {
+        mouse_x_ = event.motion.x;
+        mouse_y_ = event.motion.y;
         HandleMenuMouseMotion(event.motion);
       } else if (!chat_.Active()) {
         mouse_x_ = event.motion.x;
@@ -1254,8 +1313,9 @@ auto App::HandleMouseDown(const SDL_MouseButtonEvent& button) -> void {
     measure_end_.reset();
     return;
   }
-  const int player_row = PlayerRowAt(renderer_, text_.get(), players_.size(),
-                                     players_top_, button.x, button.y);
+  const int player_row = PlayerRowAt(
+      renderer_, text_.get(), players_.size(), players_panel_rect_.y,
+      players_scrollbar_.offset, players_scrollbar_.window, button.x, button.y);
   if (player_row >= 0) {
     SelectPlayerToken(player_row);
     measure_start_.reset();

@@ -2,7 +2,7 @@
 title: PLAN-архив: этап 7 — раздача клиента и обновления
 tags: [plan, archive, release, update, github, http]
 sourceRefs: [PLAN.md, tools/package.sh, src/core/update.cpp, src/app/update_service.h]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
 
 # PLAN-архив: этап 7 — раздача клиента и обновления

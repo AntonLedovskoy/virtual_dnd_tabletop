@@ -28,6 +28,11 @@ struct ScrollbarMetrics {
   float thumb_h = 0.0F;
 };
 
+// Сколько строк списка влезает в высоту height при высоте строки row_height:
+// не меньше одной, если место есть, и не больше total. 0 — места нет.
+[[nodiscard]] auto VisibleRowsInHeight(float height, float row_height,
+                                       std::size_t total) -> std::size_t;
+
 // Полоса есть только когда список длиннее окна: строк не больше окна —
 // полосы нет, и бегунок остаётся нулевым.
 [[nodiscard]] auto ComputeScrollbar(std::size_t total, std::size_t window,

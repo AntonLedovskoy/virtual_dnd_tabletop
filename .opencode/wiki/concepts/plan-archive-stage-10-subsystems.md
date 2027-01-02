@@ -2,7 +2,7 @@
 title: PLAN-архив: этап 10.1–10.3 — характеристики, снаряжение, заклинания
 tags: [plan, archive, abilities, equipment, spells, concentration]
 sourceRefs: [PLAN.md, src/core/abilities.h, src/core/equipment.h, src/core/spell.h]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
 
 # PLAN-архив: этап 10.1–10.3

@@ -2,7 +2,7 @@
 title: PLAN-архив: этап 8 — кампания и оверлей партии
 tags: [plan, archive, campaign, overlay, serialization]
 sourceRefs: [PLAN.md, src/core/overlay.h, src/core/overlay_io.h, src/core/overlay_save.h]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
 
 # PLAN-архив: этап 8 — кампания и оверлей партии

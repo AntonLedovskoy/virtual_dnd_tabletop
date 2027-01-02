@@ -77,6 +77,56 @@ auto DrawConnectionBanner(SDL_Renderer* renderer, TextRenderer* text,
       SDL_Color{.r = 0xff, .g = 0xd0, .b = 0xd0, .a = SDL_ALPHA_OPAQUE});
 }
 
+namespace {
+
+// Раскладка панели справки: одна геометрия для отрисовки и клика мимо.
+struct HelpPanelLayout {
+  SDL_FRect panel{};
+  float line_height = 0.0F;
+  float padding = 24.0F;
+  float column_gap = 28.0F;
+};
+
+constexpr float kHelpPadding = 24.0F;
+constexpr float kHelpColumnGap = 28.0F;
+
+auto ComputeHelpPanelLayout(int window_width, int window_height,
+                            TextRenderer* text, bool is_dm) -> HelpPanelLayout {
+  const std::span<const std::string_view> role_lines =
+      is_dm ? std::span<const std::string_view>(strings::kHelpDm)
+            : std::span<const std::string_view>(strings::kHelpPlayer);
+  const std::size_t rows =
+      std::max(strings::kHelpCommon.size(), role_lines.size());
+  HelpPanelLayout layout;
+  layout.line_height = text->LineHeight() + 6.0F;
+  layout.padding = kHelpPadding;
+  layout.column_gap = kHelpColumnGap;
+  const float width =
+      std::clamp(static_cast<float>(window_width) - 40.0F, 520.0F, 980.0F);
+  const float height = (2.0F * kHelpPadding) +
+                       (layout.line_height * static_cast<float>(rows + 3));
+  const float x = (static_cast<float>(window_width) - width) / 2.0F;
+  const float y = (static_cast<float>(window_height) - height) / 2.0F;
+  layout.panel = SDL_FRect{x, y, width, height};
+  return layout;
+}
+
+}  // namespace
+
+auto HelpPanelBounds(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
+    -> SDL_FRect {
+  if (renderer == nullptr || text == nullptr) {
+    return SDL_FRect{};
+  }
+  int window_width = 0;
+  int window_height = 0;
+  if (!RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
+    return SDL_FRect{};
+  }
+  return ComputeHelpPanelLayout(window_width, window_height, text, is_dm).panel;
+}
+
 auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
     -> void {
   if (renderer == nullptr || text == nullptr) {
@@ -84,35 +134,31 @@ auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
   }
   int window_width = 0;
   int window_height = 0;
-  if (!RenderSize(renderer, window_width, window_height)) {
+  if (!RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
     return;
   }
+  const HelpPanelLayout layout =
+      ComputeHelpPanelLayout(window_width, window_height, text, is_dm);
+  const SDL_FRect panel = layout.panel;
+  const float line_height = layout.line_height;
+  const float padding = layout.padding;
+  const float column_gap = layout.column_gap;
   const std::span<const std::string_view> role_lines =
       is_dm ? std::span<const std::string_view>(strings::kHelpDm)
             : std::span<const std::string_view>(strings::kHelpPlayer);
   const std::size_t rows =
       std::max(strings::kHelpCommon.size(), role_lines.size());
-
-  constexpr float padding = 24.0F;
-  constexpr float column_gap = 28.0F;
-  const float line_height = text->LineHeight() + 6.0F;
-  const float width =
-      std::clamp(static_cast<float>(window_width) - 40.0F, 520.0F, 980.0F);
-  const float height =
-      (2.0F * padding) + (line_height * static_cast<float>(rows + 3));
-  const float x = (static_cast<float>(window_width) - width) / 2.0F;
-  const float y = (static_cast<float>(window_height) - height) / 2.0F;
-  const SDL_FRect panel{x, y, width, height};
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   DrawPanelBox(renderer, panel, kModalBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
-  const float left = x + padding;
-  const float column_width = (width - (2.0F * padding) - column_gap) / 2.0F;
+  const float left = panel.x + padding;
+  const float column_width = (panel.w - (2.0F * padding) - column_gap) / 2.0F;
   const float right = left + column_width + column_gap;
-  float top = y + padding;
+  float top = panel.y + padding;
   text->Draw(strings::kHelpTitle, left, top, kInputText,
-             width - (2.0F * padding));
+             panel.w - (2.0F * padding));
   top += line_height;
   text->Draw(strings::kHelpCommonTitle, left, top, kAuthorText, column_width);
   text->Draw(is_dm ? strings::kHelpDmTitle : strings::kHelpPlayerTitle, right,
@@ -129,9 +175,9 @@ auto DrawHelpPanel(SDL_Renderer* renderer, TextRenderer* text, bool is_dm)
                  kLogText, column_width);
     }
   }
-  const float hint_y = y + height - padding - line_height;
+  const float hint_y = panel.y + panel.h - padding - line_height;
   text->Draw(strings::kHelpClose, left, hint_y, kHintText,
-             width - (2.0F * padding));
+             panel.w - (2.0F * padding));
 }
 
 auto ComputeExitDialogLayout(SDL_Renderer* renderer, TextRenderer* text,

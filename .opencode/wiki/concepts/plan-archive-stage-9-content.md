@@ -2,7 +2,7 @@
 title: PLAN-архив: этап 9 — библиотека контента (бестиарий)
 tags: [plan, archive, content, bestiary, parser]
 sourceRefs: [PLAN.md, src/core/content_parser.h, src/core/content_library.h, src/core/monster_catalog.h]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
 
 # PLAN-архив: этап 9 — библиотека контента

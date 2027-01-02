@@ -5,6 +5,15 @@
 
 namespace dnd {
 
+auto VisibleRowsInHeight(float height, float row_height, std::size_t total)
+    -> std::size_t {
+  if (height <= 0.0F || row_height <= 0.0F || total == 0) {
+    return 0;
+  }
+  const auto fit = static_cast<std::size_t>(std::floor(height / row_height));
+  return std::clamp<std::size_t>(fit, 1, total);
+}
+
 auto ComputeScrollbar(std::size_t total, std::size_t window, std::size_t offset,
                       float track_x, float track_y, float track_w,
                       float track_h, float min_thumb) -> ScrollbarMetrics {

@@ -2,7 +2,7 @@
 title: PLAN-архив: этап 11 — поля ввода, кнопки и скругления
 tags: [plan, archive, ui, input, render, sdl3]
 sourceRefs: [PLAN.md, src/core/text_edit.h, src/core/text_field.h, src/render/shape_renderer.h]
-lastReviewed: 2027-01-01
+lastReviewed: 2027-01-02
 ---
 
 # PLAN-архив: этап 11 — интерфейс
@@ -615,6 +615,28 @@ auto AcceptSheetCandidate(SheetField field, std::string_view candidate) -> bool;
   страницу до «Владений навыками», клик по дорожке переводит бегунок;
   `ctest` 100 %, `clang-tidy` по изменённым файлам чистый. Форматы и
   протокол не менялись.
+
+### 11.18 Левая колонка, бегущая строка, закрытие по клику (P2, S) — готово
+
+- **Панели слева не уходят под чат.** `LogPanelTop` (`ui_log.cpp`) отдаёт
+  верх нижней панели по той же метрике, что `DrawLogPanel`; `Iterate`
+  ограничивает ею высоту `DrawTokenPanel`/`DrawPlayersPanel`. Переполнение
+  клипуется и листается полосой (`ScrollbarTarget::kTokenPanel` в пикселях,
+  `kPlayersPanel` построчно, `VisibleRowsInHeight` в `core/scrollbar`),
+  колесо над панелью листает её; `PlayerRowAt` принимает
+  `first_row`/`visible_rows`.
+- **Бегущая строка вместо многоточия.** `TextRenderer::Draw` клипует
+  переполненный текст по `max_width`, «...» не ставит. Записи вызовов
+  прошлого и текущего кадра сопоставляются по номеру; `SetMouse` каждый
+  кадр, `core/marquee` `MarqueeShift` двигает строку под курсором влево-
+  вправо (40 px/с, пауза 1 с на краях), без наведения строка стоит в начале.
+- **Клик мимо закрывает `F1` и лист.** `HelpPanelBounds` — общая геометрия
+  справки для рисунка и клика; `HandleSheetMouseDown` вне
+  `ComputeSheetPanelLayout` зовёт `CloseSheet()` без сохранения.
+- Тесты: `TestMarquee`; `VisibleRowsInHeight` в `TestScrollbar`. Приёмка:
+  живой GUI (хост + клиент) — длинные строки карточки и лога бегут под
+  курсором, карточка и список игроков листаются с полосой, `F1` и лист
+  закрываются кликом мимо. Форматы и протокол не менялись.
 
 ## Связи
 

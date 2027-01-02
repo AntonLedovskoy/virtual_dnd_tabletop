@@ -31,11 +31,62 @@ namespace dnd {
 
 #include "render/ui_common.h"
 
+namespace {
+
+// Клип области прокрутки пересекается с уже включённым клипом вызывающего:
+// строка не вылезает ни из панели, ни из внешнего клипа.
+auto SaveClip(SDL_Renderer* renderer) -> SDL_Rect {
+  SDL_Rect previous{};
+  if (SDL_RenderClipEnabled(renderer) &&
+      SDL_GetRenderClipRect(renderer, &previous) && previous.w > 0 &&
+      previous.h > 0) {
+    return previous;
+  }
+  return SDL_Rect{};
+}
+
+auto ApplyClip(SDL_Renderer* renderer, const SDL_FRect& area,
+               const SDL_Rect& previous) -> void {
+  SDL_Rect clip{};
+  clip.x = static_cast<int>(std::floor(area.x));
+  clip.y = static_cast<int>(std::floor(area.y));
+  clip.w = std::max(0, static_cast<int>(std::ceil(area.w)));
+  clip.h = std::max(0, static_cast<int>(std::ceil(area.h)));
+  if (previous.w > 0 && previous.h > 0) {
+    const int left = std::max(clip.x, previous.x);
+    const int top = std::max(clip.y, previous.y);
+    const int right = std::min(clip.x + clip.w, previous.x + previous.w);
+    const int bottom = std::min(clip.y + clip.h, previous.y + previous.h);
+    clip = SDL_Rect{
+        left,
+        top,
+        std::max(0, right - left),
+        std::max(0, bottom - top),
+    };
+  }
+  SDL_SetRenderClipRect(renderer, &clip);
+}
+
+auto RestoreClip(SDL_Renderer* renderer, const SDL_Rect& previous) -> void {
+  if (previous.w > 0 && previous.h > 0) {
+    SDL_SetRenderClipRect(renderer, &previous);
+  } else {
+    SDL_SetRenderClipRect(renderer, nullptr);
+  }
+}
+
+}  // namespace
+
 auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
                     const Token* token, const std::string& player_name,
                     bool is_client, bool can_claim, MovementInfo movement,
                     bool in_combat,
-                    const std::vector<ActiveEffect>& active_effects) -> float {
+                    const std::vector<ActiveEffect>& active_effects,
+                    float max_panel_height, std::size_t scroll,
+                    ScrollbarMetrics* scrollbar) -> float {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
+  }
   if (renderer == nullptr || text == nullptr || token == nullptr) {
     return 0.0F;
   }
@@ -214,107 +265,182 @@ auto DrawTokenPanel(SDL_Renderer* renderer, TextRenderer* text,
     hints.emplace_back(strings::kColorHint);
   }
 
-  constexpr int panel_width = 300;
-  constexpr int panel_padding = 10;
-  constexpr auto hint_width =
-      static_cast<float>(panel_width - (2 * panel_padding));
-  const float text_line_height = std::max(1.0F, text->LineHeight());
-  int hint_row_count = 0;
-  for (const std::string& hint : hints) {
-    const float hint_height = text->Measure(hint, hint_width).height;
-    hint_row_count += std::max(
-        1, static_cast<int>(std::ceil(hint_height / text_line_height)));
+  const float panel_x = kTokenPanelX;
+  const float panel_y = kTokenPanelY;
+  const float panel_padding = kPanelPadding;
+  const float full_text_width = kTokenPanelWidth - (2.0F * panel_padding);
+  const auto line_height =
+      static_cast<float>(static_cast<int>(text->LineHeight()) + 4);
+  // Высота обёрнутых подсказок: одинаковая мера для отрисовки и прокрутки.
+  const auto hints_height = [text, &hints](float width) -> float {
+    float height = 0.0F;
+    for (const std::string& hint : hints) {
+      height += text->Measure(hint, width).height + 4.0F;
+    }
+    return height;
+  };
+  const float rows_height = line_height * static_cast<float>(1 + lines.size());
+  float text_width = full_text_width;
+  float content_height = rows_height + hints_height(text_width);
+  float panel_height = content_height + (2.0F * panel_padding);
+  float scroll_offset = 0.0F;
+  if (max_panel_height > 0.0F && panel_height > max_panel_height) {
+    // Панель не уходит под чат: высоту режет граница, а содержимое листается
+    // полосой прокрутки; под полосу сужается ширина текста.
+    const float min_height = (2.0F * panel_padding) + (2.0F * line_height);
+    panel_height = std::max(max_panel_height, min_height);
+    text_width = full_text_width - kScrollbarWidth - 4.0F;
+    content_height = rows_height + hints_height(text_width);
+    const float visible_height = panel_height - (2.0F * panel_padding);
+    const float max_scroll = std::max(0.0F, content_height - visible_height);
+    scroll_offset = std::clamp(static_cast<float>(scroll), 0.0F, max_scroll);
   }
-
-  const int line_height = static_cast<int>(text->LineHeight()) + 4;
-  const auto row_count = static_cast<int>(1 + lines.size() + hint_row_count);
-  const int panel_height = (row_count * line_height) + (2 * panel_padding);
+  const float viewport_height =
+      std::max(0.0F, panel_height - (2.0F * panel_padding));
 
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   const SDL_FRect panel{
-      .x = 12.0F,
-      .y = 12.0F,
-      .w = static_cast<float>(panel_width),
-      .h = static_cast<float>(panel_height),
+      .x = panel_x,
+      .y = panel_y,
+      .w = kTokenPanelWidth,
+      .h = panel_height,
   };
   DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
-  const auto text_x = 12.0F + static_cast<float>(panel_padding);
-  const auto max_text_width =
-      static_cast<float>(panel_width - (2 * panel_padding));
-  auto y = 12.0F + static_cast<float>(panel_padding);
-  text->Draw(std::string(strings::kToken), text_x, y, kAuthorText,
-             max_text_width);
-  y += static_cast<float>(line_height);
+  const float text_x = panel_x + panel_padding;
+  const float viewport_top = panel_y + panel_padding;
+  const bool clipped = content_height > viewport_height + 0.5F;
+  const SDL_Rect previous_clip = clipped ? SaveClip(renderer) : SDL_Rect{};
+  if (clipped) {
+    ApplyClip(renderer,
+              SDL_FRect{
+                  panel_x + 1.0F,
+                  viewport_top,
+                  kTokenPanelWidth - 2.0F,
+                  viewport_height,
+              },
+              previous_clip);
+  }
+  float y = viewport_top - scroll_offset;
+  text->Draw(std::string(strings::kToken), text_x, y, kAuthorText, text_width);
+  y += line_height;
   for (const std::string& line : lines) {
-    text->Draw(line, text_x, y, kLogText, max_text_width);
-    y += static_cast<float>(line_height);
+    text->Draw(line, text_x, y, kLogText, text_width);
+    y += line_height;
   }
   for (const std::string& hint : hints) {
-    y = text->DrawWrapped(hint, text_x, y, kHintText, max_text_width) + 4.0F;
+    y = text->DrawWrapped(hint, text_x, y, kHintText, text_width) + 4.0F;
   }
-  return panel.y + panel.h;
+  if (clipped) {
+    RestoreClip(renderer, previous_clip);
+  }
+
+  if (max_panel_height > 0.0F) {
+    const float visible_height = panel_height - (2.0F * panel_padding);
+    const ScrollbarMetrics bar = ComputeScrollbar(
+        static_cast<std::size_t>(std::ceil(std::max(0.0F, content_height))),
+        static_cast<std::size_t>(std::ceil(std::max(0.0F, visible_height))),
+        static_cast<std::size_t>(std::ceil(scroll_offset)),
+        panel_x + kTokenPanelWidth - panel_padding - kScrollbarWidth + 2.0F,
+        viewport_top, kScrollbarWidth, visible_height);
+    DrawScrollbar(renderer, bar);
+    if (scrollbar != nullptr) {
+      *scrollbar = bar;
+    }
+  }
+  return panel_y + panel_height;
 }
 
 auto DrawPlayersPanel(SDL_Renderer* renderer, TextRenderer* text,
-                      const std::vector<std::string>& players, float panel_y)
-    -> void {
-  if (renderer == nullptr || text == nullptr || players.empty()) {
-    return;
+                      const std::vector<std::string>& players, float panel_y,
+                      std::size_t scroll, float max_panel_height,
+                      ScrollbarMetrics* scrollbar) -> float {
+  if (scrollbar != nullptr) {
+    *scrollbar = ScrollbarMetrics{};
   }
-  const auto panel_padding = static_cast<float>(kPanelPadding);
-  const int line_height = static_cast<int>(text->LineHeight()) + 4;
-  const int rows =
-      std::min<int>(kPlayersMaxRows, static_cast<int>(players.size()));
-  const int panel_height = ((rows + 1) * line_height) + (2 * kPanelPadding);
+  if (renderer == nullptr || text == nullptr || players.empty()) {
+    return 0.0F;
+  }
+  const float panel_padding = kPanelPadding;
+  const auto line_height =
+      static_cast<float>(static_cast<int>(text->LineHeight()) + 4);
+  const std::size_t rows =
+      std::min<std::size_t>(kPlayersPanelMaxRows, players.size());
+  float panel_height =
+      (static_cast<float>(rows + 1) * line_height) + (2.0F * panel_padding);
+  float text_width = kPlayersPanelWidth - (2.0F * panel_padding);
+  std::size_t visible_rows = rows;
+  std::size_t first_row = 0;
+  if (max_panel_height > 0.0F && panel_height > max_panel_height) {
+    // Панель не уходит под чат: видимых строк меньше, остальные — за полосой.
+    const float free_height =
+        max_panel_height - (2.0F * panel_padding) - line_height;
+    const std::size_t fit = VisibleRowsInHeight(free_height, line_height, rows);
+    visible_rows = std::clamp<std::size_t>(fit == 0 ? 1 : fit, 1, rows);
+    panel_height = (static_cast<float>(visible_rows + 1) * line_height) +
+                   (2.0F * panel_padding);
+    text_width -= kScrollbarWidth + 4.0F;
+    first_row = std::min(scroll, rows - visible_rows);
+  }
 
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   const SDL_FRect panel{
-      .x = static_cast<float>(kPlayersPanelX),
+      .x = kPlayersPanelX,
       .y = panel_y,
-      .w = static_cast<float>(kPlayersPanelWidth),
-      .h = static_cast<float>(panel_height),
+      .w = kPlayersPanelWidth,
+      .h = panel_height,
   };
   DrawPanelBox(renderer, panel, kPanelBackground, kPanelBorder);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 
-  const auto text_x = static_cast<float>(kPlayersPanelX) + panel_padding;
-  const auto max_text_width =
-      static_cast<float>(kPlayersPanelWidth - (2 * kPanelPadding));
-  auto y = panel_y + panel_padding;
+  const float text_x = kPlayersPanelX + panel_padding;
+  float y = panel_y + panel_padding;
   text->Draw(std::string(strings::kPlayers), text_x, y, kAuthorText,
-             max_text_width);
-  y += static_cast<float>(line_height);
-  for (int i = 0; i < rows; ++i) {
-    text->Draw(players[static_cast<std::size_t>(i)], text_x, y, kLogText,
-               max_text_width);
-    y += static_cast<float>(line_height);
+             text_width);
+  y += line_height;
+  for (std::size_t i = 0; i < visible_rows; ++i) {
+    text->Draw(players[first_row + i], text_x, y, kLogText, text_width);
+    y += line_height;
   }
+  const ScrollbarMetrics bar =
+      ComputeScrollbar(rows, visible_rows, first_row,
+                       kPlayersPanelX + kPlayersPanelWidth - panel_padding -
+                           kScrollbarWidth + 2.0F,
+                       panel_y + panel_padding + line_height, kScrollbarWidth,
+                       static_cast<float>(visible_rows) * line_height);
+  DrawScrollbar(renderer, bar);
+  if (scrollbar != nullptr) {
+    *scrollbar = bar;
+  }
+  return panel_y + panel_height;
 }
 
 auto PlayerRowAt(SDL_Renderer* renderer, TextRenderer* text,
-                 std::size_t players, float panel_y, float px, float py)
-    -> int {
-  if (renderer == nullptr || text == nullptr || players == 0) {
+                 std::size_t players, float panel_y, std::size_t first_row,
+                 std::size_t visible_rows, float px, float py) -> int {
+  if (renderer == nullptr || text == nullptr || players == 0 ||
+      visible_rows == 0) {
     return -1;
   }
   if (px < kPlayersPanelX || px > kPlayersPanelX + kPlayersPanelWidth) {
     return -1;
   }
-  const int line_height = static_cast<int>(text->LineHeight()) + 4;
-  const int rows = std::min<int>(kPlayersMaxRows, static_cast<int>(players));
-  const auto first_row_y =
-      panel_y + static_cast<float>(kPanelPadding + line_height);
+  const auto line_height =
+      static_cast<float>(static_cast<int>(text->LineHeight()) + 4);
+  const float first_row_y = panel_y + kPanelPadding + line_height;
   if (py < first_row_y) {
     return -1;
   }
-  const auto row =
-      static_cast<int>((py - first_row_y) / static_cast<float>(line_height));
-  if (row < 0 || row >= rows) {
+  const auto row = static_cast<std::size_t>((py - first_row_y) / line_height);
+  if (row >= visible_rows) {
     return -1;
   }
-  return row;
+  const std::size_t index = first_row + row;
+  if (index >= players) {
+    return -1;
+  }
+  return static_cast<int>(index);
 }
 
 }  // namespace dnd

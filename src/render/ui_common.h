@@ -59,19 +59,11 @@ constexpr int kPadding = 12;
 constexpr int kLineSpacing = 4;
 // Геометрия панелей общая для отрисовки и попадания мышью.
 
-constexpr int kPanelPadding = 10;
-
 constexpr int kInitiativePanelWidth = 230;
 
 constexpr int kInitiativePanelTop = 12;
 
 constexpr int kInitiativeMaxRows = 10;
-
-constexpr int kPlayersPanelWidth = 220;
-
-constexpr int kPlayersPanelX = 12;
-
-constexpr int kPlayersMaxRows = 8;
 
 constexpr float kScenesPanelWidth = 760.0F;
 

@@ -1,8 +1,8 @@
 ---
 title: Слой отрисовки (render)
 tags: [render, sdl, ttf, ui]
-sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h, src/render/ui_chat.cpp, src/render/ui_scrollbar.cpp, src/render/ui_sheet.cpp, src/render/ui_log.cpp, src/core/sheet_layout.h]
-lastReviewed: 2027-01-01
+sourceRefs: [src/render/ui_renderer.h, src/render/grid_renderer.h, src/render/ui_common.h, src/render/grid_common.h, src/render/text_renderer.h, src/render/text_renderer.cpp, src/render/text_field.h, src/render/button.h, src/render/menu_renderer.h, src/render/shape_renderer.h, src/render/ui_chat.cpp, src/render/ui_scrollbar.cpp, src/render/ui_sheet.cpp, src/render/ui_log.cpp, src/render/ui_tokens.cpp, src/render/ui_overlay.cpp, src/core/sheet_layout.h, src/core/marquee.h, src/core/marquee.cpp]
+lastReviewed: 2027-01-02
 ---
 
 # Слой отрисовки (render)
@@ -25,7 +25,8 @@ lastReviewed: 2027-01-01
 
 ## Ключевые правила
 
-- Текст только через `text_renderer` (`TTF_Text` + `TTF_DrawRendererText`, пул, `BeginFrame()`); пер-кадровые `TTF_RenderText_Blended` запрещены.
+- Текст только через `text_renderer` (`TTF_Text` + `TTF_DrawRendererText`, пул, `BeginFrame()`); пер-кадровые `TTF_RenderText_Blended` запрещены. С §11.18 `Draw` не добавляет многоточие: переполненный `max_width` текст клипуется (с учётом внешнего клипа), а под курсором (`SetMouse`, записи вызовов прошлого/текущего кадра) бежит влево-вправо через `core/marquee` `MarqueeShift`.
+- Левые панели (§11.18): `DrawTokenPanel`/`DrawPlayersPanel` (`ui_tokens.cpp`) получают `max_panel_height` (из `LogPanelTop` в `ui_log.cpp`), клипуют содержимое и возвращают `ScrollbarMetrics`; `PlayerRowAt` принимает `first_row`/`visible_rows`; геометрия панелей — `kTokenPanel*`/`kPlayersPanel*` в `ui_renderer.h`. `ui_overlay.cpp` экспортирует `HelpPanelBounds` (общая раскладка со `DrawHelpPanel`) для закрытия справки кликом мимо.
 - Геометрия строк для кликов живёт рядом с отрисовкой: `InitiativeTokenAt`, `PlayerRowAt`, `SceneRowAt` — ввод использует их, а не копию расчёта. У листа (`ui_sheet.cpp`) геометрия вынесена в `core/sheet_layout` (`SheetFieldRect`/`SheetEquipRowAt`/`SheetScrollForField`), потому что её проверяет `core_tests`; рисунок и `App::HandleSheetMouseDown` берут одни и те же прямоугольники. С §11.17 строки листа идут шагом 56 px (подпись — `kSheetLabelOffset` 20 px над рамкой), содержимое страницы рисуется под `SDL_SetRenderClipRect` по viewport (`kSheetViewportTop`…`kSheetFooterHeight`) и листается пикселями (`SheetPanelLayout::scroll`); `DrawSheetPanel` отдаёт `ScrollbarMetrics` полосы страницы (`ScrollbarTarget::kSheetPage`).
 - Полоса прокрутки: геометрия — `core/scrollbar` (`ComputeScrollbar`, `ScrollbarHitTest`, `ScrollbarOffsetForY`); `DrawScrollbar` рисует её по `ScrollbarMetrics`, который функция панели отдаёт наружу (у листа — `SheetEquipScrollbars{weapons, armors}`), и `App` проверяет попадание по той же копии. Панели не центрируют окно сами — `first_row`/`first` приходит из `App`; строк не больше окна — `visible = false`, полоса не рисуется. Детали — [[concepts/ui-input-widgets]].
 - Токены — круги из `SDL_RenderGeometry` (`DrawCircle`/`DrawTexturedCircle` в `grid_board.cpp`).

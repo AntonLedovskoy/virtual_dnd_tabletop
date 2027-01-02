@@ -167,6 +167,7 @@ src/core/chat_suggest.cpp
   src/core/log_history.cpp
   src/core/log_scroll.cpp
   src/core/map_background.cpp
+  src/core/marquee.cpp
   src/core/menu_model.cpp
   src/core/monster_catalog.cpp
   src/core/movement.cpp

@@ -138,6 +138,19 @@ auto ChatInputTop(SDL_Renderer* renderer, TextRenderer* text,
       .field_top;
 }
 
+auto LogPanelTop(SDL_Renderer* renderer, TextRenderer* text, bool typing,
+                 std::string_view hint) -> float {
+  int window_width = 0;
+  int window_height = 0;
+  if (renderer == nullptr ||
+      !RenderSize(renderer, window_width, window_height) || window_width <= 0 ||
+      window_height <= 0) {
+    return 0.0F;
+  }
+  return ComputeLogPanelMetrics(window_width, window_height, text, typing, hint)
+      .panel_top;
+}
+
 auto ChatInputBounds(SDL_Renderer* renderer, TextRenderer* text,
                      std::string_view hint) -> SDL_FRect {
   int window_width = 0;

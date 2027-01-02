@@ -49,6 +49,7 @@
 #include "core/local_transport.h"
 #include "core/log_history.h"
 #include "core/log_scroll.h"
+#include "core/marquee.h"
 #include "core/menu_model.h"
 #include "core/monster_catalog.h"
 #include "core/movement.h"
@@ -353,6 +354,41 @@ auto TestScrollbar() -> void {
   const ScrollbarMetrics shrunk =
       dnd::ComputeScrollbar(10, 15, grown.offset, 10.0F, 20.0F, 8.0F, 100.0F);
   Expect(!shrunk.visible, "a list that fits again loses the scrollbar");
+
+  // Сколько строк влезает в высоту: только целые строки, не меньше одной.
+  Expect(dnd::VisibleRowsInHeight(100.0F, 20.0F, 8) == 5,
+         "height fits whole rows only");
+  Expect(dnd::VisibleRowsInHeight(100.0F, 20.0F, 3) == 3,
+         "visible rows never exceed the list");
+  Expect(dnd::VisibleRowsInHeight(10.0F, 20.0F, 8) == 1,
+         "a small window keeps one row");
+  Expect(dnd::VisibleRowsInHeight(0.0F, 20.0F, 8) == 0,
+         "no height leaves no rows");
+}
+
+auto TestMarquee() -> void {
+  Expect(dnd::MarqueeShift(0.0F, 5.0) == 0.0F, "a line that fits never moves");
+  Expect(dnd::MarqueeShift(-5.0F, 5.0) == 0.0F,
+         "negative overflow stays still");
+  const float overflow = 2.0F * dnd::kMarqueeSpeed;
+  const double travel = 2.0;
+  Expect(dnd::MarqueeShift(overflow, 0.5 * dnd::kMarqueePause) == 0.0F,
+         "the marquee waits before moving");
+  Expect(Near(dnd::MarqueeShift(overflow, dnd::kMarqueePause + (travel * 0.5)),
+              overflow * 0.5F),
+         "the marquee moves at the shared speed");
+  Expect(dnd::MarqueeShift(overflow, dnd::kMarqueePause + travel) == overflow,
+         "the marquee reaches the end");
+  Expect(dnd::MarqueeShift(overflow, (2.0 * dnd::kMarqueePause) + travel) ==
+             overflow,
+         "the marquee rests at the end");
+  Expect(Near(dnd::MarqueeShift(overflow,
+                                (2.0 * dnd::kMarqueePause) + (travel * 1.5)),
+              overflow * 0.5F),
+         "the marquee returns halfway");
+  Expect(
+      dnd::MarqueeShift(overflow, 2.0 * (dnd::kMarqueePause + travel)) == 0.0F,
+      "the marquee loops back to the start");
 }
 
 auto TestDeleteConfirm() -> void {
@@ -1085,6 +1121,7 @@ auto RunUiModelTests() -> void {
   TestAutosave();
   TestLogScroll();
   TestScrollbar();
+  TestMarquee();
   TestDeleteConfirm();
   TestStatusMessage();
   TestMenuModel();
