@@ -4,13 +4,30 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "core/ability.h"
 #include "core/levels.h"
 #include "core/spell.h"
+#include "core/token.h"
 
 namespace dnd {
+struct OriginCatalog {
+  std::unordered_map<std::string, SpeciesProfile> species;
+  struct Background {
+    FeatProfile effects;
+    std::string feat;
+  };
+  std::unordered_map<std::string, Background> backgrounds;
+  enum class Category : std::uint8_t { kOrigin, kGeneral, kEpic };
+  struct Feat {
+    FeatProfile effects;
+    Category category = Category::kGeneral;
+  };
+  std::unordered_map<std::string, Feat> feats;
+};
+
 enum class ClassEffect : std::uint8_t {
   kAsi,
   kEpicBoon,
@@ -46,6 +63,7 @@ struct ClassTemplate : ClassProgression {
 };
 
 [[nodiscard]] auto ParseClassContent(std::string_view text, std::string& error,
-                                     std::vector<ClassTemplate> classes = {})
+                                     std::vector<ClassTemplate> classes = {},
+                                     OriginCatalog* origins = nullptr)
     -> std::optional<std::vector<ClassTemplate>>;
 }  // namespace dnd

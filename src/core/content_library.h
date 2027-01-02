@@ -32,6 +32,7 @@ inline constexpr std::string_view kLocalClassContent =
     "assets/content/local/classes.dndcontent";
 
 struct ContentLibrary {
+  OriginCatalog origins;
   std::vector<ClassTemplate> classes;
   // Встроенный набор, перекрытый записями файлов по `id`.
   std::vector<MonsterTemplate> monsters;

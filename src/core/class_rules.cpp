@@ -9,6 +9,7 @@ namespace dnd {
 namespace {
 // Младшие 20 бит отмечают уровни с повышением характеристик.
 constexpr unsigned kAsiMask = (1U << static_cast<unsigned>(kMaxLevel)) - 1U;
+constexpr unsigned kEpicTaken = 1U << 26U;
 constexpr unsigned kEpic = 1U << 20U;
 constexpr unsigned kCon = 1U << 21U;
 constexpr unsigned kWis = 1U << 22U;
@@ -78,6 +79,122 @@ auto FindSubclass(const Token& token, const ClassTemplate& entry)
   return it == entry.subclasses.end() ? nullptr : &*it;
 }
 
+auto ChooseSpecies(Token& token, const OriginCatalog& catalog,
+                   const std::string& id) -> bool {
+  const auto found = catalog.species.find(id);
+  if (token.kind != TokenKind::kPlayer || !token.species.name.empty() ||
+      found == catalog.species.end()) {
+    return false;
+  }
+  token.species = found->second;
+  token.speed = token.species.speed;
+  token.darkvision_cells =
+      std::max(token.darkvision_cells, token.species.darkvision_cells);
+  token.resist |= token.species.resist;
+  token.vulnerable |= token.species.vulnerable;
+  token.immune |= token.species.immune;
+  return true;
+}
+
+namespace {
+auto GrantEffects(Token& token, const FeatProfile& effects, int limit) -> bool {
+  auto scores = token.abilities;
+  for (std::size_t i = 0; i < effects.ability_bonuses.size(); ++i) {
+    const auto ability = static_cast<Ability>(i);
+    const int bonus = effects.ability_bonuses[i];
+    if (bonus == 0) {
+      continue;
+    }
+    const int score = AbilityScore(scores, ability) + bonus;
+    if (score > limit) {
+      return false;
+    }
+    SetAbilityScore(scores, ability, score);
+  }
+  token.abilities = scores;
+  token.skill_proficiency |= effects.skills;
+  token.save_proficiency |= effects.saves;
+  return true;
+}
+
+auto GrantFeat(Token& token, const FeatProfile& feat, int limit) -> bool {
+  if (token.feats.size() >= kMaxFeats ||
+      std::ranges::find(token.feats, feat.name, &FeatProfile::name) !=
+          token.feats.end() ||
+      !GrantEffects(token, feat, limit)) {
+    return false;
+  }
+  token.feats.push_back(feat);
+  RecomputeAutoHp(token);
+  return true;
+}
+}  // namespace
+
+auto ChooseBackground(Token& token, const OriginCatalog& catalog,
+                      const std::string& id) -> bool {
+  const auto found = catalog.backgrounds.find(id);
+  if (token.kind != TokenKind::kPlayer || token.ClassLevel() == 0 ||
+      !token.background_name.empty() || found == catalog.backgrounds.end()) {
+    return false;
+  }
+  const auto& background = found->second;
+  const auto feat = catalog.feats.find(background.feat);
+  Token next = token;
+  if (feat == catalog.feats.end() ||
+      feat->second.category != OriginCatalog::Category::kOrigin ||
+      !GrantEffects(next, background.effects, 20) ||
+      !GrantFeat(next, feat->second.effects, 20)) {
+    return false;
+  }
+  next.background_name = background.effects.name;
+  token = std::move(next);
+  return true;
+}
+
+auto SpendAsi(Token& token, Ability first, Ability second) -> bool {
+  if (token.kind != TokenKind::kPlayer || token.ClassLevel() == 0 ||
+      AsiPending(token) == 0) {
+    return false;
+  }
+  FeatProfile effects;
+  for (const auto ability : {first, second}) {
+    const auto index = static_cast<std::size_t>(ability);
+    if (index >= effects.ability_bonuses.size()) {
+      return false;
+    }
+    ++effects.ability_bonuses[index];
+  }
+  if (!GrantEffects(token, effects, 20)) {
+    return false;
+  }
+  ++token.asi_taken;
+  RecomputeAutoHp(token);
+  return true;
+}
+
+auto TakeFeat(Token& token, const OriginCatalog& catalog, const std::string& id)
+    -> bool {
+  const auto found = catalog.feats.find(id);
+  if (token.kind != TokenKind::kPlayer || token.ClassLevel() == 0 ||
+      found == catalog.feats.end()) {
+    return false;
+  }
+  const bool epic = found->second.category == OriginCatalog::Category::kEpic;
+  if (epic ? (!HasEpicBoon(token) || (token.features & kEpicTaken) != 0)
+           : AsiPending(token) == 0) {
+    return false;
+  }
+  if (!GrantFeat(token, found->second.effects, epic ? 30 : 20)) {
+    return false;
+  }
+  if (epic) {
+    token.features |= kEpicTaken;
+  } else {
+    ++token.asi_taken;
+  }
+  return true;
+}
+
 auto ApplyClass(Token& token, const ClassTemplate& entry) -> void {
   if (token.kind != TokenKind::kPlayer || token.class_name != entry.name) {
     return;
@@ -87,7 +204,7 @@ auto ApplyClass(Token& token, const ClassTemplate& entry) -> void {
   token.ability_mode = true;
   token.save_proficiency |= entry.saves;
   RecomputeAutoHp(token);
-  token.features = 0;
+  token.features &= kEpicTaken;
   ApplyProgression(token, entry);
   if (const auto* child = FindSubclass(token, entry)) {
     ApplyProgression(token, *child);

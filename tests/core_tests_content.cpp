@@ -346,6 +346,90 @@ auto TestClassCatalog() -> void {
   reject("1 1:2", "1 1:0");
 }
 
+auto TestOrigins() -> void {
+  std::string error;
+  dnd::OriginCatalog catalog;
+  const auto classes = dnd::ParseClassContent(
+      ReadContentAsset("classes.dndcontent"), error, {}, &catalog);
+  Expect(classes && catalog.species.size() == 2 && catalog.feats.size() == 3,
+         "Поставка происхождений");
+  if (!classes || classes->empty()) {
+    return;
+  }
+  const auto& fighter = classes->front();
+  dnd::Token hero;
+  hero.kind = dnd::TokenKind::kPlayer;
+  hero.class_name = fighter.name;
+  dnd::ApplyClass(hero, fighter);
+  Expect(dnd::ChooseSpecies(hero, catalog, "tiefling") && hero.speed == 6 &&
+             hero.resist != 0 && hero.darkvision_cells == 12 &&
+             !dnd::ChooseSpecies(hero, catalog, "halfling"),
+         "Вид и защиты");
+  Expect(dnd::ChooseBackground(hero, catalog, "farmer") && hero.max_hp == 13 &&
+             hero.abilities.strength == 11 &&
+             hero.abilities.constitution == 12 && hero.skill_proficiency != 0 &&
+             hero.feats.size() == 1 &&
+             !dnd::ChooseBackground(hero, catalog, "farmer"),
+         "Предыстория и черта происхождения");
+  Expect(!dnd::TakeFeat(hero, catalog, "resilient_wis"), "Нет повышений");
+  hero.xp = dnd::XpForLevel(4);
+  hero.hp -= 3;
+  dnd::ApplyClass(hero, fighter);
+  dnd::ApplyClass(hero, fighter);
+  Expect(
+      hero.max_hp == 40 && hero.hp == 37 && hero.abilities.constitution == 12,
+      "Бонус HP на каждом уровне без повторного начисления");
+  Expect(!dnd::TakeFeat(hero, catalog, "tough") &&
+             !dnd::TakeFeat(hero, catalog, "fortitude") &&
+             dnd::AsiPending(hero) == 1,
+         "Дубликат и ранний дар не тратят повышение");
+  auto alternate = hero;
+  const auto con = dnd::Ability::kConstitution;
+  const auto str = dnd::Ability::kStrength;
+  Expect(dnd::SpendAsi(alternate, con, con) &&
+             alternate.abilities.constitution == 14 && alternate.max_hp == 44 &&
+             !dnd::SpendAsi(alternate, str, str),
+         "Два очка в Телосложение и пересчёт HP");
+  alternate = hero;
+  alternate.abilities.constitution = 20;
+  Expect(!dnd::SpendAsi(alternate, str, con) &&
+             alternate.abilities.strength == 11 &&
+             dnd::SpendAsi(alternate, str, dnd::Ability::kDexterity) &&
+             alternate.abilities.strength == 12 &&
+             alternate.abilities.dexterity == 11,
+         "Раздельное повышение применяется целиком");
+  hero.abilities.wisdom = 20;
+  Expect(!dnd::TakeFeat(hero, catalog, "resilient_wis") &&
+             dnd::AsiPending(hero) == 1,
+         "Предел характеристики");
+  hero.abilities.wisdom = 10;
+  Expect(dnd::TakeFeat(hero, catalog, "resilient_wis") &&
+             hero.abilities.wisdom == 11 &&
+             (hero.save_proficiency &
+              dnd::AbilitySaveBit(dnd::Ability::kWisdom)) != 0 &&
+             dnd::AsiPending(hero) == 0,
+         "Черта за повышение");
+  hero.xp = dnd::XpForLevel(19);
+  dnd::ApplyClass(hero, fighter);
+  Expect(dnd::TakeFeat(hero, catalog, "fortitude"), "Дар за 19 уровень");
+  dnd::ApplyClass(hero, fighter);
+  catalog.feats["another"] = catalog.feats.at("fortitude");
+  catalog.feats.at("another").effects.name = "Другой дар";
+  Expect(!dnd::TakeFeat(hero, catalog, "another"), "Один дар после пересчёта");
+  for (const auto* bad : {
+           "[feat tough]\nname = Замена\ncategory = general",
+           "[feat bad]\nname = Черта\ncategory = general\nbonuses = str:1 "
+           "str:2",
+           "[species bad]\nname = Вид\nsize = medium\nspeed = 9\nresist = "
+           "unknown",
+       }) {
+    Expect(!dnd::ParseClassContent(std::string("format = 1\n") + bad, error, {},
+                                   &catalog) &&
+               catalog.feats.at("tough").effects.hp_per_level == 2,
+           "Ошибка отменяет замену каталога");
+  }
+}
+
 auto TestLevelHpByClass() -> void {
   std::string error;
   const auto classes =
@@ -617,6 +701,7 @@ auto RunContentTests() -> void {
   TestMonsterCatalog();
   TestBuiltinMatchesShipped();
   TestClassCatalog();
+  TestOrigins();
   TestLevelHpByClass();
   TestFeatures();
   TestAsiBudget();

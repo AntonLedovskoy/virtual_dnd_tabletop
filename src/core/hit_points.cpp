@@ -23,8 +23,13 @@ auto MonsterMaxHp(int hit_dice_count, int hit_die, int con_modifier) -> int {
 
 auto AutoMaxHp(const Token& token) -> int {
   if (token.kind == TokenKind::kPlayer) {
+    int bonus = 0;
+    for (const auto& feat : token.feats) {
+      bonus += feat.hp_per_level;
+    }
     return CharacterMaxHp(LevelForXp(token.xp), token.hit_die,
-                          EffectiveConModifier(token));
+                          EffectiveConModifier(token)) +
+           bonus * LevelForXp(token.xp);
   }
   return MonsterMaxHp(token.hit_dice_count, token.hit_die,
                       EffectiveConModifier(token));

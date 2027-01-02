@@ -1,12 +1,16 @@
 #include "core/class_catalog.h"
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <sstream>
 #include <unordered_set>
 
 #include "core/abilities.h"
 #include "core/content_parser.h"
+#include "core/damage.h"
+#include "core/light.h"
+#include "core/skills.h"
 
 namespace dnd {
 namespace {
@@ -17,7 +21,22 @@ constexpr std::array<std::string_view, 10> kKeys = {
 constexpr std::array<std::string_view, 5> kSubclassKeys = {
     "name", "class", "features", "spellcasting", "slots",
 };
+constexpr std::array<std::string_view, 7> kSpeciesKeys = {
+    "name", "size", "speed", "darkvision", "resist", "vulnerable", "immune",
+};
+constexpr std::array<std::string_view, 4> kBackgroundKeys = {
+    "name",
+    "skills",
+    "bonuses",
+    "feat",
+};
+constexpr std::array<std::string_view, 6> kFeatKeys = {
+    "name", "category", "skills", "saves", "hp_per_level", "bonuses",
+};
 constexpr std::array kSchemas = {
+    ContentSchema{"species", kSpeciesKeys},
+    ContentSchema{"background", kBackgroundKeys},
+    ContentSchema{"feat", kFeatKeys},
     ContentSchema{"class", kKeys},
     ContentSchema{"subclass", kSubclassKeys},
 };
@@ -28,6 +47,87 @@ auto Number(std::string_view text, int min, int max, int& result) -> bool {
   const auto parsed = std::from_chars(begin, end, result);
   return parsed.ec == std::errc{} && parsed.ptr == end && result >= min &&
          result <= max;
+}
+
+auto ReadOrigin(const ContentSection& section, OriginCatalog& catalog) -> bool {
+  const auto field = [&](std::string_view key) -> std::string {
+    const auto* item = section.Find(key);
+    return item ? item->value : "";
+  };
+  const auto name = field("name");
+  if (name.empty() || name.size() > 256) {
+    return false;
+  }
+  if (section.type == "species") {
+    SpeciesProfile profile;
+    profile.name = name;
+    constexpr std::array<std::string_view, 6> sizes = {
+        "tiny", "small", "medium", "large", "huge", "gargantuan",
+    };
+    const auto* const size = std::ranges::find(sizes, field("size"));
+    if (size == sizes.end() ||
+        !Number(field("speed"), 1, 1000, profile.speed) ||
+        ((section.Find("darkvision") != nullptr) &&
+         !Number(field("darkvision"), 0, kMaxLightCells,
+                 profile.darkvision_cells)) ||
+        !ParseDamageTypeList(field("resist"), profile.resist) ||
+        !ParseDamageTypeList(field("immune"), profile.immune) ||
+        !ParseDamageTypeList(field("vulnerable"), profile.vulnerable)) {
+      return false;
+    }
+    profile.size = static_cast<CreatureSize>(size - sizes.begin());
+    catalog.species.insert_or_assign(section.id, profile);
+    return true;
+  }
+  FeatProfile effects;
+  effects.name = name;
+  const auto skills = ParseSkillMask(field("skills"));
+  const auto saves = ParseSaveMask(field("saves"));
+  if (!skills || !saves ||
+      ((section.Find("hp_per_level") != nullptr) &&
+       !Number(field("hp_per_level"), 0, 100, effects.hp_per_level))) {
+    return false;
+  }
+  effects.skills = *skills;
+  effects.saves = *saves;
+  std::istringstream input(field("bonuses"));
+  std::string word;
+  int total = 0;
+  while (input >> word) {
+    const auto split = word.find(':');
+    const auto ability = ParseAbility(word.substr(0, split));
+    if (!ability || split == std::string::npos) {
+      return false;
+    }
+    auto& bonus = effects.ability_bonuses[static_cast<std::size_t>(*ability)];
+    if (bonus != 0 || !Number(word.substr(split + 1), 1, 2, bonus)) {
+      return false;
+    }
+    total += bonus;
+  }
+  if (section.type == "background") {
+    if (total != 3 || std::popcount(*skills) != 2) {
+      return false;
+    }
+    catalog.backgrounds.insert_or_assign(
+        section.id, OriginCatalog::Background{effects, field("feat")});
+    return true;
+  }
+  using Category = OriginCatalog::Category;
+  const auto category = field("category");
+  if (category != "origin" && category != "general" && category != "epic") {
+    return false;
+  }
+  auto kind = Category::kGeneral;
+  if (category == "origin") {
+    kind = Category::kOrigin;
+  }
+  if (category == "epic") {
+    kind = Category::kEpic;
+  }
+  catalog.feats.insert_or_assign(section.id,
+                                 OriginCatalog::Feat{effects, kind});
+  return true;
 }
 
 auto ReadFeature(std::string_view word) -> std::optional<ClassFeature> {
@@ -231,8 +331,10 @@ auto Compatible(const ClassTemplate& parent, const ClassProgression& child)
 }  // namespace
 
 auto ParseClassContent(std::string_view text, std::string& error,
-                       std::vector<ClassTemplate> classes)
+                       std::vector<ClassTemplate> classes,
+                       OriginCatalog* origins)
     -> std::optional<std::vector<ClassTemplate>> {
+  OriginCatalog merged = (origins != nullptr) ? *origins : OriginCatalog{};
   ContentFile file;
   error.clear();
   if (!ParseContent(text, kSchemas, file, error)) {
@@ -251,6 +353,11 @@ auto ParseClassContent(std::string_view text, std::string& error,
       return std::nullopt;
     }
     if (section.type != "class") {
+      if (section.type != "subclass" && !ReadOrigin(section, merged)) {
+        error = "строка " + std::to_string(section.line) + ": проверьте " +
+                section.type + " " + section.id;
+        return std::nullopt;
+      }
       continue;
     }
     ClassTemplate entry;
@@ -305,6 +412,25 @@ auto ParseClassContent(std::string_view text, std::string& error,
         return std::nullopt;
       }
     }
+  }
+  for (const auto& [id, background] : merged.backgrounds) {
+    const auto feat = merged.feats.find(background.feat);
+    if (feat == merged.feats.end() ||
+        feat->second.category != OriginCatalog::Category::kOrigin) {
+      error = "Предыстория " + id + ": нужна черта происхождения " +
+              background.feat;
+      return std::nullopt;
+    }
+  }
+  std::unordered_set<std::string> feat_names;
+  for (const auto& [id, feat] : merged.feats) {
+    if (!feat_names.insert(feat.effects.name).second) {
+      error = "Повтор имени черты " + id;
+      return std::nullopt;
+    }
+  }
+  if (origins != nullptr) {
+    *origins = std::move(merged);
   }
   return classes;
 }

@@ -36,14 +36,18 @@ GameServer::GameServer(const GameSnapshot& snapshot, int sight_radius,
       sight_radius_(sight_radius),
       rng_(rng_seed) {
   std::string error;
-  if (auto classes = ParseClassContent(kDefaultClassText, error)) {
-    SetClassCatalog(std::move(*classes));
+  OriginCatalog origins;
+  if (auto classes =
+          ParseClassContent(kDefaultClassText, error, {}, &origins)) {
+    SetClassCatalog(std::move(*classes), std::move(origins));
   }
   RestoreFog(snapshot.fog);
   RecomputeFog();
 }
 
-auto GameServer::SetClassCatalog(std::vector<ClassTemplate> classes) -> void {
+auto GameServer::SetClassCatalog(std::vector<ClassTemplate> classes,
+                                 OriginCatalog origins) -> void {
+  origins_ = std::move(origins);
   classes_ = std::move(classes);
   state_.ApplyClasses(classes_);
 }

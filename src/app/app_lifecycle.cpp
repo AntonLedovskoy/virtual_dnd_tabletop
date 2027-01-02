@@ -203,7 +203,8 @@ auto App::Initialize() -> bool {
   spells_ = std::move(content.spells);
   bestiary_warning_ = std::move(content.warning);
   server_.SetEquipmentCatalog(weapons_, armors_);
-  server_.SetClassCatalog(std::move(content.classes));
+  server_.SetClassCatalog(std::move(content.classes),
+                          std::move(content.origins));
   server_.SetSpellCatalog(spells_);
   if (!bestiary_warning_.empty()) {
     SDL_Log("content library: %s", bestiary_warning_.c_str());

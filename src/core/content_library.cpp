@@ -119,7 +119,8 @@ auto LoadClasses(ContentLibrary& library, const std::filesystem::path& base,
     if (spec.required) {
       AppendMergeError(library, spec, "файл не найден — встроенные классы");
     }
-  } else if (auto classes = ParseClassContent(text, error, library.classes)) {
+  } else if (auto classes = ParseClassContent(text, error, library.classes,
+                                              &library.origins)) {
     library.classes = std::move(*classes);
   } else {
     AppendMergeError(library, spec, error);
@@ -151,7 +152,8 @@ auto LoadContentLibrary(const std::filesystem::path& base) -> ContentLibrary {
   library.armors = DefaultArmors();
   library.spells = DefaultSpells();
   std::string error;
-  if (auto defaults = ParseClassContent(kDefaultClassText, error)) {
+  if (auto defaults =
+          ParseClassContent(kDefaultClassText, error, {}, &library.origins)) {
     library.classes = std::move(*defaults);
   } else {
     AppendMergeError(library, {kShippedClassContent, true}, error);

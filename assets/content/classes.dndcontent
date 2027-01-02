@@ -2,6 +2,42 @@
 # https://www.dndbeyond.com/srd — https://creativecommons.org/licenses/by/4.0/
 format = 1
 
+[species tiefling]
+name = Тифлинг (инфернальный)
+size = medium
+speed = 6
+darkvision = 12
+resist = fire
+
+[species halfling]
+name = Полурослик
+size = small
+speed = 6
+
+[background farmer]
+name = Фермер
+skills = animal handling, nature
+bonuses = con:2 str:1
+feat = tough
+
+[feat tough]
+name = Крепкий
+category = origin
+hp_per_level = 2
+
+[feat resilient_wis]
+name = Стойкий (Мудрость)
+category = general
+saves = wis
+bonuses = wis:1
+
+[feat fortitude]
+# Авторский пример эпического дара.
+name = Дар каменного сердца
+category = epic
+bonuses = con:1
+hp_per_level = 2
+
 [class fighter]
 name = Воин
 hit_die = d10
